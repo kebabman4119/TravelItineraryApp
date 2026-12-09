@@ -1,0 +1,95 @@
+# Travel Itinerary App (MVP)
+
+A mobile app for travelers with a few free hours and no plans (a layover, a cruise port stop, a free afternoon). Pick where you are and how long you have, swipe through nearby attractions, and get a timed, walkable itinerary.
+
+> **Status: Stage (a) of 5.** Data models, seed data, the data-source layer and validation tests are in. The home screen only lists the destinations so you can confirm the app runs. Swipe deck, scoring, itinerary, map and offline caching come in stages (b) to (e).
+
+> ⚠️ **All bundled place data is SAMPLE DATA TO VERIFY.** Coordinates, opening hours, prices and visit lengths were hand-curated and have not been checked against primary sources. See [What is placeholder data](#what-is-placeholder-data).
+
+## Run it on your phone (Expo Go)
+
+1. Install **Expo Go** from the App Store or Google Play. It needs to support Expo SDK 58.
+2. On your computer (Node 20+):
+   ```bash
+   git clone https://github.com/kebabman4119/travelitineraryapp.git
+   cd travelitineraryapp
+   npm install
+   cp .env.example .env   # optional; everything works without keys
+   npx expo start
+   ```
+3. Scan the QR code with the camera (iPhone) or from inside Expo Go (Android). Phone and computer must be on the same Wi-Fi; if that's not possible, run `npx expo start --tunnel`.
+
+Other commands:
+
+```bash
+npm test            # unit tests (Jest)
+npm run typecheck   # TypeScript
+```
+
+## Project layout
+
+```
+app/                     Screens (Expo Router). Stage (a): one placeholder screen.
+src/
+  core/                  Pure TypeScript, no React Native: easy to unit test
+    types/               Data models (Attraction, Neighborhood, Destination, Trip, Itinerary...)
+    geo.ts               Distance and point-in-polygon helpers
+    (later) scoring, deck ranking, scheduler (nearest-neighbor + 2-opt), hours, routing
+  data/
+    seed/                Bundled JSON: destinations.json and <city>/{attractions.json, neighborhoods.geo.json}
+    sources/             AttractionSource / NeighborhoodSource interfaces
+                         seedSource (used now), overpassSource and wikivoyageSource (stubs for later)
+    validateSeed.ts      Rules every destination's data must pass
+  services/              Device/network side: config (.env); later weather, routing, storage, offline cache
+  components/            Shared UI
+__tests__/               Jest tests
+```
+
+## Data model in brief
+
+- **Destination**: id, time zone, center and bounding box, and preset points (airport, cruise terminal, stations) that can be used as a start point or a hard-deadline return point.
+- **Attraction**: categories (the 11 interest chips), tags, 1-2 sentence description, location, neighborhood, visit minutes (typical/min/max), cost level 0-3, indoor flag (for rain), meal-stop flag, weekly opening hours in local time, and a `source` with `verified: false` for seed data.
+- **Neighborhood** (GeoJSON Feature): name, character line, tags, `visitorStatus` (`recommended` | `fine` | `avoid-after-dark` | `avoid`), a plain-language `statusNote`, and at least one cited `statusSource` (publisher, URL, date accessed, what it says).
+
+Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but the React Native bundler only loads files ending in `.json`.
+
+### Neighborhood visitor status rules
+
+- A status must come from cited sources: official travel advisories, tourism boards, or published police/crime data. **Never** from demographic data. The validator rejects status text that mentions demographic terms, as a tripwire for review.
+- The app shows this disclaimer with the data: *"Neighborhood guidance summarizes the cited public sources as of the date shown. It is never based on demographic data. Conditions change: check current local advice and use your own judgment."*
+- In the current seed data **no neighborhood is marked `avoid`**, because none of the sources checked (UK FCDO Portugal advice, Australian Embassy Portugal, Florida Keys tourism council visitor-safety page) names an area to avoid in either city. Nightlife districts in Lisbon are `fine` with a note quoting the FCDO's "risk is highest late at night around popular nightlife locations". The avoid-routing logic will be tested with test fixtures instead of invented real-world labels.
+
+## Add a new destination
+
+1. Create `src/data/seed/<id>/attractions.json` and `src/data/seed/<id>/neighborhoods.geo.json`. Copy the Lisbon files as a template. Use ids of the form `<id>:<slug>`.
+2. Add the destination to `src/data/seed/destinations.json` (time zone, center, bbox, preset points).
+3. Register the two files in `src/data/seed/index.ts` (one import pair and one `SEED_FILES` entry; the bundler needs literal paths).
+4. Run `npm test`. The validation test checks every destination automatically: ids, categories, hours format, visit-time ranges, coordinates inside the bbox, each attraction inside its neighborhood polygon, closed polygons, and cited sources for every neighborhood status.
+
+GeoJSON coordinates are `[longitude, latitude]`; attraction locations are `{ lat, lng }`. [geojson.io](https://geojson.io) is handy for drawing neighborhood polygons.
+
+Later, live sources (OpenStreetMap Overpass for places, Wikivoyage/Wikipedia for descriptions and photos) plug in behind the same `AttractionSource` interface in `src/data/sources/`, so new cities won't need hand-curated files.
+
+## API keys
+
+Keys go in `.env` (git-ignored); see `.env.example`. None are required:
+
+| Variable | Used for | Without it |
+| --- | --- | --- |
+| `EXPO_PUBLIC_ORS_API_KEY` | OpenRouteService walking routes | Straight-line distance x 1.3 at 4.5 km/h |
+| `EXPO_PUBLIC_OSRM_BASE_URL` | OSRM foot-profile routing | Same fallback |
+| Open-Meteo | Weather (rain boosts indoor places) | Keyless |
+| OSM tiles | Map (MapLibre in a WebView) | Keyless |
+
+Expo bundles `EXPO_PUBLIC_*` values into the app, so only use free or restricted keys.
+
+## What is placeholder data
+
+- **Everything in `src/data/seed/`.** Lisbon (29 attractions, 6 neighborhoods) and Key West (27 attractions, 6 neighborhoods). Hours, prices and seasonal notes are from general knowledge, not checked against official sites. Some places change hours seasonally or close for works (for example Belém Tower has had restoration closures).
+- **Neighborhood polygons** are rough hand-drawn shapes, good enough for "which area is this in?" but not exact boundaries.
+- **Neighborhood statuses**: the cited pages were opened on 2026-12-09; "recommended" vs "fine" is a curator call based on how many sights an area has, since none of the sources rank areas.
+- **No photos yet.** `photoUrl` is empty; the swipe cards will use category illustrations until a photo source is added.
+
+## Out of scope for the MVP
+
+Live attraction data, accounts and cloud sync, booking/tickets, affiliate links, group sharing, multiple languages, post-visit ratings. The types and source interfaces leave room for these.

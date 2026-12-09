@@ -1,0 +1,372 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "destinationId": "key-west",
+    "sampleData": true,
+    "notice": "SAMPLE DATA TO VERIFY. Hand-curated for the MVP. Coordinates, opening hours, prices and visit lengths are approximate and have not been checked against primary sources. Verify before relying on them.",
+    "disclaimer": "Neighborhood guidance summarizes the cited public sources as of the date shown. It is never based on demographic data. Conditions change: check current local advice and use your own judgment."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "key-west:mallory-waterfront",
+        "destinationId": "key-west",
+        "name": "Mallory Square waterfront",
+        "character": "cruise piers, museums and the nightly sunset celebration",
+        "tags": [
+          "waterfront",
+          "museums",
+          "sunset",
+          "cruise-port"
+        ],
+        "visitorStatus": "recommended",
+        "statusNote": "No cited source flags this area. Crowded at sunset and when ships are in. Open-container rules apply on the streets.",
+        "statusSources": [
+          {
+            "publisher": "Florida Keys & Key West (official tourism council)",
+            "title": "Visitor Safety",
+            "url": "https://visitfloridakeys.com/plan-your-trip/travel-tips/visitor-safety",
+            "accessed": "2026-12-09",
+            "supports": "General visitor safety guidance (open-container rules including Duval Street, bike lights after dark, sun and heat). Names no Key West neighborhood to avoid."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -81.809,
+              24.558
+            ],
+            [
+              -81.809,
+              24.5615
+            ],
+            [
+              -81.806,
+              24.5622
+            ],
+            [
+              -81.803,
+              24.5612
+            ],
+            [
+              -81.803,
+              24.558
+            ],
+            [
+              -81.809,
+              24.558
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "key-west:historic-seaport",
+        "destinationId": "key-west",
+        "name": "Historic Seaport (Key West Bight)",
+        "character": "harborwalk, schooners, seafood shacks and open-air bars",
+        "tags": [
+          "waterfront",
+          "food",
+          "nightlife",
+          "boats"
+        ],
+        "visitorStatus": "recommended",
+        "statusNote": "No cited source flags this area.",
+        "statusSources": [
+          {
+            "publisher": "Florida Keys & Key West (official tourism council)",
+            "title": "Visitor Safety",
+            "url": "https://visitfloridakeys.com/plan-your-trip/travel-tips/visitor-safety",
+            "accessed": "2026-12-09",
+            "supports": "General visitor safety guidance (open-container rules including Duval Street, bike lights after dark, sun and heat). Names no Key West neighborhood to avoid."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -81.803,
+              24.56
+            ],
+            [
+              -81.803,
+              24.563
+            ],
+            [
+              -81.799,
+              24.5632
+            ],
+            [
+              -81.7985,
+              24.56
+            ],
+            [
+              -81.803,
+              24.56
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "key-west:old-town",
+        "destinationId": "key-west",
+        "name": "Old Town & Duval Street",
+        "character": "pastel conch houses, Duval Street shops and bars, the lighthouse and Hemingway's house",
+        "tags": [
+          "historic",
+          "shopping",
+          "nightlife",
+          "architecture"
+        ],
+        "visitorStatus": "recommended",
+        "statusNote": "No cited source flags this area. Busy and loud at night along Duval Street; the tourism council reminds visitors that open containers are not allowed on Duval Street and bikes need lights after dark.",
+        "statusSources": [
+          {
+            "publisher": "Florida Keys & Key West (official tourism council)",
+            "title": "Visitor Safety",
+            "url": "https://visitfloridakeys.com/plan-your-trip/travel-tips/visitor-safety",
+            "accessed": "2026-12-09",
+            "supports": "General visitor safety guidance (open-container rules including Duval Street, bike lights after dark, sun and heat). Names no Key West neighborhood to avoid."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -81.805,
+              24.5578
+            ],
+            [
+              -81.7985,
+              24.56
+            ],
+            [
+              -81.795,
+              24.553
+            ],
+            [
+              -81.7955,
+              24.5455
+            ],
+            [
+              -81.7995,
+              24.5455
+            ],
+            [
+              -81.8008,
+              24.5482
+            ],
+            [
+              -81.8015,
+              24.556
+            ],
+            [
+              -81.805,
+              24.556
+            ],
+            [
+              -81.805,
+              24.5578
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "key-west:bahama-village",
+        "destinationId": "key-west",
+        "name": "Bahama Village",
+        "character": "historic Bahamian-Conch district with roosters, local restaurants and colorful cottages",
+        "tags": [
+          "historic",
+          "food",
+          "local-culture",
+          "residential"
+        ],
+        "visitorStatus": "recommended",
+        "statusNote": "No cited source flags this area. It is a historic cultural district and a residential neighborhood; please be respectful of residents.",
+        "statusSources": [
+          {
+            "publisher": "Florida Keys & Key West (official tourism council)",
+            "title": "Visitor Safety",
+            "url": "https://visitfloridakeys.com/plan-your-trip/travel-tips/visitor-safety",
+            "accessed": "2026-12-09",
+            "supports": "General visitor safety guidance (open-container rules including Duval Street, bike lights after dark, sun and heat). Names no Key West neighborhood to avoid."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -81.805,
+              24.548
+            ],
+            [
+              -81.805,
+              24.5555
+            ],
+            [
+              -81.8015,
+              24.556
+            ],
+            [
+              -81.8008,
+              24.5482
+            ],
+            [
+              -81.805,
+              24.548
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "key-west:truman-annex-fort-zach",
+        "destinationId": "key-west",
+        "name": "Truman Annex & Fort Zachary Taylor",
+        "character": "former naval base with presidential retreat, quiet lanes and the best beach in town",
+        "tags": [
+          "historic",
+          "beach",
+          "nature",
+          "gated-community"
+        ],
+        "visitorStatus": "recommended",
+        "statusNote": "No cited source flags this area. Parts of Truman Annex are a private gated community with limited pedestrian hours.",
+        "statusSources": [
+          {
+            "publisher": "Florida Keys & Key West (official tourism council)",
+            "title": "Visitor Safety",
+            "url": "https://visitfloridakeys.com/plan-your-trip/travel-tips/visitor-safety",
+            "accessed": "2026-12-09",
+            "supports": "General visitor safety guidance (open-container rules including Duval Street, bike lights after dark, sun and heat). Names no Key West neighborhood to avoid."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -81.8125,
+              24.545
+            ],
+            [
+              -81.8125,
+              24.558
+            ],
+            [
+              -81.8055,
+              24.558
+            ],
+            [
+              -81.805,
+              24.554
+            ],
+            [
+              -81.807,
+              24.545
+            ],
+            [
+              -81.8125,
+              24.545
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "key-west:new-town-atlantic",
+        "destinationId": "key-west",
+        "name": "Casa Marina & Atlantic beaches",
+        "character": "quieter residential streets, Civil War forts and the island's public beaches",
+        "tags": [
+          "beach",
+          "residential",
+          "nature"
+        ],
+        "visitorStatus": "fine",
+        "statusNote": "No cited source flags this area. Long distances between sights; little shade, so heed the tourism council's sun and heat advice.",
+        "statusSources": [
+          {
+            "publisher": "Florida Keys & Key West (official tourism council)",
+            "title": "Visitor Safety",
+            "url": "https://visitfloridakeys.com/plan-your-trip/travel-tips/visitor-safety",
+            "accessed": "2026-12-09",
+            "supports": "General visitor safety guidance including sun, heat and hydration advice. Names no Key West neighborhood to avoid."
+          }
+        ],
+        "interesting": false,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -81.795,
+              24.544
+            ],
+            [
+              -81.795,
+              24.556
+            ],
+            [
+              -81.75,
+              24.56
+            ],
+            [
+              -81.748,
+              24.55
+            ],
+            [
+              -81.77,
+              24.549
+            ],
+            [
+              -81.788,
+              24.544
+            ],
+            [
+              -81.795,
+              24.544
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

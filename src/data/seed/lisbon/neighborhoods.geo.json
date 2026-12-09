@@ -1,0 +1,420 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "destinationId": "lisbon",
+    "sampleData": true,
+    "notice": "SAMPLE DATA TO VERIFY. Hand-curated for the MVP. Coordinates, opening hours, prices and visit lengths are approximate and have not been checked against primary sources. Verify before relying on them.",
+    "disclaimer": "Neighborhood guidance summarizes the cited public sources as of the date shown. It is never based on demographic data. Conditions change: check current local advice and use your own judgment."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "lisbon:alfama-castelo-graca",
+        "destinationId": "lisbon",
+        "name": "Alfama, Castelo & Graça",
+        "character": "steep medieval lanes, tiled façades, viewpoints and fado houses",
+        "tags": [
+          "historic",
+          "viewpoints",
+          "fado",
+          "hilly"
+        ],
+        "visitorStatus": "recommended",
+        "statusNote": "No cited advisory flags this area. Expect crowds and pickpocketing on tram 28 and at viewpoints. \"Recommended\" is a curator choice based on how many sights are here.",
+        "statusSources": [
+          {
+            "publisher": "UK Foreign, Commonwealth & Development Office",
+            "title": "Portugal travel advice: Safety and security",
+            "url": "https://www.gov.uk/foreign-travel-advice/portugal/safety-and-security",
+            "accessed": "2026-12-09",
+            "supports": "Advises alertness to street crime, especially on public transport and at crowded bus and tram stops. Names no Lisbon neighborhood to avoid."
+          },
+          {
+            "publisher": "Australian Embassy, Portugal",
+            "title": "Petty crime",
+            "url": "https://portugal.embassy.gov.au/lbon/PettyCrime.html",
+            "accessed": "2026-12-09",
+            "supports": "Warns of pickpocketing on public transport, especially the E28 tram to São Jorge Castle, the E25 to Prazeres and the E15 to Belém, and at tourist attractions."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -9.135,
+              38.7095
+            ],
+            [
+              -9.1355,
+              38.715
+            ],
+            [
+              -9.134,
+              38.7205
+            ],
+            [
+              -9.129,
+              38.721
+            ],
+            [
+              -9.1235,
+              38.7175
+            ],
+            [
+              -9.122,
+              38.7115
+            ],
+            [
+              -9.1265,
+              38.708
+            ],
+            [
+              -9.133,
+              38.7085
+            ],
+            [
+              -9.135,
+              38.7095
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "lisbon:baixa-chiado",
+        "destinationId": "lisbon",
+        "name": "Baixa & Chiado",
+        "character": "grand 18th-century grid, riverside square, old cafés and bookshops",
+        "tags": [
+          "historic",
+          "shopping",
+          "architecture",
+          "cafes"
+        ],
+        "visitorStatus": "recommended",
+        "statusNote": "No cited advisory flags this area. Busy pedestrian streets where general pickpocketing advice applies.",
+        "statusSources": [
+          {
+            "publisher": "UK Foreign, Commonwealth & Development Office",
+            "title": "Portugal travel advice: Safety and security",
+            "url": "https://www.gov.uk/foreign-travel-advice/portugal/safety-and-security",
+            "accessed": "2026-12-09",
+            "supports": "Advises alertness to street crime, especially on public transport and at crowded bus and tram stops. Names no Lisbon neighborhood to avoid."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -9.1445,
+              38.7085
+            ],
+            [
+              -9.143,
+              38.714
+            ],
+            [
+              -9.1385,
+              38.7165
+            ],
+            [
+              -9.1352,
+              38.715
+            ],
+            [
+              -9.135,
+              38.7095
+            ],
+            [
+              -9.134,
+              38.7068
+            ],
+            [
+              -9.14,
+              38.7062
+            ],
+            [
+              -9.1445,
+              38.7085
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "lisbon:bairro-alto-principe-real",
+        "destinationId": "lisbon",
+        "name": "Bairro Alto & Príncipe Real",
+        "character": "narrow streets that are quiet by day and packed with bars at night, plus leafy Príncipe Real",
+        "tags": [
+          "nightlife",
+          "viewpoints",
+          "boutiques"
+        ],
+        "visitorStatus": "fine",
+        "statusNote": "No cited advisory names this area, but it is Lisbon's main bar district and the FCDO notes street-crime risk peaks late at night around nightlife spots.",
+        "statusSources": [
+          {
+            "publisher": "UK Foreign, Commonwealth & Development Office",
+            "title": "Portugal travel advice: Safety and security",
+            "url": "https://www.gov.uk/foreign-travel-advice/portugal/safety-and-security",
+            "accessed": "2026-12-09",
+            "supports": "\"The risk is highest late at night around popular nightlife locations.\" Names no Lisbon neighborhood to avoid."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -9.15,
+              38.71
+            ],
+            [
+              -9.15,
+              38.7185
+            ],
+            [
+              -9.144,
+              38.719
+            ],
+            [
+              -9.142,
+              38.715
+            ],
+            [
+              -9.1428,
+              38.712
+            ],
+            [
+              -9.1445,
+              38.7088
+            ],
+            [
+              -9.147,
+              38.709
+            ],
+            [
+              -9.15,
+              38.71
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "lisbon:cais-do-sodre-santos",
+        "destinationId": "lisbon",
+        "name": "Cais do Sodré, Santos & Madragoa",
+        "character": "riverside food hall, Pink Street bars and old-town lanes towards the art museum",
+        "tags": [
+          "nightlife",
+          "food",
+          "waterfront"
+        ],
+        "visitorStatus": "fine",
+        "statusNote": "No cited advisory names this area. Late-night bar crowds around Pink Street; the FCDO notes street-crime risk peaks late at night around nightlife spots.",
+        "statusSources": [
+          {
+            "publisher": "UK Foreign, Commonwealth & Development Office",
+            "title": "Portugal travel advice: Safety and security",
+            "url": "https://www.gov.uk/foreign-travel-advice/portugal/safety-and-security",
+            "accessed": "2026-12-09",
+            "supports": "\"The risk is highest late at night around popular nightlife locations.\" Names no Lisbon neighborhood to avoid."
+          }
+        ],
+        "interesting": false,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -9.1625,
+              38.704
+            ],
+            [
+              -9.162,
+              38.7085
+            ],
+            [
+              -9.1555,
+              38.7085
+            ],
+            [
+              -9.147,
+              38.709
+            ],
+            [
+              -9.143,
+              38.708
+            ],
+            [
+              -9.1415,
+              38.7062
+            ],
+            [
+              -9.144,
+              38.705
+            ],
+            [
+              -9.1625,
+              38.704
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "lisbon:estrela-campo-de-ourique",
+        "destinationId": "lisbon",
+        "name": "Estrela & Campo de Ourique",
+        "character": "calm residential streets, a domed basilica, a park and a neighborhood food market",
+        "tags": [
+          "residential",
+          "parks",
+          "food"
+        ],
+        "visitorStatus": "fine",
+        "statusNote": "No cited advisory flags this area. Mostly residential with fewer sights.",
+        "statusSources": [
+          {
+            "publisher": "UK Foreign, Commonwealth & Development Office",
+            "title": "Portugal travel advice: Safety and security",
+            "url": "https://www.gov.uk/foreign-travel-advice/portugal/safety-and-security",
+            "accessed": "2026-12-09",
+            "supports": "Advises alertness to street crime, especially on public transport and at crowded bus and tram stops. Names no Lisbon neighborhood to avoid."
+          }
+        ],
+        "interesting": false,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -9.172,
+              38.712
+            ],
+            [
+              -9.171,
+              38.72
+            ],
+            [
+              -9.16,
+              38.7195
+            ],
+            [
+              -9.156,
+              38.714
+            ],
+            [
+              -9.159,
+              38.711
+            ],
+            [
+              -9.166,
+              38.7105
+            ],
+            [
+              -9.172,
+              38.712
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "lisbon:belem",
+        "destinationId": "lisbon",
+        "name": "Belém",
+        "character": "riverside monuments from the Age of Discovery, gardens and custard tarts",
+        "tags": [
+          "historic",
+          "waterfront",
+          "museums",
+          "monuments"
+        ],
+        "visitorStatus": "recommended",
+        "statusNote": "No cited advisory flags this area. Very busy at the monuments; the Australian Embassy warns of pickpocketing on the E15 tram to Belém.",
+        "statusSources": [
+          {
+            "publisher": "UK Foreign, Commonwealth & Development Office",
+            "title": "Portugal travel advice: Safety and security",
+            "url": "https://www.gov.uk/foreign-travel-advice/portugal/safety-and-security",
+            "accessed": "2026-12-09",
+            "supports": "Advises alertness to street crime, especially on public transport and at crowded bus and tram stops. Names no Lisbon neighborhood to avoid."
+          },
+          {
+            "publisher": "Australian Embassy, Portugal",
+            "title": "Petty crime",
+            "url": "https://portugal.embassy.gov.au/lbon/PettyCrime.html",
+            "accessed": "2026-12-09",
+            "supports": "Warns of pickpocketing on public transport, especially the E28 tram to São Jorge Castle, the E25 to Prazeres and the E15 to Belém, and at tourist attractions."
+          }
+        ],
+        "interesting": true,
+        "verified": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -9.219,
+              38.69
+            ],
+            [
+              -9.218,
+              38.6995
+            ],
+            [
+              -9.202,
+              38.7005
+            ],
+            [
+              -9.192,
+              38.6985
+            ],
+            [
+              -9.1915,
+              38.6945
+            ],
+            [
+              -9.205,
+              38.692
+            ],
+            [
+              -9.219,
+              38.69
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
