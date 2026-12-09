@@ -252,6 +252,7 @@ describe('trip eligibility on real seed data', () => {
     budget: 'medium',
     transport: 'walk',
     interests: [],
+    avoidFlaggedAreas: true,
   };
 
   it('drops places closed on the trip day', () => {
@@ -266,6 +267,19 @@ describe('trip eligibility on real seed data', () => {
     expect(ids).not.toContain('lisbon:oceanario');
     const transit = lisbon.filter((a) => eligibleForTrip(a, { ...short, transport: 'walk+transit' }));
     expect(transit.map((a) => a.id)).toContain('lisbon:oceanario');
+  });
+
+  it('respects the "avoid flagged areas" setting (fixture statuses)', () => {
+    const tue = { ...base, date: '2026-12-08', startTime: '10:00', endTime: '22:00' };
+    const castle = lisbon.find((a) => a.id === 'lisbon:castelo-sao-jorge')!; // open until 18:00 in winter notes, 21:00 in data
+    const avoid = () => 'avoid' as const;
+    const afterDark = () => 'avoid-after-dark' as const;
+    expect(eligibleForTrip(castle, tue, avoid)).toBe(false);
+    expect(eligibleForTrip(castle, { ...tue, avoidFlaggedAreas: false }, avoid)).toBe(true);
+    // After-dark areas are fine while there's daylight in the window...
+    expect(eligibleForTrip(castle, tue, afterDark)).toBe(true);
+    // ...but not for an evening-only window.
+    expect(eligibleForTrip(castle, { ...tue, startTime: '19:30', endTime: '22:00' }, afterDark)).toBe(false);
   });
 
   it('leaves a decent deck for a typical afternoon', () => {

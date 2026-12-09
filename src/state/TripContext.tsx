@@ -114,7 +114,12 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const resetSwipes = useCallback(() => setProfile(createProfile(settings?.interests ?? [])), [settings]);
 
   const eligible = useMemo(
-    () => (settings && data ? data.attractions.filter((a) => eligibleForTrip(a, settings)) : []),
+    () => {
+      if (!settings || !data) return [];
+      const status = new Map(data.neighborhoods.features.map((f) => [f.properties.id, f.properties.visitorStatus]));
+      const statusOf = (a: Attraction) => (a.neighborhoodId ? status.get(a.neighborhoodId) : undefined);
+      return data.attractions.filter((a) => eligibleForTrip(a, settings, statusOf));
+    },
     [settings, data],
   );
 

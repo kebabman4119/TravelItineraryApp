@@ -16,6 +16,7 @@ import type {
   SwipeRecord,
   TransportMode,
   TripSettings,
+  VisitorStatus,
   WalkingAbility,
 } from './types';
 
@@ -149,10 +150,32 @@ export function scoreAttraction(profile: PreferenceProfile, a: Attraction, ctx: 
   return { preference, tags, weather, budget, distance, total: preference + tags + weather + budget + distance };
 }
 
-/** Drop attractions that are closed for the whole window or too far to be practical. */
-export function eligibleForTrip(a: Attraction, s: TripSettings): boolean {
+/**
+ * Placeholder for "after dark" until stage (c) reads real sunset times from
+ * Open-Meteo (daily=sunset). Local minutes since midnight.
+ */
+export const DUSK_MINUTES = 19 * 60;
+
+/**
+ * Drop attractions that are closed for the whole window, too far to be
+ * practical, or (if the user chose to avoid flagged areas) inside an "avoid"
+ * neighborhood, or inside an "avoid-after-dark" one when the visit can't happen before dusk.
+ */
+export function eligibleForTrip(
+  a: Attraction,
+  s: TripSettings,
+  neighborhoodStatus?: (a: Attraction) => VisitorStatus | undefined,
+): boolean {
   const window = { start: toMinutes(s.startTime), end: effectiveEndMinutes(s) };
   if (window.end - window.start < a.visitMinutes.min) return false;
+  if (s.avoidFlaggedAreas !== false && neighborhoodStatus) {
+    const status = neighborhoodStatus(a);
+    if (status === 'avoid') return false;
+    if (status === 'avoid-after-dark') {
+      const daylight = { start: window.start, end: Math.min(window.end, DUSK_MINUTES) };
+      if (!canVisitDuring(a.hours, s.date, daylight, a.visitMinutes.min)) return false;
+    }
+  }
   if (!canVisitDuring(a.hours, s.date, window, a.visitMinutes.min)) return false;
   // Walking-only users can't reach far-flung places and back within a short window.
   if (s.transport === 'walk') {

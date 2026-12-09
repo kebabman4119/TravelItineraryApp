@@ -20,7 +20,7 @@ import {
   type TripSettings,
   type WalkingAbility,
 } from '../src/core/types';
-import { destinationCatalog } from '../src/data/sources';
+import { destinationCatalog, loadDestinationData } from '../src/data/sources';
 import { useTrip } from '../src/state/TripContext';
 
 const DEADLINE_KINDS: { value: HardDeadline['kind']; label: string }[] = [
@@ -50,6 +50,7 @@ export default function Setup() {
   const [walking, setWalking] = useState<WalkingAbility>('moderate');
   const [budget, setBudget] = useState<BudgetLevel>('medium');
   const [transport, setTransport] = useState<TransportMode>('walk');
+  const [avoidFlagged, setAvoidFlagged] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -65,6 +66,7 @@ export default function Setup() {
     setWalking(s.walking);
     setBudget(s.budget);
     setTransport(s.transport);
+    setAvoidFlagged(s.avoidFlaggedAreas !== false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.ready]);
 
@@ -90,6 +92,17 @@ export default function Setup() {
   }, [destination, local]);
 
   const startPoint = destination?.presetPoints.find((p) => p.id === startPointId);
+  const [flaggedCount, setFlaggedCount] = useState(0);
+  useEffect(() => {
+    if (!destination) return;
+    loadDestinationData(destination.id)
+      .then((d) =>
+        setFlaggedCount(
+          d.neighborhoods.features.filter((f) => f.properties.visitorStatus.startsWith('avoid')).length,
+        ),
+      )
+      .catch(() => setFlaggedCount(0));
+  }, [destination]);
   const returnPoint = destination?.presetPoints.find((p) => p.id === returnPointId);
   const deadline: HardDeadline | undefined =
     useDeadline && returnPoint
@@ -119,6 +132,7 @@ export default function Setup() {
       walking,
       budget,
       transport,
+      avoidFlaggedAreas: avoidFlagged,
       interests: trip.settings?.destinationId === destination.id ? trip.settings.interests : [],
     };
     await trip.startTrip(settings);
@@ -282,6 +296,18 @@ export default function Setup() {
                 { value: 'walk+transit', label: 'Walk + transit/taxi' },
               ]}
             />
+          </Field>
+
+          <Field
+            label="Avoid flagged areas"
+            hint="Skip places in, and routes through, neighborhoods that official sources flag to avoid. Conditions change; use your own judgment."
+          >
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>
+                {flaggedCount ? `${flaggedCount} flagged area${flaggedCount > 1 ? 's' : ''} in ${destination.name}` : `No areas flagged in ${destination.name} right now`}
+              </Text>
+              <Switch value={avoidFlagged} onValueChange={setAvoidFlagged} />
+            </View>
           </Field>
 
           <PrimaryButton title={busy ? 'Loading…' : 'Next: your interests'} onPress={submit} disabled={!valid || busy} />

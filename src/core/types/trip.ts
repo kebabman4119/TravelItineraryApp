@@ -43,4 +43,11 @@ export interface TripSettings {
   transport: TransportMode;
   /** 0-5 chips picked in quick taste setup. */
   interests: Category[];
+  /**
+   * When true (the default), attractions inside neighborhoods flagged "avoid"
+   * (or "avoid-after-dark" once it is dark) are left out, and stage (c) routing
+   * must not pass through those areas. When false, the user has chosen to allow
+   * them; the app still shows the warning.
+   */
+  avoidFlaggedAreas: boolean;
 }
