@@ -24,6 +24,7 @@ Other commands:
 ```bash
 npm test            # unit tests (Jest)
 npm run typecheck   # TypeScript
+npx expo start --web  # run in a desktop browser (http://localhost:8081)
 ```
 
 ## Project layout
