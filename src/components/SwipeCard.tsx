@@ -4,6 +4,7 @@ import { openIntervals } from '../core/hours';
 import { walkingKm } from '../core/scoring';
 import { formatDuration, fromMinutes } from '../core/time';
 import type { Attraction, NeighborhoodFeature, TripSettings } from '../core/types';
+import { CautionBadge } from './CautionBadge';
 import { CATEGORY_STYLE, colors, COST_LABEL } from './theme';
 
 interface Props {
@@ -26,7 +27,6 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   const km = walkingKm(settings.startPoint, a.location);
   const walkMin = (km / 4.5) * 60;
   const nb = neighborhood?.properties;
-  const status = nb?.visitorStatus;
 
   return (
     <View style={styles.card}>
@@ -59,13 +59,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
             📍 {nb.name}: {nb.character}
           </Text>
         ) : null}
-        {status === 'avoid' || status === 'avoid-after-dark' ? (
-          <View style={styles.warn}>
-            <Text style={styles.warnText}>
-              {status === 'avoid' ? 'Area flagged to avoid' : 'Area flagged to avoid after dark'}: {nb?.statusNote}
-            </Text>
-          </View>
-        ) : null}
+        {nb ? <CautionBadge neighborhood={nb} /> : null}
       </View>
     </View>
   );
@@ -116,6 +110,4 @@ const styles = StyleSheet.create({
   factLabel: { fontSize: 11, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
   factValue: { fontSize: 14, fontWeight: '600', color: colors.text },
   meta: { marginTop: 4, color: colors.muted, fontSize: 13 },
-  warn: { marginTop: 8, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8 },
-  warnText: { color: colors.dangerText, fontSize: 12 },
 });

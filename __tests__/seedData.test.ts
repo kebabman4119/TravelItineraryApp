@@ -99,6 +99,15 @@ describe('validators catch bad data', () => {
     expect(errors).toMatch(/bad time range/);
   });
 
+  it('flags a caution level that contradicts the visitor status', () => {
+    const f = neighborhoods.features[0];
+    const bad: NeighborhoodCollection = {
+      ...neighborhoods,
+      features: [{ ...f, properties: { ...f.properties, visitorStatus: 'avoid', cautionLevel: 'low' } }],
+    };
+    expect(validateNeighborhoods(destination, bad).join('\n')).toMatch(/cautionLevel "high"/);
+  });
+
   it('flags a neighborhood status with no sources or demographic wording', () => {
     const f = neighborhoods.features[0];
     const bad: NeighborhoodCollection = {

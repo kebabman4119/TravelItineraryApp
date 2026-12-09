@@ -21,6 +21,8 @@
           "cruise-port"
         ],
         "visitorStatus": "recommended",
+        "cautionLevel": "low",
+        "cautionReason": "Crowded at sunset and when ships are in; watch your belongings. No source flags the area.",
         "statusNote": "No cited source flags this area. Crowded at sunset and when ships are in. Open-container rules apply on the streets.",
         "statusSources": [
           {
@@ -80,6 +82,8 @@
           "boats"
         ],
         "visitorStatus": "recommended",
+        "cautionLevel": "low",
+        "cautionReason": "No source flags the area.",
         "statusNote": "No cited source flags this area.",
         "statusSources": [
           {
@@ -135,6 +139,8 @@
           "architecture"
         ],
         "visitorStatus": "recommended",
+        "cautionLevel": "low",
+        "cautionReason": "Busy and loud along Duval Street at night. No source flags the area.",
         "statusNote": "No cited source flags this area. Busy and loud at night along Duval Street; the tourism council reminds visitors that open containers are not allowed on Duval Street and bikes need lights after dark.",
         "statusSources": [
           {
@@ -206,6 +212,8 @@
           "residential"
         ],
         "visitorStatus": "recommended",
+        "cautionLevel": "low",
+        "cautionReason": "No source flags the area.",
         "statusNote": "No cited source flags this area. It is a historic cultural district and a residential neighborhood; please be respectful of residents.",
         "statusSources": [
           {
@@ -261,6 +269,8 @@
           "gated-community"
         ],
         "visitorStatus": "recommended",
+        "cautionLevel": "low",
+        "cautionReason": "No source flags the area.",
         "statusNote": "No cited source flags this area. Parts of Truman Annex are a private gated community with limited pedestrian hours.",
         "statusSources": [
           {
@@ -319,6 +329,8 @@
           "nature"
         ],
         "visitorStatus": "fine",
+        "cautionLevel": "low",
+        "cautionReason": "Little shade between sights; heat and sun are the main risks. No source flags the area.",
         "statusNote": "No cited source flags this area. Long distances between sights; little shade, so heed the tourism council's sun and heat advice.",
         "statusSources": [
           {

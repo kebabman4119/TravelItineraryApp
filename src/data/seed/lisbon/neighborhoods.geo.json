@@ -21,6 +21,8 @@
           "hilly"
         ],
         "visitorStatus": "recommended",
+        "cautionLevel": "low",
+        "cautionReason": "Petty theft risk: pickpocketing on tram 28 and at busy viewpoints. No advisory flags the area.",
         "statusNote": "No cited advisory flags this area. Expect crowds and pickpocketing on tram 28 and at viewpoints. \"Recommended\" is a curator choice based on how many sights are here.",
         "statusSources": [
           {
@@ -99,6 +101,8 @@
           "cafes"
         ],
         "visitorStatus": "recommended",
+        "cautionLevel": "low",
+        "cautionReason": "Petty theft risk in crowded streets and at tram stops. No advisory flags the area.",
         "statusNote": "No cited advisory flags this area. Busy pedestrian streets where general pickpocketing advice applies.",
         "statusSources": [
           {
@@ -165,6 +169,8 @@
           "boutiques"
         ],
         "visitorStatus": "fine",
+        "cautionLevel": "elevated",
+        "cautionReason": "Higher street-crime risk late at night around the bars, per the UK government. Normal risk by day.",
         "statusNote": "No cited advisory names this area, but it is Lisbon's main bar district and the FCDO notes street-crime risk peaks late at night around nightlife spots.",
         "statusSources": [
           {
@@ -231,6 +237,8 @@
           "waterfront"
         ],
         "visitorStatus": "fine",
+        "cautionLevel": "elevated",
+        "cautionReason": "Higher street-crime risk late at night around the Pink Street bars, per the UK government. Normal risk by day.",
         "statusNote": "No cited advisory names this area. Late-night bar crowds around Pink Street; the FCDO notes street-crime risk peaks late at night around nightlife spots.",
         "statusSources": [
           {
@@ -297,6 +305,8 @@
           "food"
         ],
         "visitorStatus": "fine",
+        "cautionLevel": "low",
+        "cautionReason": "Quiet residential area. No advisory flags it.",
         "statusNote": "No cited advisory flags this area. Mostly residential with fewer sights.",
         "statusSources": [
           {
@@ -360,6 +370,8 @@
           "monuments"
         ],
         "visitorStatus": "recommended",
+        "cautionLevel": "low",
+        "cautionReason": "Petty theft risk at crowded monuments and on the E15 tram. No advisory flags the area.",
         "statusNote": "No cited advisory flags this area. Very busy at the monuments; the Australian Embassy warns of pickpocketing on the E15 tram to Belém.",
         "statusSources": [
           {

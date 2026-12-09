@@ -8,6 +8,17 @@ import type { AreaGeometry } from './geo';
 export const VISITOR_STATUSES = ['recommended', 'fine', 'avoid-after-dark', 'avoid'] as const;
 export type VisitorStatus = (typeof VISITOR_STATUSES)[number];
 
+/**
+ * How careful a visitor should be, so they can decide for themselves.
+ * Same sourcing rule as VisitorStatus: cited sources only, never demographics,
+ * never an invented number.
+ *  - low: no source flags the area beyond ordinary petty-crime advice
+ *  - elevated: a source flags higher risk (often only at certain times, e.g. late at night)
+ *  - high: a source flags serious risk; usually paired with visitorStatus "avoid"
+ */
+export const CAUTION_LEVELS = ['low', 'elevated', 'high'] as const;
+export type CautionLevel = (typeof CAUTION_LEVELS)[number];
+
 export interface StatusSource {
   /** Who published it, e.g. "UK Foreign, Commonwealth & Development Office". */
   publisher: string;
@@ -28,6 +39,9 @@ export interface NeighborhoodProperties {
   character: string;
   tags: string[];
   visitorStatus: VisitorStatus;
+  cautionLevel: CautionLevel;
+  /** One plain-language line shown on the badge, e.g. "Higher street-crime risk late at night". */
+  cautionReason: string;
   /** Why this status, in plain language. */
   statusNote: string;
   /** At least one source is required for every status. */

@@ -8,6 +8,7 @@ import {
   CATEGORIES,
   DAYS_OF_WEEK,
   VISITOR_STATUSES,
+  CAUTION_LEVELS,
   type Attraction,
   type Destination,
   type NeighborhoodCollection,
@@ -127,13 +128,27 @@ export function validateNeighborhoods(destination: Destination, fc: Neighborhood
       errors.push(`${w}: invalid visitorStatus "${p.visitorStatus}"`);
     }
     if (!p.statusNote?.trim()) errors.push(`${w}: statusNote required`);
+    if (!(CAUTION_LEVELS as readonly string[]).includes(p.cautionLevel)) {
+      errors.push(`${w}: invalid cautionLevel "${p.cautionLevel}"`);
+    }
+    if (!p.cautionReason?.trim()) errors.push(`${w}: cautionReason required`);
+    // Caution level and visitor status must tell the same story.
+    if (p.visitorStatus === 'avoid' && p.cautionLevel !== 'high') {
+      errors.push(`${w}: an "avoid" area must have cautionLevel "high"`);
+    }
+    if (p.visitorStatus === 'avoid-after-dark' && p.cautionLevel === 'low') {
+      errors.push(`${w}: an "avoid-after-dark" area needs cautionLevel "elevated" or "high"`);
+    }
+    if (p.visitorStatus === 'recommended' && p.cautionLevel !== 'low') {
+      errors.push(`${w}: a "recommended" area must have cautionLevel "low"`);
+    }
     if (!p.statusSources?.length) errors.push(`${w}: at least one cited statusSource is required`);
     for (const s of p.statusSources ?? []) {
       if (!/^https:\/\//.test(s.url)) errors.push(`${w}: source url must be https`);
       if (!ISO_DATE.test(s.accessed)) errors.push(`${w}: source accessed date must be YYYY-MM-DD`);
       if (!s.publisher?.trim() || !s.supports?.trim()) errors.push(`${w}: source needs publisher and supports`);
     }
-    const statusText = [p.statusNote, ...(p.statusSources ?? []).map((s) => s.supports)]
+    const statusText = [p.statusNote, p.cautionReason, ...(p.statusSources ?? []).map((s) => s.supports)]
       .join(' ')
       .toLowerCase();
     for (const term of DEMOGRAPHIC_TERMS) {
