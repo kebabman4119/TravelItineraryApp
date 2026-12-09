@@ -54,7 +54,7 @@ __tests__/               Jest tests
 
 - **Destination**: id, time zone, center and bounding box, and preset points (airport, cruise terminal, stations) that can be used as a start point or a hard-deadline return point.
 - **Attraction**: categories (the 11 interest chips), tags, 1-2 sentence description, location, neighborhood, visit minutes (typical/min/max), cost level 0-3, indoor flag (for rain), meal-stop flag, weekly opening hours in local time, and a `source` with `verified: false` for seed data.
-- **Neighborhood** (GeoJSON Feature): name, character line, tags, `visitorStatus` (`recommended` | `fine` | `avoid-after-dark` | `avoid`), a plain-language `statusNote`, and at least one cited `statusSource` (publisher, URL, date accessed, what it says).
+- **Neighborhood** (GeoJSON Feature): name, character line, tags, `visitorStatus` (`recommended` | `fine` | `avoid-after-dark` | `avoid`), a `cautionLevel` (`low` | `elevated` | `high`) with a one-line `cautionReason` shown as a colored badge, a plain-language `statusNote`, and at least one cited `statusSource` (publisher, URL, date accessed, what it says). The validator keeps caution level and status consistent (avoid = high, avoid-after-dark = elevated or high, recommended = low).
 
 Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but the React Native bundler only loads files ending in `.json`.
 
@@ -62,7 +62,8 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 
 - A status must come from cited sources: official travel advisories, tourism boards, or published police/crime data. **Never** from demographic data. The validator rejects status text that mentions demographic terms, as a tripwire for review.
 - The app shows this disclaimer with the data: *"Neighborhood guidance summarizes the cited public sources as of the date shown. It is never based on demographic data. Conditions change: check current local advice and use your own judgment."*
-- In the current seed data **no neighborhood is marked `avoid`**, because none of the sources checked (UK FCDO Portugal advice, Australian Embassy Portugal, Florida Keys tourism council visitor-safety page) names an area to avoid in either city. Nightlife districts in Lisbon are `fine` with a note quoting the FCDO's "risk is highest late at night around popular nightlife locations". The avoid-routing logic will be tested with test fixtures instead of invented real-world labels.
+- Users can turn **Avoid flagged areas** on or off in setup (on by default). When it's on, places in `avoid` areas (and in `avoid-after-dark` areas once it's dark) are left out, and stage (c) routes will go around them. Either way, every card shows the area's caution badge so people can decide for themselves.
+- In the current seed data **no neighborhood is marked `avoid`**, because none of the sources checked (UK FCDO Portugal advice, Australian Embassy Portugal, Florida Keys tourism council visitor-safety page) names an area to avoid in either city. Nightlife districts in Lisbon are `fine` with `elevated` caution and a note quoting the FCDO's "risk is highest late at night around popular nightlife locations". The avoid-routing logic will be tested with test fixtures instead of invented real-world labels.
 
 ## How the swipe deck learns
 
