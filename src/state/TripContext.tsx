@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { rankDeck, type RankedCard } from '../core/deck';
+import { buildItinerary, DEFAULT_SUNSET_MINUTES } from '../core/scheduler';
 import {
   applySwipe,
   createProfile,
@@ -14,7 +15,7 @@ import {
   scoreContextFrom,
   undoLastSwipe,
 } from '../core/scoring';
-import type { Attraction, Category, NeighborhoodFeature, PreferenceProfile, SwipeDecision, TripSettings } from '../core/types';
+import type { Attraction, Category, Itinerary, NeighborhoodFeature, PreferenceProfile, SwipeDecision, TripSettings } from '../core/types';
 import { loadDestinationData, type DestinationData } from '../data/sources';
 import { loadJson, saveJson, StorageKeys } from '../services/storage';
 import { fetchRainForecast, type RainForecast } from '../services/weather';
@@ -36,6 +37,15 @@ interface TripState {
   swipe: (attraction: Attraction, decision: SwipeDecision) => void;
   undo: () => void;
   resetSwipes: () => void;
+  /** Sunset from Open-Meteo, or the 19:00 fallback. */
+  sunsetMinutes: number;
+  /** Built on demand from the current likes and edits. */
+  buildPlan: () => Itinerary | undefined;
+  pinnedIds: string[];
+  removedIds: string[];
+  swapIn: (attractionId: string) => void;
+  removeStop: (attractionId: string) => void;
+  restoreStop: (attractionId: string) => void;
 }
 
 const TripContext = createContext<TripState | null>(null);
@@ -46,6 +56,8 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<DestinationData>();
   const [profile, setProfile] = useState<PreferenceProfile>(createProfile());
   const [rain, setRain] = useState<RainForecast>({ rainExpected: false });
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
   const loadSeq = useRef(0);
 
   const byId = useMemo(() => new Map((data?.attractions ?? []).map((a) => [a.id, a])), [data]);
@@ -59,6 +71,8 @@ export function TripProvider({ children }: { children: ReactNode }) {
     setData(d);
     setProfile(rebuildProfile(s.interests, swipes, map));
     setRain({ rainExpected: false });
+    setPinnedIds([]);
+    setRemovedIds([]);
     fetchRainForecast(d.destination, s).then((r) => {
       if (seq === loadSeq.current) setRain(r);
     });
@@ -118,9 +132,9 @@ export function TripProvider({ children }: { children: ReactNode }) {
       if (!settings || !data) return [];
       const status = new Map(data.neighborhoods.features.map((f) => [f.properties.id, f.properties.visitorStatus]));
       const statusOf = (a: Attraction) => (a.neighborhoodId ? status.get(a.neighborhoodId) : undefined);
-      return data.attractions.filter((a) => eligibleForTrip(a, settings, statusOf));
+      return data.attractions.filter((a) => eligibleForTrip(a, settings, statusOf, rain.sunsetMinutes ?? DEFAULT_SUNSET_MINUTES));
     },
-    [settings, data],
+    [settings, data, rain],
   );
 
   const deck = useMemo(() => {
@@ -134,6 +148,33 @@ export function TripProvider({ children }: { children: ReactNode }) {
     (a: Attraction) => data?.neighborhoods.features.find((f) => f.properties.id === a.neighborhoodId),
     [data],
   );
+
+  const sunsetMinutes = rain.sunsetMinutes ?? DEFAULT_SUNSET_MINUTES;
+  const buildPlan = useCallback(() => {
+    if (!settings || !data) return undefined;
+    const plan = buildItinerary({
+      settings,
+      attractions: data.attractions,
+      neighborhoods: data.neighborhoods.features,
+      profile,
+      rainExpected: rain.rainExpected,
+      sunsetMinutes,
+      pinnedIds,
+      removedIds,
+    });
+    saveJson(StorageKeys.itinerary, plan);
+    return plan;
+  }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds]);
+
+  const swapIn = useCallback((id: string) => {
+    setRemovedIds((r) => r.filter((x) => x !== id));
+    setPinnedIds((p) => [id, ...p.filter((x) => x !== id)]);
+  }, []);
+  const removeStop = useCallback((id: string) => {
+    setPinnedIds((p) => p.filter((x) => x !== id));
+    setRemovedIds((r) => (r.includes(id) ? r : [...r, id]));
+  }, []);
+  const restoreStop = useCallback((id: string) => setRemovedIds((r) => r.filter((x) => x !== id)), []);
 
   const value: TripState = {
     ready,
@@ -150,6 +191,13 @@ export function TripProvider({ children }: { children: ReactNode }) {
     swipe,
     undo,
     resetSwipes,
+    sunsetMinutes,
+    buildPlan,
+    pinnedIds,
+    removedIds,
+    swapIn,
+    removeStop,
+    restoreStop,
   };
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }

@@ -13,6 +13,8 @@ export interface RainForecast {
   rainExpected: boolean;
   /** Max precipitation probability in the window, if known. */
   maxProbability?: number;
+  /** Local sunset, minutes since midnight, if known. Used for "avoid after dark". */
+  sunsetMinutes?: number;
 }
 
 export function buildForecastUrl(d: Destination, date: string): string {
@@ -20,6 +22,7 @@ export function buildForecastUrl(d: Destination, date: string): string {
     latitude: String(d.center.lat),
     longitude: String(d.center.lng),
     hourly: 'precipitation_probability',
+    daily: 'sunset',
     timezone: d.timeZone,
     start_date: date,
     end_date: date,
@@ -50,8 +53,15 @@ export async function fetchRainForecast(d: Destination, s: TripSettings): Promis
     if (!res.ok) return { rainExpected: false };
     const json = await res.json();
     if (!json?.hourly?.time) return { rainExpected: false };
-    return rainFromHourly(json.hourly, s);
+    return { ...rainFromHourly(json.hourly, s), sunsetMinutes: sunsetFromDaily(json.daily) };
   } catch {
     return { rainExpected: false };
   }
+}
+
+/** Pure: Open-Meteo daily.sunset ["2026-12-08T17:14"] -> 1034. */
+export function sunsetFromDaily(daily?: { sunset?: string[] }): number | undefined {
+  const t = daily?.sunset?.[0];
+  if (!t || t.length < 16) return undefined;
+  return toMinutes(t.slice(11, 16));
 }

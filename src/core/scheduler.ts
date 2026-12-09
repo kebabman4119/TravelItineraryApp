@@ -1,0 +1,418 @@
+/**
+ * Itinerary generator. Pure and deterministic.
+ *
+ * Priority: must-dos (super likes) first, then a meal stop if the window is
+ * longer than 4 hours, then places the user swapped in, then the other likes
+ * by score. Each candidate is added only if the whole plan still works
+ * (opening hours, end time or deadline minus buffer, a safe route). Anything
+ * liked that can't be added goes on the "didn't fit" list with a reason:
+ * likes are never dropped silently.
+ *
+ * Ordering: nearest-neighbor from the start point, then 2-opt improvement on
+ * a cost of travel time + waiting + penalties (closed on arrival, running
+ * late, meal far from midday of the window). Walks through neighborhoods
+ * tagged interesting count a little cheaper, so routes lean through them.
+ */
+import { pointInArea } from './geo';
+import { openIntervals } from './hours';
+import { estimateLeg, type RouteOptions } from './routing';
+import { DUSK_MINUTES, eligibleForTrip, scoreAttraction, scoreContextFrom, walkingKm } from './scoring';
+import { effectiveEndMinutes, fromMinutes, toMinutes } from './time';
+import type {
+  AreaGeometry,
+  Attraction,
+  DidNotFit,
+  Itinerary,
+  ItineraryStop,
+  ItineraryWarning,
+  LatLng,
+  NeighborhoodFeature,
+  PreferenceProfile,
+  RouteLeg,
+  TripSettings,
+} from './types';
+
+export const SCHEDULER = {
+  /** Windows longer than this get a meal stop. */
+  mealIfWindowOverMin: 240,
+  /** The meal should start within this many minutes of the window's midpoint. */
+  mealToleranceMin: 90,
+  /** Meal stops are capped at this length. */
+  mealMaxMin: 60,
+  /** Warn when the deadline leaves less slack than this. */
+  tightSlackMin: 15,
+  maxTwoOptPasses: 30,
+  /** Legs through neighborhoods tagged interesting count as this fraction of their minutes when ordering. */
+  interestingLegDiscount: 0.85,
+  /** How many meal options to try before giving up. */
+  mealCandidatesToTry: 6,
+};
+
+/** Fallback "after dark" time when no sunset data is available. */
+export const DEFAULT_SUNSET_MINUTES = DUSK_MINUTES;
+
+export interface PlanInput {
+  settings: TripSettings;
+  attractions: Attraction[];
+  neighborhoods: NeighborhoodFeature[];
+  profile: PreferenceProfile;
+  rainExpected?: boolean;
+  sunsetMinutes?: number;
+  /** Places the user swapped in from "didn't fit"; they jump ahead of other likes. */
+  pinnedIds?: string[];
+  /** Places the user removed from the plan. */
+  removedIds?: string[];
+  now?: Date;
+}
+
+const START = '__start__';
+const RETURN = '__return__';
+
+interface SimResult {
+  stops: ItineraryStop[];
+  returnLeg?: RouteLeg;
+  end: number;
+  hardViolations: number;
+  blocked: Set<string>;
+  cost: number;
+}
+
+export function buildItinerary(input: PlanInput): Itinerary {
+  const { settings: s, attractions, neighborhoods, profile } = input;
+  const sunset = input.sunsetMinutes ?? DEFAULT_SUNSET_MINUTES;
+  const byId = new Map(attractions.map((a) => [a.id, a]));
+  const statusById = new Map(neighborhoods.map((f) => [f.properties.id, f.properties]));
+  const windowStart = toMinutes(s.startTime);
+  const windowEnd = effectiveEndMinutes(s);
+  const windowLen = windowEnd - windowStart;
+  const mid = windowStart + windowLen / 2;
+  const ctx = scoreContextFrom(s, !!input.rainExpected);
+  const score = (a: Attraction) => scoreAttraction(profile, a, ctx).total;
+
+  // --- Avoided areas (day vs. after dark) ---------------------------------
+  const avoidOn = s.avoidFlaggedAreas !== false;
+  const areas = (night: boolean): AreaGeometry[] =>
+    avoidOn
+      ? neighborhoods
+          .filter((f) => f.properties.visitorStatus === 'avoid' || (night && f.properties.visitorStatus === 'avoid-after-dark'))
+          .map((f) => f.geometry)
+      : [];
+  const avoidDay = areas(false);
+  const avoidNight = areas(true);
+
+  // --- Legs, cached --------------------------------------------------------
+  const pointOf = (id: string): LatLng =>
+    id === START ? s.startPoint : id === RETURN ? s.deadline!.returnPoint : byId.get(id)!.location;
+  const legCache = new Map<string, RouteLeg>();
+  const leg = (from: string, to: string, minute: number): RouteLeg => {
+    const night = minute >= sunset || minute < 6 * 60;
+    const key = `${from}>${to}>${night ? 'n' : 'd'}`;
+    let l = legCache.get(key);
+    if (!l) {
+      const opts: RouteOptions = {
+        transport: s.transport,
+        walking: s.walking,
+        avoid: night ? avoidNight : avoidDay,
+        neighborhoods,
+      };
+      l = estimateLeg(from, pointOf(from), to, pointOf(to), opts);
+      legCache.set(key, l);
+    }
+    return l;
+  };
+
+  // Prefer walks through neighborhoods tagged interesting (only affects ordering, not times).
+  const interesting = new Set(neighborhoods.filter((f) => f.properties.interesting).map((f) => f.properties.id));
+  const legCost = (l: RouteLeg) =>
+    l.mode === 'walk' && l.viaNeighborhoodIds?.some((id) => interesting.has(id))
+      ? l.durationMinutes * SCHEDULER.interestingLegDiscount
+      : l.durationMinutes;
+
+  // --- Simulation of one ordered plan -------------------------------------
+  const simulate = (order: string[], mealId?: string): SimResult => {
+    let t = windowStart;
+    let prev = START;
+    let hard = 0;
+    let travel = 0;
+    let waiting = 0;
+    let soft = 0;
+    const blocked = new Set<string>();
+    const stops: ItineraryStop[] = [];
+    const mustSet = new Set(mustIds);
+
+    for (const id of order) {
+      const a = byId.get(id)!;
+      const l = leg(prev, id, t);
+      if (l.blocked) {
+        hard += 1;
+        blocked.add(id);
+      }
+      travel += legCost(l);
+      const arrive = t + l.durationMinutes;
+      const isMeal = id === mealId;
+      const visit = isMeal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
+
+      let start = arrive;
+      const iv = openIntervals(a.hours, s.date).find((i) => Math.max(arrive, i.start) + visit <= i.end);
+      if (iv) start = Math.max(arrive, iv.start);
+      else hard += 1; // closed on arrival and no later slot today
+      waiting += start - arrive;
+
+      if (isMeal) soft += Math.max(0, Math.abs(start - mid) - SCHEDULER.mealToleranceMin) * 3;
+
+      const depart = start + visit;
+      stops.push({
+        attractionId: id,
+        arrive: fromMinutes(arrive),
+        start: fromMinutes(start),
+        depart: fromMinutes(depart),
+        waitMinutes: start - arrive,
+        visitMinutes: visit,
+        legIn: l,
+        mustDo: mustSet.has(id),
+        isMealStop: isMeal,
+        suggested: !likedSet.has(id),
+      });
+      t = depart;
+      prev = id;
+    }
+
+    let returnLeg: RouteLeg | undefined;
+    let end = t;
+    if (s.deadline) {
+      returnLeg = leg(prev, RETURN, t);
+      if (returnLeg.blocked) hard += 1;
+      travel += legCost(returnLeg);
+      end = t + returnLeg.durationMinutes;
+    }
+    const over = Math.max(0, end - windowEnd);
+    if (over > 0) hard += 1;
+    const cost = travel + waiting * 0.5 + soft + hard * 1000 + over * 50;
+    return { stops, returnLeg, end, hardViolations: hard, blocked, cost };
+  };
+
+  // --- Ordering: nearest neighbor + 2-opt ----------------------------------
+  const order = (ids: string[], mealId?: string): SimResult => {
+    if (!ids.length) return simulate([], mealId);
+    // Nearest neighbor by travel minutes from the start point.
+    const remaining = [...ids];
+    const nn: string[] = [];
+    let cur = START;
+    while (remaining.length) {
+      let bi = 0;
+      let bd = Infinity;
+      remaining.forEach((id, i) => {
+        const d = leg(cur, id, windowStart).durationMinutes;
+        if (d < bd || (d === bd && id < remaining[bi])) {
+          bd = d;
+          bi = i;
+        }
+      });
+      cur = remaining.splice(bi, 1)[0];
+      nn.push(cur);
+    }
+    // 2-opt: reverse segments while it lowers the cost.
+    let best = nn;
+    let bestSim = simulate(best, mealId);
+    for (let pass = 0; pass < SCHEDULER.maxTwoOptPasses; pass++) {
+      let improved = false;
+      for (let i = 0; i < best.length - 1; i++) {
+        for (let j = i + 1; j < best.length; j++) {
+          const cand = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
+          const sim = simulate(cand, mealId);
+          if (sim.cost < bestSim.cost - 1e-9) {
+            best = cand;
+            bestSim = sim;
+            improved = true;
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    return bestSim;
+  };
+
+  // --- Candidates ------------------------------------------------------------
+  const removed = new Set(input.removedIds ?? []);
+  const seen = new Set<string>();
+  const liked = profile.swipes
+    .filter((sw) => sw.decision !== 'dislike' && byId.has(sw.attractionId))
+    .filter((sw) => (seen.has(sw.attractionId) ? false : (seen.add(sw.attractionId), true)));
+  const likedSet = new Set(liked.map((l) => l.attractionId));
+  const mustIds = liked.filter((l) => l.decision === 'superlike').map((l) => l.attractionId);
+  const pinned = (input.pinnedIds ?? []).filter((id) => likedSet.has(id) && !mustIds.includes(id));
+  const others = liked
+    .map((l) => l.attractionId)
+    .filter((id) => !mustIds.includes(id) && !pinned.includes(id))
+    .sort((x, y) => score(byId.get(y)!) - score(byId.get(x)!) || x.localeCompare(y));
+  const mustSorted = [...mustIds].sort((x, y) => score(byId.get(y)!) - score(byId.get(x)!) || x.localeCompare(y));
+
+  const didNotFit: DidNotFit[] = [];
+  let selected: string[] = [];
+  let mealId: string | undefined;
+  const warnings: ItineraryWarning[] = [];
+  // Use the attraction's neighborhood id, or find the polygon it sits in (live sources won't set the id).
+  const statusOf = (a: Attraction) =>
+    a.neighborhoodId
+      ? statusById.get(a.neighborhoodId)?.visitorStatus
+      : neighborhoods.find((f) => pointInArea(a.location, f.geometry))?.properties.visitorStatus;
+
+  const rejected = new Set<string>();
+  const reject = (id: string, reason: DidNotFit['reason']) => {
+    if (rejected.has(id)) return;
+    rejected.add(id);
+    didNotFit.push({ attractionId: id, reason, mustDo: mustIds.includes(id) });
+  };
+
+  // Up-front reasons that no ordering can fix.
+  const usable = (id: string): boolean => {
+    if (rejected.has(id) || selected.includes(id)) return false;
+    if (removed.has(id)) {
+      reject(id, 'removed-by-user');
+      return false;
+    }
+    const a = byId.get(id)!;
+    if (!eligibleForTrip(a, { ...s, transport: 'walk+transit' }, (x) => (avoidOn ? statusOf(x) : undefined), sunset)) {
+      const inAvoid = avoidOn && (statusOf(a) === 'avoid' || statusOf(a) === 'avoid-after-dark');
+      reject(id, inAvoid ? 'no-safe-route' : 'closed-during-window');
+      return false;
+    }
+    return true;
+  };
+
+  let current = order([]);
+
+  const tryAdd = (id: string, asMeal = false): boolean => {
+    const trial = order([...selected, id], asMeal ? id : mealId);
+    if (trial.hardViolations === 0) {
+      selected = trial.stops.map((st) => st.attractionId);
+      if (asMeal) mealId = id;
+      current = trial;
+      return true;
+    }
+    return false;
+  };
+  const addOrReject = (id: string) => {
+    if (!tryAdd(id)) {
+      const probe = order([...selected, id], mealId);
+      reject(id, probe.blocked.has(id) ? 'no-safe-route' : 'not-enough-time');
+    }
+  };
+
+  if (current.hardViolations > 0 && s.deadline) {
+    warnings.push({
+      code: 'deadline-unreachable',
+      message: `Even going straight back, you can't reach ${s.deadline.returnPointName} with your ${s.deadline.bufferMinutes}-minute buffer. Leave now.`,
+    });
+  }
+
+  // 1. Must-dos.
+  for (const id of mustSorted) if (usable(id)) addOrReject(id);
+
+  // 2. Meal stop for long windows: a liked meal place if possible, else a suggestion.
+  const needMeal = windowLen > SCHEDULER.mealIfWindowOverMin;
+  if (needMeal) {
+    const inPlan = selected.filter((id) => byId.get(id)!.mealStop);
+    // Re-label an existing must-do as the meal if it is a meal place.
+    if (inPlan.length) {
+      const trial = order(selected, inPlan[0]);
+      if (trial.hardViolations === 0) {
+        mealId = inPlan[0];
+        current = trial;
+        selected = trial.stops.map((st) => st.attractionId);
+      }
+    }
+    if (!mealId) {
+      const likedMeals = others.filter((id) => byId.get(id)!.mealStop);
+      for (const id of likedMeals) {
+        if (usable(id) && tryAdd(id, true)) {
+          others.splice(others.indexOf(id), 1);
+          break;
+        }
+      }
+    }
+    if (!mealId) {
+      const centroid = routeCentroid(selected.map((id) => byId.get(id)!.location), s.startPoint);
+      const suggestions = attractions
+        .filter((a) => a.mealStop && !likedSet.has(a.id) && !removed.has(a.id))
+        .filter((a) => eligibleForTrip(a, s, (x) => (avoidOn ? statusOf(x) : undefined), sunset))
+        .sort((a, b) => walkingKm(centroid, a.location) - walkingKm(centroid, b.location) || a.id.localeCompare(b.id))
+        .slice(0, SCHEDULER.mealCandidatesToTry);
+      for (const a of suggestions) if (tryAdd(a.id, true)) break;
+    }
+    if (!mealId) {
+      warnings.push({ code: 'no-meal-stop', message: 'No meal stop fits your plan. Consider a snack along the way.' });
+    }
+  }
+
+  // 3. Swapped-in places, then 4. other likes by score.
+  for (const id of pinned) if (usable(id)) addOrReject(id);
+  for (const id of others) if (usable(id)) addOrReject(id);
+
+  // --- Warnings ----------------------------------------------------------------
+  for (const d of didNotFit) {
+    if (d.mustDo && d.reason !== 'removed-by-user') {
+      warnings.push({
+        code: 'dropped-must-do',
+        attractionId: d.attractionId,
+        message: `Your must-do ${byId.get(d.attractionId)!.name} couldn't fit.`,
+      });
+    }
+  }
+  if (didNotFit.some((d) => d.reason === 'no-safe-route')) {
+    warnings.push({
+      code: 'no-safe-route',
+      message: avoidOn
+        ? 'Some places can only be reached through flagged areas, so they are left out. Turn off "Avoid flagged areas" in setup to include them.'
+        : 'Some places have no route.',
+    });
+  }
+  const slack = windowEnd - current.end;
+  if (s.deadline && slack < SCHEDULER.tightSlackMin) {
+    warnings.push({
+      code: 'tight-deadline',
+      message: `Only ${Math.max(0, Math.round(slack))} minutes to spare before your buffer starts.`,
+    });
+  }
+  if (input.rainExpected) {
+    warnings.push({ code: 'rain-forecast', message: 'Rain is forecast, so indoor places were favored.' });
+  }
+  const cautionIds = new Set<string>();
+  for (const st of current.stops) {
+    st.legIn.viaNeighborhoodIds?.forEach((id) => cautionIds.add(id));
+    const nb = byId.get(st.attractionId)!.neighborhoodId;
+    if (nb) cautionIds.add(nb);
+  }
+  current.returnLeg?.viaNeighborhoodIds?.forEach((id) => cautionIds.add(id));
+  const elevated = [...cautionIds]
+    .map((id) => statusById.get(id))
+    .filter((p) => p && p.cautionLevel !== 'low')
+    .map((p) => p!.name);
+  if (elevated.length) {
+    warnings.push({
+      code: 'elevated-caution-on-route',
+      message: `Your route passes through areas with elevated caution: ${elevated.join(', ')}. Tap the badges for details.`,
+    });
+  }
+
+  const now = input.now ?? new Date();
+  return {
+    id: `${s.destinationId}-${s.date}-${now.getTime()}`,
+    createdAt: now.toISOString(),
+    settings: s,
+    stops: current.stops,
+    returnLeg: current.returnLeg,
+    endsAt: fromMinutes(current.end),
+    slackMinutes: Math.max(0, Math.round(slack)),
+    didNotFit,
+    warnings,
+    sunsetMinutes: sunset,
+  };
+}
+
+function routeCentroid(points: LatLng[], fallback: LatLng): LatLng {
+  if (!points.length) return fallback;
+  const lat = points.reduce((s, p) => s + p.lat, 0) / points.length;
+  const lng = points.reduce((s, p) => s + p.lng, 0) / points.length;
+  return { lat, lng };
+}

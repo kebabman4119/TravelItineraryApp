@@ -1,4 +1,4 @@
-import { rainFromHourly } from '../src/services/weather';
+import { rainFromHourly, sunsetFromDaily } from '../src/services/weather';
 
 const hourly = {
   time: ['2026-12-08T09:00', '2026-12-08T10:00', '2026-12-08T11:00', '2026-12-08T12:00', '2026-12-08T13:00'],
@@ -20,5 +20,15 @@ describe('rainFromHourly', () => {
       rainExpected: false,
       maxProbability: undefined,
     });
+  });
+});
+
+describe('sunsetFromDaily', () => {
+  it('parses the local sunset time', () => {
+    expect(sunsetFromDaily({ sunset: ['2026-12-08T17:14'] })).toBe(17 * 60 + 14);
+  });
+  it('returns undefined when missing', () => {
+    expect(sunsetFromDaily(undefined)).toBeUndefined();
+    expect(sunsetFromDaily({ sunset: [] })).toBeUndefined();
   });
 });

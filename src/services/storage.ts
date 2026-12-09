@@ -9,6 +9,7 @@ const PREFIX = 'travel-itinerary:v1:';
 export const StorageKeys = {
   trip: 'trip',
   profile: 'profile',
+  itinerary: 'itinerary',
 } as const;
 
 export async function saveJson<T>(key: string, value: T): Promise<void> {

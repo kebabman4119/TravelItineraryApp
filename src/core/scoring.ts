@@ -151,8 +151,8 @@ export function scoreAttraction(profile: PreferenceProfile, a: Attraction, ctx: 
 }
 
 /**
- * Placeholder for "after dark" until stage (c) reads real sunset times from
- * Open-Meteo (daily=sunset). Local minutes since midnight.
+ * Fallback for "after dark" when Open-Meteo sunset data isn't available
+ * (offline, or the request failed). Local minutes since midnight.
  */
 export const DUSK_MINUTES = 19 * 60;
 
@@ -165,6 +165,7 @@ export function eligibleForTrip(
   a: Attraction,
   s: TripSettings,
   neighborhoodStatus?: (a: Attraction) => VisitorStatus | undefined,
+  sunsetMinutes: number = DUSK_MINUTES,
 ): boolean {
   const window = { start: toMinutes(s.startTime), end: effectiveEndMinutes(s) };
   if (window.end - window.start < a.visitMinutes.min) return false;
@@ -172,7 +173,7 @@ export function eligibleForTrip(
     const status = neighborhoodStatus(a);
     if (status === 'avoid') return false;
     if (status === 'avoid-after-dark') {
-      const daylight = { start: window.start, end: Math.min(window.end, DUSK_MINUTES) };
+      const daylight = { start: window.start, end: Math.min(window.end, sunsetMinutes) };
       if (!canVisitDuring(a.hours, s.date, daylight, a.visitMinutes.min)) return false;
     }
   }

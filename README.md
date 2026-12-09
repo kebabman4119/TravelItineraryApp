@@ -2,7 +2,7 @@
 
 A mobile app for travelers with a few free hours and no plans (a layover, a cruise port stop, a free afternoon). Pick where you are and how long you have, swipe through nearby attractions, and get a timed, walkable itinerary.
 
-> **Status: Stages (a) and (b) of 5.** Trip setup, interest chips, the swipe deck and preference scoring work. "Build my day" shows your picks; the timed itinerary, map and offline caching come in stages (c) to (e).
+> **Status: Stages (a) to (c) of 5.** Trip setup, interest chips, the swipe deck, preference scoring and the itinerary generator work. "Build my day" shows a timed plan as a list. The map, offline caching and the live deadline countdown come in stages (d) and (e).
 
 > ⚠️ **All bundled place data is SAMPLE DATA TO VERIFY.** Coordinates, opening hours, prices and visit lengths were hand-curated and have not been checked against primary sources. See [What is placeholder data](#what-is-placeholder-data).
 
@@ -38,7 +38,8 @@ src/
     time.ts, hours.ts    Local wall-clock times and opening-hours checks
     scoring.ts           Preference profile (weights per category/tag) and card scoring
     deck.ts              Re-ranking with pigeonhole protection
-    (later) scheduler (nearest-neighbor + 2-opt), routing
+    routing.ts           Leg estimates, transit/taxi for long hops, detours around flagged areas
+    scheduler.ts         Itinerary generator (priorities, hours, deadline, meal, NN + 2-opt)
   state/                 React context wiring core logic to the screens
   data/
     seed/                Bundled JSON: destinations.json and <city>/{attractions.json, neighborhoods.geo.json}
@@ -77,6 +78,18 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
   3. Exploration: every 5th card (~20%) comes from the category you've seen least.
 - 5 likes unlock "Build my day" (you can tap it earlier once you have 1). Every liked place goes into the itinerary in stage (c); ones that don't fit will be shown as "didn't fit", never dropped silently.
 - Swipes and trip settings are saved on the device, and undo replays the swipe log exactly.
+
+## How "Build my day" works
+
+1. **What goes in:** must-dos (super likes) first, then a meal stop if the window is over 4 hours (a liked café or market if possible, otherwise a suggested one near the middle of the day), then places you swapped in, then your other likes by score.
+2. **Every like is accounted for.** A place is added only if the whole plan still works. Anything that can't be added goes on the **Didn't fit** list with a reason (not enough time, closed during your window, only reachable through a flagged area, or removed by you). Use "Swap in" or "Add back" to change the plan.
+3. **Rules it respects:** opening hours (it waits for a place to open or reorders around it), your end time or deadline minus buffer (with a final leg back to the return point), and the meal near the middle of the window.
+4. **Order:** nearest-neighbor from your start point, then 2-opt to remove backtracking. Walks through neighborhoods tagged *interesting* count slightly cheaper, so routes lean through them.
+5. **Getting around:** walking is straight-line x 1.3 at 4.5 km/h. If you allow transit, walks longer than your comfort distance (1.2 / 2 / 3 km for easy / moderate / lots) become "transit/taxi": 10 min overhead plus 18 km/h.
+6. **Flagged areas:** with "Avoid flagged areas" on, walking legs detour around `avoid` areas, and around `avoid-after-dark` areas after the real sunset time from Open-Meteo (19:00 if offline). If there's no way around, it uses transit/taxi when allowed. If not, the place goes on Didn't fit with a clear message; it never routes through silently.
+7. **Caution on the route:** each walk lists the neighborhoods it passes through with their caution colors, and the plan warns if any are elevated.
+
+Tunable constants are `SCHEDULER` in `src/core/scheduler.ts` and `ROUTING` in `src/core/routing.ts`.
 
 ## Add a new destination
 
