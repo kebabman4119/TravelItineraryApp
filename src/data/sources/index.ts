@@ -1,11 +1,18 @@
 import type { Attraction, Destination, NeighborhoodCollection } from '../../core/types';
 import { overpassAttractionSource } from './overpassSource';
 import { seedAttractionSource, seedDestinationCatalog, seedNeighborhoodSource } from './seedSource';
-import type { AttractionSource, NeighborhoodSource } from './types';
+import type { AttractionSource, DestinationCatalog, NeighborhoodSource } from './types';
 import { wikivoyageAttractionSource } from './wikivoyageSource';
 
 export * from './types';
 export { seedDestinationCatalog } from './seedSource';
+
+/**
+ * The city list the setup screen shows. Today it is the bundled seed list; to
+ * support "any city" later, swap in a catalog backed by a geocoder (e.g.
+ * Nominatim/Photon) and let the Overpass source supply attractions.
+ */
+export const destinationCatalog: DestinationCatalog = seedDestinationCatalog;
 
 /** Tried in order; the first source that supports a destination wins. */
 const ATTRACTION_SOURCES: AttractionSource[] = [
@@ -23,7 +30,7 @@ export interface DestinationData {
 
 /** Load everything the app needs for one destination. */
 export async function loadDestinationData(destinationId: string): Promise<DestinationData> {
-  const destination = await seedDestinationCatalog.getDestination(destinationId);
+  const destination = await destinationCatalog.getDestination(destinationId);
   if (!destination) throw new Error(`Unknown destination "${destinationId}"`);
 
   const attractionSource = ATTRACTION_SOURCES.find((s) => s.supports(destination));

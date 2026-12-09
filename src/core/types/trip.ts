@@ -8,15 +8,22 @@ export type TransportMode = 'walk' | 'walk+transit';
 
 export const DEFAULT_DEADLINE_BUFFER_MINUTES = 60;
 
+/**
+ * All trip times are wall-clock times in the destination's time zone
+ * (Destination.timeZone), the same zone opening hours use. That keeps the
+ * scheduler free of time-zone maths; convert to absolute instants only for
+ * things like the live countdown.
+ */
+export type LocalDate = string; // "YYYY-MM-DD"
+export type LocalTime = string; // "HH:MM"
+
 /** Something the user cannot miss: the itinerary must end here, buffer respected. */
 export interface HardDeadline {
-  label: string;
-  /** e.g. "Ship all-aboard", "Flight", "Meeting". */
   kind: 'flight' | 'ship' | 'train' | 'meeting' | 'other';
   returnPoint: LatLng;
   returnPointName: string;
-  /** ISO 8601 with offset, the moment the user must be at the return point. */
-  at: string;
+  /** Local time on the trip date when the user must be at the return point. */
+  at: LocalTime;
   /** Minutes before `at` the itinerary must finish. Default 60. */
   bufferMinutes: number;
 }
@@ -25,10 +32,10 @@ export interface TripSettings {
   destinationId: string;
   startPoint: LatLng;
   startPointName: string;
-  /** ISO 8601 with offset. */
-  startTime: string;
-  /** ISO 8601 with offset. Ignored for scheduling when `deadline` is set (deadline wins). */
-  endTime: string;
+  date: LocalDate;
+  startTime: LocalTime;
+  /** Ignored for scheduling when `deadline` is set (the deadline wins). */
+  endTime: LocalTime;
   deadline?: HardDeadline;
   groupSize: number;
   walking: WalkingAbility;

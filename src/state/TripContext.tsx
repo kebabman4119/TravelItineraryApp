@@ -1,0 +1,156 @@
+/**
+ * App-wide trip state: settings from setup, the loaded destination data, the
+ * preference profile and the rain flag. Persists settings and swipes locally.
+ * All decision logic lives in src/core; this file only wires it to React.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import { rankDeck, type RankedCard } from '../core/deck';
+import {
+  applySwipe,
+  createProfile,
+  eligibleForTrip,
+  rebuildProfile,
+  scoreContextFrom,
+  undoLastSwipe,
+} from '../core/scoring';
+import type { Attraction, Category, NeighborhoodFeature, PreferenceProfile, SwipeDecision, TripSettings } from '../core/types';
+import { loadDestinationData, type DestinationData } from '../data/sources';
+import { loadJson, saveJson, StorageKeys } from '../services/storage';
+import { fetchRainForecast, type RainForecast } from '../services/weather';
+
+interface TripState {
+  ready: boolean;
+  settings?: TripSettings;
+  data?: DestinationData;
+  profile: PreferenceProfile;
+  rain: RainForecast;
+  /** Attractions open and reachable during the trip, before ranking. */
+  eligible: Attraction[];
+  /** Remaining cards, best first, re-ranked after every swipe. */
+  deck: RankedCard[];
+  byId: Map<string, Attraction>;
+  neighborhoodOf: (a: Attraction) => NeighborhoodFeature | undefined;
+  startTrip: (settings: TripSettings) => Promise<void>;
+  setInterests: (interests: Category[]) => void;
+  swipe: (attraction: Attraction, decision: SwipeDecision) => void;
+  undo: () => void;
+  resetSwipes: () => void;
+}
+
+const TripContext = createContext<TripState | null>(null);
+
+export function TripProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [settings, setSettings] = useState<TripSettings>();
+  const [data, setData] = useState<DestinationData>();
+  const [profile, setProfile] = useState<PreferenceProfile>(createProfile());
+  const [rain, setRain] = useState<RainForecast>({ rainExpected: false });
+  const loadSeq = useRef(0);
+
+  const byId = useMemo(() => new Map((data?.attractions ?? []).map((a) => [a.id, a])), [data]);
+
+  const load = useCallback(async (s: TripSettings, swipes: PreferenceProfile['swipes'] = []) => {
+    const seq = ++loadSeq.current;
+    const d = await loadDestinationData(s.destinationId);
+    if (seq !== loadSeq.current) return;
+    const map = new Map(d.attractions.map((a) => [a.id, a]));
+    setSettings(s);
+    setData(d);
+    setProfile(rebuildProfile(s.interests, swipes, map));
+    setRain({ rainExpected: false });
+    fetchRainForecast(d.destination, s).then((r) => {
+      if (seq === loadSeq.current) setRain(r);
+    });
+  }, []);
+
+  // Restore the last trip on launch.
+  useEffect(() => {
+    (async () => {
+      const s = await loadJson<TripSettings>(StorageKeys.trip);
+      const p = await loadJson<PreferenceProfile>(StorageKeys.profile);
+      if (s) {
+        try {
+          await load(s, p?.swipes ?? []);
+        } catch {
+          /* destination no longer exists: start fresh */
+        }
+      }
+      setReady(true);
+    })();
+  }, [load]);
+
+  useEffect(() => {
+    if (ready && settings) saveJson(StorageKeys.trip, settings);
+  }, [ready, settings]);
+  useEffect(() => {
+    if (ready) saveJson(StorageKeys.profile, profile);
+  }, [ready, profile]);
+
+  const startTrip = useCallback(
+    async (s: TripSettings) => {
+      // A new trip (new city or times) starts a fresh deck.
+      await load(s, []);
+    },
+    [load],
+  );
+
+  const setInterests = useCallback(
+    (interests: Category[]) => {
+      setSettings((prev) => (prev ? { ...prev, interests } : prev));
+      setProfile((prev) => rebuildProfile(interests, prev.swipes, byId));
+    },
+    [byId],
+  );
+
+  const swipe = useCallback(
+    (a: Attraction, decision: SwipeDecision) => setProfile((p) => applySwipe(p, a, decision)),
+    [],
+  );
+  const undo = useCallback(
+    () => setProfile((p) => (p.swipes.length ? undoLastSwipe(p, settings?.interests ?? [], byId) : p)),
+    [settings, byId],
+  );
+  const resetSwipes = useCallback(() => setProfile(createProfile(settings?.interests ?? [])), [settings]);
+
+  const eligible = useMemo(
+    () => (settings && data ? data.attractions.filter((a) => eligibleForTrip(a, settings)) : []),
+    [settings, data],
+  );
+
+  const deck = useMemo(() => {
+    if (!settings) return [];
+    const swiped = new Set(profile.swipes.map((s) => s.attractionId));
+    const remaining = eligible.filter((a) => !swiped.has(a.id));
+    return rankDeck(remaining, profile, scoreContextFrom(settings, rain.rainExpected), { swipedCount: profile.swipes.length }, byId);
+  }, [settings, eligible, profile, rain, byId]);
+
+  const neighborhoodOf = useCallback(
+    (a: Attraction) => data?.neighborhoods.features.find((f) => f.properties.id === a.neighborhoodId),
+    [data],
+  );
+
+  const value: TripState = {
+    ready,
+    settings,
+    data,
+    profile,
+    rain,
+    eligible,
+    deck,
+    byId,
+    neighborhoodOf,
+    startTrip,
+    setInterests,
+    swipe,
+    undo,
+    resetSwipes,
+  };
+  return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
+}
+
+export function useTrip(): TripState {
+  const ctx = useContext(TripContext);
+  if (!ctx) throw new Error('useTrip must be used inside <TripProvider>');
+  return ctx;
+}

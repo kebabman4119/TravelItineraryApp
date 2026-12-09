@@ -2,7 +2,7 @@
 
 A mobile app for travelers with a few free hours and no plans (a layover, a cruise port stop, a free afternoon). Pick where you are and how long you have, swipe through nearby attractions, and get a timed, walkable itinerary.
 
-> **Status: Stage (a) of 5.** Data models, seed data, the data-source layer and validation tests are in. The home screen only lists the destinations so you can confirm the app runs. Swipe deck, scoring, itinerary, map and offline caching come in stages (b) to (e).
+> **Status: Stages (a) and (b) of 5.** Trip setup, interest chips, the swipe deck and preference scoring work. "Build my day" shows your picks; the timed itinerary, map and offline caching come in stages (c) to (e).
 
 > ⚠️ **All bundled place data is SAMPLE DATA TO VERIFY.** Coordinates, opening hours, prices and visit lengths were hand-curated and have not been checked against primary sources. See [What is placeholder data](#what-is-placeholder-data).
 
@@ -30,12 +30,16 @@ npx expo start --web  # run in a desktop browser (http://localhost:8081)
 ## Project layout
 
 ```
-app/                     Screens (Expo Router). Stage (a): one placeholder screen.
+app/                     Screens (Expo Router): index (setup), taste (chips), swipe, plan
 src/
   core/                  Pure TypeScript, no React Native: easy to unit test
     types/               Data models (Attraction, Neighborhood, Destination, Trip, Itinerary...)
     geo.ts               Distance and point-in-polygon helpers
-    (later) scoring, deck ranking, scheduler (nearest-neighbor + 2-opt), hours, routing
+    time.ts, hours.ts    Local wall-clock times and opening-hours checks
+    scoring.ts           Preference profile (weights per category/tag) and card scoring
+    deck.ts              Re-ranking with pigeonhole protection
+    (later) scheduler (nearest-neighbor + 2-opt), routing
+  state/                 React context wiring core logic to the screens
   data/
     seed/                Bundled JSON: destinations.json and <city>/{attractions.json, neighborhoods.geo.json}
     sources/             AttractionSource / NeighborhoodSource interfaces
@@ -59,6 +63,19 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 - A status must come from cited sources: official travel advisories, tourism boards, or published police/crime data. **Never** from demographic data. The validator rejects status text that mentions demographic terms, as a tripwire for review.
 - The app shows this disclaimer with the data: *"Neighborhood guidance summarizes the cited public sources as of the date shown. It is never based on demographic data. Conditions change: check current local advice and use your own judgment."*
 - In the current seed data **no neighborhood is marked `avoid`**, because none of the sources checked (UK FCDO Portugal advice, Australian Embassy Portugal, Florida Keys tourism council visitor-safety page) names an area to avoid in either city. Nightlife districts in Lisbon are `fine` with a note quoting the FCDO's "risk is highest late at night around popular nightlife locations". The avoid-routing logic will be tested with test fixtures instead of invented real-world labels.
+
+## How the swipe deck learns
+
+- Each interest chip gives its category a head start of +2.
+- Every swipe moves the weights: like +1, must-do (super like) +2, nope -0.75 for the card's main category. Secondary categories and tags move by half that.
+- Cards are re-ranked after every swipe. The score also adds a boost for indoor places when Open-Meteo forecasts rain (50%+ chance), and penalties for places above your budget or beyond your walking range.
+- Places closed for your whole window, or too far to walk to and back, are left out of the deck.
+- **Pigeonhole protection** (tunable in `src/core/scoring.ts` `WEIGHTS` and `src/core/deck.ts` `DECK_TUNING`):
+  1. Category weights are capped at 6.
+  2. Streak damping: after 2 cards in a row from one category, each further one loses 1.5 points.
+  3. Exploration: every 5th card (~20%) comes from the category you've seen least.
+- 5 likes unlock "Build my day" (you can tap it earlier once you have 1). Every liked place goes into the itinerary in stage (c); ones that don't fit will be shown as "didn't fit", never dropped silently.
+- Swipes and trip settings are saved on the device, and undo replays the swipe log exactly.
 
 ## Add a new destination
 
