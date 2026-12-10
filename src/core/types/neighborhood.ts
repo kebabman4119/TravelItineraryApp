@@ -37,6 +37,8 @@ export interface NeighborhoodProperties {
   name: string;
   /** Short character line, e.g. "colorful historic streets, cafés, street art". */
   character: string;
+  /** 2-3 sentences on what makes the area special, shown when it is tapped on the map. */
+  description: string;
   tags: string[];
   visitorStatus: VisitorStatus;
   cautionLevel: CautionLevel;

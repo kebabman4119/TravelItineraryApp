@@ -14,6 +14,7 @@
         "destinationId": "key-west",
         "name": "Mallory Square waterfront",
         "character": "cruise piers, museums and the nightly sunset celebration",
+        "description": "The old waterfront at the northwest tip of Old Town, where cruise ships dock. It's home to several small museums in historic buildings, and every evening crowds gather on Mallory Square to watch street performers and applaud the sunset over the Gulf.",
         "tags": [
           "waterfront",
           "museums",
@@ -75,6 +76,7 @@
         "destinationId": "key-west",
         "name": "Historic Seaport (Key West Bight)",
         "character": "harborwalk, schooners, seafood shacks and open-air bars",
+        "description": "Key West Bight, the island's working harbor turned dining and boating hub. A boardwalk (the Harborwalk) loops past fishing boats, tall-ship schooners and open-air seafood restaurants and bars, and it's where many snorkel, sailing and ferry trips leave from.",
         "tags": [
           "waterfront",
           "food",
@@ -132,6 +134,7 @@
         "destinationId": "key-west",
         "name": "Old Town & Duval Street",
         "character": "pastel conch houses, Duval Street shops and bars, the lighthouse and Hemingway's house",
+        "description": "The historic heart of the island, with wooden 'conch' houses, gingerbread trim and tropical gardens. Duval Street runs through it from the Gulf to the Atlantic, lined with shops, galleries and bars. It also has Hemingway's house, the lighthouse and the Southernmost Point buoy.",
         "tags": [
           "historic",
           "shopping",
@@ -205,6 +208,7 @@
         "destinationId": "key-west",
         "name": "Bahama Village",
         "character": "historic Bahamian-Conch district with roosters, local restaurants and colorful cottages",
+        "description": "A historic neighborhood settled in the 1800s by Bahamian immigrants, with small colorful cottages, free-roaming chickens and some of the island's best-loved local restaurants. It's a living residential community and a cultural district, so visit respectfully.",
         "tags": [
           "historic",
           "food",
@@ -262,6 +266,7 @@
         "destinationId": "key-west",
         "name": "Truman Annex & Fort Zachary Taylor",
         "character": "former naval base with presidential retreat, quiet lanes and the best beach in town",
+        "description": "A former naval base on the island's southwest corner. It includes the house where President Truman spent his winter vacations, quiet palm-lined lanes, and Fort Zachary Taylor Historic State Park, with a Civil War-era fort and the island's best swimming and snorkeling beach.",
         "tags": [
           "historic",
           "beach",
@@ -323,6 +328,7 @@
         "destinationId": "key-west",
         "name": "Casa Marina & Atlantic beaches",
         "character": "quieter residential streets, Civil War forts and the island's public beaches",
+        "description": "The quieter southern and eastern side of the island, along the Atlantic. It has the public beaches (Higgs and Smathers), the Casa Marina area, garden-filled brick forts from the Civil War era, and more room to spread out than Old Town. Sights are farther apart, so expect longer walks.",
         "tags": [
           "beach",
           "residential",

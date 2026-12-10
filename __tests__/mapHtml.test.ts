@@ -52,6 +52,13 @@ describe('itineraryMapData', () => {
     expect(belem.properties.onRoute).toBe(false);
   });
 
+  it('describes each neighborhood and lists things to see there', () => {
+    const d = itineraryMapData(makePlan(), byId, neighborhoods.features);
+    const belem = d.neighborhoods.features.find((f) => f.properties.name === 'Belém')!;
+    expect(belem.properties.description).toMatch(/Discovery/);
+    expect(belem.properties.highlights).toContain('Jerónimos Monastery');
+  });
+
   it('adds a return leg and marker with a deadline', () => {
     const plan = makePlan({
       endTime: '23:00',

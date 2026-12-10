@@ -14,6 +14,7 @@
         "destinationId": "lisbon",
         "name": "Alfama, Castelo & Graça",
         "character": "steep medieval lanes, tiled façades, viewpoints and fado houses",
+        "description": "Lisbon's oldest quarter, a maze of steep alleys and stairways that survived the 1755 earthquake. It's known for fado music drifting out of small taverns, laundry strung between tiled houses, and the castle walls above. Graça, on the hill behind, has two of the city's best viewpoints and the old tram 28 route.",
         "tags": [
           "historic",
           "viewpoints",
@@ -94,6 +95,7 @@
         "destinationId": "lisbon",
         "name": "Baixa & Chiado",
         "character": "grand 18th-century grid, riverside square, old cafés and bookshops",
+        "description": "Baixa is the grand, grid-planned downtown rebuilt after the 1755 earthquake, running from Rossio square down to the river at Praça do Comércio. Chiado, uphill to the west, is the old literary and shopping district, with historic cafés, theatres and the world's oldest working bookshop.",
         "tags": [
           "historic",
           "shopping",
@@ -163,6 +165,7 @@
         "destinationId": "lisbon",
         "name": "Bairro Alto & Príncipe Real",
         "character": "narrow streets that are quiet by day and packed with bars at night, plus leafy Príncipe Real",
+        "description": "Bairro Alto is a 16th-century grid of narrow streets: quiet and residential by day, then packed with small bars and people drinking in the street at night. Next door, Príncipe Real is leafier and more upmarket, with concept stores, a garden with a giant cedar and a viewpoint at São Pedro de Alcântara.",
         "tags": [
           "nightlife",
           "viewpoints",
@@ -231,6 +234,7 @@
         "destinationId": "lisbon",
         "name": "Cais do Sodré, Santos & Madragoa",
         "character": "riverside food hall, Pink Street bars and old-town lanes towards the art museum",
+        "description": "A riverside area that grew up around the port and the ferry station. Cais do Sodré has the Time Out Market food hall and the bars of Pink Street, a former sailors' street. Santos and Madragoa are calmer, with design studios, old houses and the National Museum of Ancient Art.",
         "tags": [
           "nightlife",
           "food",
@@ -299,6 +303,7 @@
         "destinationId": "lisbon",
         "name": "Estrela & Campo de Ourique",
         "character": "calm residential streets, a domed basilica, a park and a neighborhood food market",
+        "description": "Calm, mostly residential neighborhoods west of the center. Estrela centers on a white domed basilica and a romantic public garden. Campo de Ourique is a grid of local shops and cafés around a market where residents eat as well as shop, and it's the end of the tram 28 line.",
         "tags": [
           "residential",
           "parks",
@@ -363,6 +368,7 @@
         "destinationId": "lisbon",
         "name": "Belém",
         "character": "riverside monuments from the Age of Discovery, gardens and custard tarts",
+        "description": "The riverside district where Portugal's Age of Discovery voyages set out, about 6 km west of the center. It has the Jerónimos Monastery and Belém Tower (both UNESCO World Heritage), the Monument to the Discoveries, museums, gardens, and the bakery famous for pastéis de Belém custard tarts.",
         "tags": [
           "historic",
           "waterfront",

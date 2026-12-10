@@ -71,6 +71,7 @@ function area(id: string, ring: Position[], visitorStatus: 'avoid' | 'avoid-afte
       destinationId: 't',
       name: id,
       character: 'x',
+      description: 'x',
       tags: [],
       visitorStatus,
       cautionLevel,

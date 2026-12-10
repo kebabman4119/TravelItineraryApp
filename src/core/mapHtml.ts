@@ -39,7 +39,17 @@ export interface MapData {
     features: {
       type: 'Feature';
       geometry: NeighborhoodFeature['geometry'];
-      properties: { name: string; caution: CautionLevel; color: string; onRoute: boolean; reason: string; status: string };
+      properties: {
+        name: string;
+        character: string;
+        description: string;
+        highlights: string;
+        caution: CautionLevel;
+        color: string;
+        onRoute: boolean;
+        reason: string;
+        status: string;
+      };
     }[];
   };
 }
@@ -81,6 +91,14 @@ export function itineraryMapData(
         geometry: f.geometry,
         properties: {
           name: f.properties.name,
+          character: f.properties.character,
+          description: f.properties.description ?? '',
+          // Seed attractions inside the area, as "things to see".
+          highlights: [...byId.values()]
+            .filter((a) => a.neighborhoodId === f.properties.id)
+            .slice(0, 5)
+            .map((a) => a.name)
+            .join(' · '),
           caution: f.properties.cautionLevel,
           color: CAUTION_COLORS[f.properties.cautionLevel],
           onRoute: onRoute.has(f.properties.id),
@@ -123,12 +141,23 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   .legend span:first-child { margin-left: 0; }
   .area-label { font: 600 11px system-ui, sans-serif; color: #16202A; background: rgba(255,255,255,.8); padding: 1px 5px;
                 border-radius: 4px; white-space: nowrap; pointer-events: none; border-left: 3px solid; }
+  .info { display: none; position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 62%; overflow-y: auto;
+          background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.25); z-index: 5; }
+  .info-x { position: absolute; top: 4px; right: 6px; border: 0; background: none; font-size: 20px; line-height: 20px; color: #5E6B78; cursor: pointer; }
+  .area-pop { font-size: 12px; line-height: 1.35; color: #16202A; }
+  .ap-name { font-weight: 800; font-size: 14px; padding-right: 14px; }
+  .ap-char { color: #0B6E4F; font-weight: 600; margin: 2px 0 6px; }
+  .ap-desc { margin-bottom: 6px; }
+  .ap-hl { color: #5E6B78; margin-bottom: 6px; }
+  .ap-caution { border-left: 3px solid; padding-left: 6px; margin-bottom: 4px; }
+  .ap-note { color: #8A96A3; font-size: 10px; }
   .err { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
          padding: 16px; color: #5E6B78; font-size: 13px; background: #F3F5F7; }
 </style>
 </head><body>
 <div id="map"></div>
-<div class="legend"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High caution &nbsp;— walk &nbsp;┅ transit/taxi</div>
+<div id="info" class="info" role="dialog"></div>
+<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High caution &nbsp;— walk &nbsp;┅ transit/taxi</div>
 <script src="${MAPLIBRE_JS}"></script>
 <script>
 (function () {
@@ -205,10 +234,24 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
       var p = f.properties;
       var label = { low: 'Low caution', elevated: 'Elevated caution', high: 'High caution' }[p.caution];
       var el = document.createElement('div');
-      var b = document.createElement('b'); b.textContent = p.name; el.appendChild(b);
-      var d = document.createElement('div'); d.textContent = label + (p.status === 'avoid-after-dark' ? ' · avoid after dark' : p.status === 'avoid' ? ' · flagged to avoid' : ''); el.appendChild(d);
-      var r = document.createElement('div'); r.style.fontSize = '11px'; r.textContent = p.reason; el.appendChild(r);
-      new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setDOMContent(el).addTo(map);
+      el.className = 'area-pop';
+      function add(tag, cls, text) { if (!text) return; var n = document.createElement(tag); if (cls) n.className = cls; n.textContent = text; el.appendChild(n); }
+      add('div', 'ap-name', p.name);
+      add('div', 'ap-char', p.character);
+      add('div', 'ap-desc', p.description);
+      if (p.highlights) add('div', 'ap-hl', 'See here: ' + p.highlights);
+      var c = document.createElement('div'); c.className = 'ap-caution'; c.style.borderLeftColor = p.color;
+      c.textContent = label + (p.status === 'avoid-after-dark' ? ' · avoid after dark' : p.status === 'avoid' ? ' · flagged to avoid' : '') + ': ' + p.reason;
+      el.appendChild(c);
+      add('div', 'ap-note', 'Sample data to verify. Conditions change; use your own judgment.');
+      var panel = document.getElementById('info');
+      panel.innerHTML = '';
+      var x = document.createElement('button'); x.className = 'info-x'; x.textContent = '×'; x.setAttribute('aria-label', 'Close');
+      x.onclick = function () { panel.style.display = 'none'; };
+      panel.appendChild(x);
+      panel.appendChild(el);
+      panel.style.display = 'block';
+      panel.scrollTop = 0;
     });
   });
 

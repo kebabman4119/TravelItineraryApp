@@ -91,6 +91,7 @@ describe('neighborhoods along a route', () => {
       destinationId: 'test',
       name: id,
       character: 'x',
+      description: 'x',
       tags: [],
       visitorStatus: 'fine',
       cautionLevel,

@@ -124,6 +124,7 @@ export function validateNeighborhoods(destination: Destination, fc: Neighborhood
     ids.add(p.id);
     if (p.destinationId !== destination.id) errors.push(`${w}: destinationId mismatch`);
     if (!p.name?.trim() || !p.character?.trim()) errors.push(`${w}: needs name and character`);
+    if (!p.description?.trim() || p.description.length > 500) errors.push(`${w}: description should be 1-3 sentences`);
     if (!(VISITOR_STATUSES as readonly string[]).includes(p.visitorStatus)) {
       errors.push(`${w}: invalid visitorStatus "${p.visitorStatus}"`);
     }

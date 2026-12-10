@@ -77,8 +77,8 @@ export default function Plan() {
 
       {plan.stops.length ? (
         <View style={{ marginTop: 14 }}>
-          <RouteMap html={mapHtml} />
-          <Text style={styles.small}>Tap a number for the stop, or a shaded area for its caution level.</Text>
+          <RouteMap html={mapHtml} height={380} />
+          <Text style={styles.small}>Tap a number for the stop, or a shaded area to learn what the neighborhood is like.</Text>
         </View>
       ) : null}
 
