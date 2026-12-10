@@ -1,0 +1,456 @@
+/**
+ * Live attractions, start/return points and neighborhood outlines from
+ * OpenStreetMap via the Overpass API (keyless, fair use:
+ * https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances).
+ *
+ * The query builders and parsers are pure and unit-tested; only `runOverpass`
+ * touches the network.
+ */
+import { haversineMeters } from '../../../core/geo';
+import { parseOsmOpeningHours } from '../../../core/osmHours';
+import type {
+  AreaGeometry,
+  Attraction,
+  Category,
+  CostLevel,
+  LatLng,
+  NeighborhoodFeature,
+  OpeningHours,
+  Position,
+  PresetPoint,
+  VisitDuration,
+} from '../../../core/types';
+import { config } from '../../../services/config';
+import { fetchJson } from './http';
+
+export interface OsmElement {
+  type: 'node' | 'way' | 'relation';
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: Record<string, string>;
+  members?: { type: string; ref: number; role: string; geometry?: { lat: number; lon: number }[] }[];
+}
+
+/** Wikipedia/Wikidata tags of a place, used to add descriptions and photos. */
+export interface WikiRef {
+  /** "en:Belém Tower" style tag. */
+  wikipedia?: string;
+  /** "Q123" */
+  wikidata?: string;
+}
+
+export interface Parsed<T> {
+  items: T[];
+  /** Keyed by item id. */
+  wiki: Map<string, WikiRef>;
+}
+
+/**
+ * Public Overpass servers, tried in order (the configured one first). They are
+ * often busy; when one times out, errors or sends an error page, the next is
+ * tried, and the one that worked is tried first next time.
+ * List: https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances
+ */
+export const OVERPASS_SERVERS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+let preferred: string | undefined;
+/** For tests: forget which server answered last. */
+export function resetOverpassPreference() {
+  preferred = undefined;
+}
+
+export function overpassServers(): string[] {
+  return [...new Set([preferred, config.overpassUrl, ...OVERPASS_SERVERS].filter((x): x is string => !!x))];
+}
+
+export async function runOverpass(query: string, timeoutMs = 40_000): Promise<OsmElement[]> {
+  const errors: string[] = [];
+  for (const url of overpassServers()) {
+    try {
+      const json = await fetchJson<{ elements?: OsmElement[]; remark?: string }>(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(query)}`,
+        },
+        timeoutMs,
+      );
+      // A server-side timeout comes back as 200 with a remark and no elements.
+      if (!json.elements?.length && json.remark && /timeout|out of memory|error/i.test(json.remark)) {
+        throw new Error(`${new URL(url).host} gave up (${json.remark.slice(0, 80)})`);
+      }
+      preferred = url;
+      return json.elements ?? [];
+    } catch (e) {
+      errors.push((e as Error).message);
+    }
+  }
+  throw new Error(errors.join('; '));
+}
+
+// ---------- Attractions and preset points ----------
+
+/** Food and nightlife are searched closer in, so the deck isn't all restaurants. */
+const NEAR_FACTOR = 0.45;
+
+/** Pure: "south,west,north,east" box around a point (Overpass bbox filters are much faster than `around`). */
+export function boxAround(center: LatLng, radiusMeters: number): string {
+  const dLat = radiusMeters / 111_320;
+  const dLng = radiusMeters / (111_320 * Math.cos((center.lat * Math.PI) / 180));
+  const f = (n: number) => n.toFixed(5);
+  return `${f(center.lat - dLat)},${f(center.lng - dLng)},${f(center.lat + dLat)},${f(center.lng + dLng)}`;
+}
+
+/** Sights: the query a city needs. Kept small so busy servers can answer it. */
+export function sightsQuery(center: LatLng, radiusMeters: number): string {
+  return `[out:json][timeout:30][bbox:${boxAround(center, radiusMeters)}];
+(
+  nwr["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park)$"]["name"];
+  nwr["historic"~"^(castle|monument|ruins|archaeological_site|fort|palace|city_gate|manor|tower|church|monastery)$"]["name"];
+  nwr["historic"]["name"]["wikidata"];
+  nwr["amenity"="place_of_worship"]["name"]["wikidata"];
+  nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"];
+  nwr["natural"="beach"]["name"];
+  nwr["amenity"="marketplace"]["name"];
+  nwr["tourism"="artwork"]["name"]["wikidata"];
+  nwr["shop"~"^(mall|department_store)$"]["name"];
+);
+out tags center;`;
+}
+
+/** Food, nightlife (closer in) and start/return points. Optional: the city still works without them. */
+export function extrasQuery(center: LatLng, radiusMeters: number): string {
+  const near = boxAround(center, radiusMeters * NEAR_FACTOR);
+  const far = boxAround(center, radiusMeters);
+  return `[out:json][timeout:30];
+nwr["amenity"~"^(restaurant|cafe|food_court)$"]["name"](${near});
+out tags center 120;
+nwr["amenity"~"^(bar|pub|nightclub)$"]["name"](${near});
+out tags center 50;
+(
+  nwr["aeroway"="aerodrome"]["iata"](${boxAround(center, 40_000)});
+  nwr["amenity"="ferry_terminal"]["name"](${far});
+  nwr["railway"="station"]["name"](${far});
+  nwr["amenity"="bus_station"]["name"](${far});
+);
+out tags center 40;`;
+}
+
+export const elementRef = (e: OsmElement) => `${e.type}/${e.id}`;
+export function elementLocation(e: OsmElement): LatLng | undefined {
+  if (e.lat != null && e.lon != null) return { lat: e.lat, lng: e.lon };
+  if (e.center) return { lat: e.center.lat, lng: e.center.lon };
+  return undefined;
+}
+
+interface Kind {
+  key: string;
+  label: string;
+  categories: Category[];
+  visit: VisitDuration;
+  cost: CostLevel;
+  indoor: boolean;
+  mealStop?: boolean;
+  /** No gate: open any time unless OSM says otherwise. */
+  alwaysOpenByDefault?: boolean;
+  /** Extra ranking weight for typical tourist sights. */
+  weight: number;
+}
+
+const v = (typical: number, min: number, max: number): VisitDuration => ({ typical, min, max });
+
+/** Pure: which kind of attraction an OSM element is, or undefined to skip it. */
+export function classify(tags: Record<string, string>): Kind | undefined {
+  const t = tags.tourism, h = tags.historic, a = tags.amenity, l = tags.leisure, s = tags.shop;
+  if (t === 'museum') {
+    const art = tags.museum === 'art';
+    return { key: 'museum', label: art ? 'Art museum' : 'Museum', categories: art ? ['museums', 'art'] : ['museums', 'history'], visit: v(75, 40, 150), cost: 2, indoor: true, weight: 1.5 };
+  }
+  if (t === 'gallery') return { key: 'gallery', label: 'Art gallery', categories: ['art', 'museums'], visit: v(45, 20, 90), cost: 1, indoor: true, weight: 1 };
+  if (t === 'viewpoint') return { key: 'viewpoint', label: 'Viewpoint', categories: ['photo-spots', 'nature'], visit: v(20, 10, 40), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 1.5 };
+  if (t === 'zoo' || t === 'aquarium') return { key: t, label: t === 'zoo' ? 'Zoo' : 'Aquarium', categories: ['nature'], visit: v(120, 60, 180), cost: 3, indoor: t === 'aquarium', weight: 1 };
+  if (t === 'theme_park') return { key: 'theme_park', label: 'Theme park', categories: ['photo-spots'], visit: v(150, 90, 240), cost: 3, indoor: false, weight: 0.5 };
+  if (h === 'castle' || h === 'fort' || h === 'palace' || h === 'manor')
+    return { key: 'castle', label: h === 'palace' ? 'Palace' : h === 'fort' ? 'Fort' : h === 'manor' ? 'Historic manor' : 'Castle', categories: ['history', 'architecture'], visit: v(60, 30, 120), cost: 2, indoor: false, weight: 1.5 };
+  if (h === 'ruins' || h === 'archaeological_site') return { key: 'ruins', label: h === 'ruins' ? 'Ruins' : 'Archaeological site', categories: ['history', 'photo-spots'], visit: v(40, 20, 90), cost: 1, indoor: false, weight: 1 };
+  if (a === 'place_of_worship' || h === 'church' || h === 'monastery')
+    return { key: 'worship', label: tags.building === 'cathedral' || /cathedral|catedral|kathedrale|cathédrale|duomo/i.test(tags.name ?? '') ? 'Cathedral' : h === 'monastery' ? 'Monastery' : 'Historic place of worship', categories: ['architecture', 'history'], visit: v(25, 15, 45), cost: 0, indoor: true, weight: 1 };
+  if (h === 'monument' || h === 'city_gate' || h === 'tower' || h === 'memorial' || h)
+    return { key: 'monument', label: h === 'city_gate' ? 'City gate' : h === 'tower' ? 'Historic tower' : 'Monument', categories: ['history', 'photo-spots'], visit: v(15, 10, 30), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 0.5 };
+  if (t === 'artwork') return { key: 'artwork', label: 'Public artwork', categories: ['art', 'photo-spots'], visit: v(10, 5, 20), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 0.3 };
+  if (tags.natural === 'beach') return { key: 'beach', label: 'Beach', categories: ['beaches', 'nature'], visit: v(90, 30, 180), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 1.5 };
+  if (l === 'park' || l === 'garden' || l === 'nature_reserve')
+    return { key: 'park', label: l === 'garden' ? 'Garden' : l === 'nature_reserve' ? 'Nature reserve' : 'Park', categories: l === 'garden' ? ['nature', 'photo-spots'] : ['nature'], visit: v(40, 20, 90), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 0 };
+  if (a === 'marketplace') return { key: 'market', label: 'Market', categories: ['local-markets', 'food'], visit: v(45, 20, 75), cost: 1, indoor: false, mealStop: true, weight: 1.2 };
+  if (a === 'restaurant' || a === 'food_court') return { key: 'restaurant', label: a === 'food_court' ? 'Food court' : 'Restaurant', categories: ['food'], visit: v(60, 40, 90), cost: 2, indoor: true, mealStop: true, weight: 0 };
+  if (a === 'cafe') return { key: 'cafe', label: 'Café', categories: ['food'], visit: v(30, 15, 60), cost: 1, indoor: true, mealStop: true, weight: 0 };
+  if (a === 'bar' || a === 'pub' || a === 'nightclub') return { key: 'bar', label: a === 'pub' ? 'Pub' : a === 'nightclub' ? 'Nightclub' : 'Bar', categories: ['nightlife'], visit: v(60, 30, 120), cost: 2, indoor: true, weight: 0 };
+  if (t === 'attraction') return { key: 'attraction', label: 'Sight', categories: ['photo-spots'], visit: v(30, 15, 60), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 1.2 };
+  if (s === 'mall' || s === 'department_store') return { key: 'mall', label: s === 'mall' ? 'Shopping mall' : 'Department store', categories: ['shopping'], visit: v(60, 30, 120), cost: 2, indoor: true, weight: 0.3 };
+  return undefined;
+}
+
+/** Ranking score: notable (Wikipedia/Wikidata) first, then typical sights, then well-documented places. */
+export function notability(tags: Record<string, string>, kind: Kind): number {
+  return (
+    (tags.wikipedia ? 2 : 0) +
+    (tags.wikidata ? 2 : 0) +
+    kind.weight +
+    (tags.opening_hours ? 0.5 : 0) +
+    (tags.website || tags['contact:website'] ? 0.3 : 0) +
+    (tags.cuisine ? 0.2 : 0) +
+    (tags.heritage ? 0.5 : 0)
+  );
+}
+
+function hoursFor(tags: Record<string, string>, kind: Kind): OpeningHours {
+  const parsed = parseOsmOpeningHours(tags.opening_hours);
+  if (parsed) return parsed;
+  if (kind.alwaysOpenByDefault && !tags.opening_hours) return { alwaysOpen: true, notes: 'Open space; no hours listed on OpenStreetMap.' };
+  return { unknown: true, notes: tags.opening_hours ? `OpenStreetMap: ${tags.opening_hours}` : 'No hours on OpenStreetMap.' };
+}
+
+function costFor(tags: Record<string, string>, kind: Kind): CostLevel {
+  if (tags.fee === 'no') return 0;
+  if (tags.fee === 'yes' && kind.cost === 0) return 1;
+  return kind.cost;
+}
+
+function describe(tags: Record<string, string>, kind: Kind, cityName: string): string {
+  const own = tags['description:en'] ?? tags.description;
+  if (own && own.length >= 20 && own.length <= 240) return own;
+  const cuisine = tags.cuisine ? ` serving ${tags.cuisine.split(';').slice(0, 2).join(' and ').replace(/_/g, ' ')} food` : '';
+  return `${kind.label} in ${cityName}${cuisine}. Listed on OpenStreetMap; details not yet verified.`;
+}
+
+const slug = (s: string) =>
+  s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+export interface SelectOptions {
+  /** Most attractions to keep overall. */
+  max: number;
+  /** Most per primary category, so one kind (e.g. parks) can't fill the deck. */
+  perCategory: number;
+}
+export const DEFAULT_SELECT: SelectOptions = { max: 70, perCategory: 10 };
+
+/** Pure: OSM elements -> ranked, balanced Attraction[] for one destination. */
+export function parseAttractions(
+  elements: OsmElement[],
+  destinationId: string,
+  cityName: string,
+  opts: SelectOptions = DEFAULT_SELECT,
+): Parsed<Attraction> {
+  const candidates: { a: Attraction; score: number; wiki: WikiRef }[] = [];
+  for (const e of elements) {
+    const tags = e.tags ?? {};
+    const name = tags['name:en'] ?? tags.name;
+    const loc = elementLocation(e);
+    if (!name || !loc) continue;
+    const kind = classify(tags);
+    if (!kind) continue;
+    const extraTags = [kind.key, tags.cuisine?.split(';')[0], tags.heritage ? 'heritage' : undefined, tags.wikidata ? 'notable' : undefined]
+      .filter((x): x is string => !!x)
+      .map((x) => x.toLowerCase());
+    candidates.push({
+      score: notability(tags, kind),
+      wiki: { wikipedia: tags.wikipedia, wikidata: tags.wikidata },
+      a: {
+        id: `${destinationId}:${e.type[0]}${e.id}-${slug(name)}`,
+        destinationId,
+        name,
+        categories: kind.categories,
+        tags: extraTags,
+        description: describe(tags, kind, cityName),
+        location: loc,
+        visitMinutes: kind.visit,
+        cost: costFor(tags, kind),
+        indoor: kind.indoor,
+        mealStop: kind.mealStop,
+        hours: hoursFor(tags, kind),
+        website: tags.website ?? tags['contact:website'],
+        source: { kind: 'osm-overpass', ref: elementRef(e), verified: false },
+      },
+    });
+  }
+  candidates.sort((x, y) => y.score - x.score || x.a.name.localeCompare(y.a.name));
+
+  const kept: Attraction[] = [];
+  const wiki = new Map<string, WikiRef>();
+  const perCat = new Map<Category, number>();
+  for (const { a, wiki: w } of candidates) {
+    if (kept.length >= opts.max) break;
+    const cat = a.categories[0];
+    if ((perCat.get(cat) ?? 0) >= opts.perCategory) continue;
+    // The same place is often mapped twice (a building and a node inside it).
+    if (kept.some((k) => k.name === a.name && haversineMeters(k.location, a.location) < 300)) continue;
+    perCat.set(cat, (perCat.get(cat) ?? 0) + 1);
+    kept.push(a);
+    if (w.wikipedia || w.wikidata) wiki.set(a.id, w);
+  }
+  return { items: kept, wiki };
+}
+
+/** Pure: airports, ferry/cruise terminals and stations near the city, plus the center. */
+export function parsePresetPoints(elements: OsmElement[], destinationId: string, center: LatLng, cityName: string): PresetPoint[] {
+  const out: PresetPoint[] = [{ id: `${destinationId}:center`, name: `${cityName} city center`, kind: 'city-center', location: center }];
+  const add = (kind: PresetPoint['kind'], limit: number, test: (t: Record<string, string>) => boolean, label: (t: Record<string, string>) => string) => {
+    elements
+      .filter((e) => test(e.tags ?? {}) && elementLocation(e))
+      .map((e) => ({ e, d: haversineMeters(center, elementLocation(e)!) }))
+      .sort((x, y) => Number(!!y.e.tags?.wikidata) - Number(!!x.e.tags?.wikidata) || x.d - y.d)
+      .filter((x, i, arr) => arr.findIndex((y) => label(y.e.tags!) === label(x.e.tags!)) === i)
+      .slice(0, limit)
+      .forEach(({ e, d }) =>
+        out.push({
+          id: `${destinationId}:${e.type[0]}${e.id}`,
+          name: label(e.tags!),
+          kind: kind === 'ferry-terminal' && /cruise/i.test(e.tags!.name ?? '') ? 'cruise-terminal' : kind,
+          location: elementLocation(e)!,
+          transferMinutesFromCenter: d > 5000 ? Math.round(10 + d / 1000 / 0.5) : undefined,
+        }),
+      );
+  };
+  add('airport', 2, (t) => t.aeroway === 'aerodrome' && !!t.iata, (t) => `${t['name:en'] ?? t.name ?? 'Airport'} (${t.iata})`);
+  add('ferry-terminal', 2, (t) => t.amenity === 'ferry_terminal', (t) => t['name:en'] ?? t.name);
+  add('train-station', 3, (t) => t.railway === 'station', (t) => t['name:en'] ?? t.name);
+  add('bus-station', 1, (t) => t.amenity === 'bus_station', (t) => t['name:en'] ?? t.name);
+  return out;
+}
+
+// ---------- Neighborhoods ----------
+
+export function areasListQuery(center: LatLng, radiusMeters: number): string {
+  return `[out:json][timeout:25][bbox:${boxAround(center, radiusMeters)}];
+(
+  rel["boundary"="administrative"]["admin_level"~"^(7|8|9|10|11)$"]["name"];
+  rel["place"~"^(borough|suburb|quarter|neighbourhood)$"]["name"];
+);
+out tags;`;
+}
+
+export function areasGeometryQuery(ids: number[]): string {
+  return `[out:json][timeout:30];
+rel(id:${ids.join(',')});
+out tags geom;`;
+}
+
+/**
+ * Pure: pick the set of areas that best reads as "neighborhoods". Explicit
+ * neighborhood relations win when there are at least 3; otherwise the finest
+ * administrative level with 3-40 areas.
+ */
+export function pickAreaIds(list: OsmElement[]): number[] {
+  const groups = new Map<string, OsmElement[]>();
+  for (const e of list) {
+    const key = e.tags?.place ? 'place' : `admin${e.tags?.admin_level ?? ''}`;
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  const place = groups.get('place') ?? [];
+  if (place.length >= 3 && place.length <= 40) return place.map((e) => e.id);
+  for (const level of ['11', '10', '9', '8', '7']) {
+    const g = groups.get(`admin${level}`) ?? [];
+    if (g.length >= 3 && g.length <= 40) return g.map((e) => e.id);
+  }
+  return [];
+}
+
+const same = (a: Position, b: Position) => a[0] === b[0] && a[1] === b[1];
+
+/** Pure: join a relation's outer ways end to end into closed rings. */
+export function assembleRings(ways: Position[][]): Position[][] {
+  const left = ways.filter((w) => w.length >= 2).map((w) => [...w]);
+  const rings: Position[][] = [];
+  while (left.length) {
+    let ring = left.shift()!;
+    let grew = true;
+    while (!same(ring[0], ring[ring.length - 1]) && grew) {
+      grew = false;
+      for (let i = 0; i < left.length; i++) {
+        const w = left[i];
+        const end = ring[ring.length - 1];
+        if (same(w[0], end)) ring = ring.concat(w.slice(1));
+        else if (same(w[w.length - 1], end)) ring = ring.concat([...w].reverse().slice(1));
+        else continue;
+        left.splice(i, 1);
+        grew = true;
+        break;
+      }
+    }
+    if (same(ring[0], ring[ring.length - 1]) && ring.length >= 4) rings.push(ring);
+  }
+  return rings;
+}
+
+/** Douglas-Peucker on [lng, lat] positions, keeping ring closure. */
+export function simplify(ring: Position[], tolerance: number): Position[] {
+  if (ring.length <= 5) return ring;
+  const keep = new Array<boolean>(ring.length).fill(false);
+  keep[0] = keep[ring.length - 1] = true;
+  const stack: [number, number][] = [[0, ring.length - 1]];
+  while (stack.length) {
+    const [s, e] = stack.pop()!;
+    let maxD = 0, idx = -1;
+    const [x1, y1] = ring[s], [x2, y2] = ring[e];
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+    for (let i = s + 1; i < e; i++) {
+      const [x, y] = ring[i];
+      const d = len === 0 ? Math.hypot(x - x1, y - y1) : Math.abs(dy * x - dx * y + x2 * y1 - y2 * x1) / len;
+      if (d > maxD) { maxD = d; idx = i; }
+    }
+    if (idx > 0 && maxD > tolerance) {
+      keep[idx] = true;
+      stack.push([s, idx], [idx, e]);
+    }
+  }
+  const out = ring.filter((_, i) => keep[i]);
+  return out.length >= 4 ? out : ring;
+}
+
+const AREA_TOLERANCE = 0.00012; // about 12 m
+
+/** Pure: relations with geometry -> neighborhood features with caution "unknown". */
+export function parseAreas(elements: OsmElement[], destinationId: string, cityName: string): Parsed<NeighborhoodFeature> {
+  const out: NeighborhoodFeature[] = [];
+  const wiki = new Map<string, WikiRef>();
+  for (const e of elements) {
+    if (e.type !== 'relation' || !e.members) continue;
+    const tags = e.tags ?? {};
+    const name = tags['name:en'] ?? tags.name;
+    if (!name) continue;
+    const outer = e.members
+      .filter((m) => m.type === 'way' && m.role !== 'inner' && m.geometry?.length)
+      .map((m) => m.geometry!.map((p): Position => [p.lon, p.lat]));
+    const rings = assembleRings(outer).map((r) => simplify(r, AREA_TOLERANCE));
+    if (!rings.length) continue;
+    const geometry: AreaGeometry =
+      rings.length === 1 ? { type: 'Polygon', coordinates: [rings[0]] } : { type: 'MultiPolygon', coordinates: rings.map((r) => [r]) };
+    out.push({
+      type: 'Feature',
+      geometry,
+      properties: {
+        id: `${destinationId}:a${e.id}`,
+        destinationId,
+        name,
+        character: tags.place ? `Neighborhood of ${cityName}` : `District of ${cityName}`,
+        description: `Area outline from OpenStreetMap. No description yet.`,
+        tags: [],
+        visitorStatus: 'unknown',
+        cautionLevel: 'unknown',
+        cautionReason: 'No cited safety source for this area yet. Check local advice.',
+        statusNote: 'Live area from OpenStreetMap. No travel advisory or tourism board has been checked for it, so no caution level is given.',
+        statusSources: [],
+        interesting: false,
+        verified: false,
+      },
+    });
+    if (tags.wikipedia || tags.wikidata) wiki.set(`${destinationId}:a${e.id}`, { wikipedia: tags.wikipedia, wikidata: tags.wikidata });
+  }
+  return { items: out, wiki };
+}

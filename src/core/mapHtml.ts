@@ -1,0 +1,423 @@
+/**
+ * Builds a self-contained HTML page that draws the itinerary with MapLibre GL
+ * on a free, keyless basemap: OpenFreeMap (OpenStreetMap data) by default.
+ * openstreetmap.org's own tile servers are not used, because they block apps
+ * (their usage policy needs a Referer, which a sandboxed page can't send). Pure: the same string is shown
+ * in an <iframe> on web and in react-native-webview on phones.
+ *
+ * Drawn layers:
+ *  - every neighborhood, filled by caution color (stronger if the route passes through it)
+ *  - the route: walking legs solid, transit/taxi legs dashed, detour waypoints included
+ *  - numbered stop markers, a start marker and (with a deadline) a return marker
+ *
+ * Offline: if MapLibre or the basemap can't load (no signal), the page draws
+ * the same route, stops and neighborhoods as a simple street-less map from the
+ * saved data, so the map stays usable without a connection.
+ *
+ * Updates: the page exposes window.__setData(data) and also listens for
+ * {type: 'map-data', data} messages, so the app can redraw the route after an
+ * edit without reloading the page (no blank flash, zoom kept).
+ */
+import type { Attraction, CautionLevel, Itinerary, LatLng, NeighborhoodFeature } from './types';
+
+export const MAPLIBRE_VERSION = '5.24.1';
+export const MAPLIBRE_JS = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.js`;
+export const MAPLIBRE_CSS = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.css`;
+
+export const CAUTION_COLORS: Record<CautionLevel, string> = {
+  low: '#1E9E5A',
+  elevated: '#E0A100',
+  high: '#D64545',
+  unknown: '#8A96A3',
+};
+
+export interface MapPoint {
+  label: string;
+  name: string;
+  time?: string;
+  location: LatLng;
+  kind: 'start' | 'stop' | 'return';
+}
+
+export interface MapData {
+  points: MapPoint[];
+  /** One entry per leg: its path (with detour points) and mode. */
+  legs: { path: LatLng[]; mode: 'walk' | 'transit' | 'taxi' }[];
+  neighborhoods: {
+    type: 'FeatureCollection';
+    features: {
+      type: 'Feature';
+      geometry: NeighborhoodFeature['geometry'];
+      properties: {
+        name: string;
+        character: string;
+        description: string;
+        highlights: string;
+        caution: CautionLevel;
+        color: string;
+        onRoute: boolean;
+        reason: string;
+        status: string;
+      };
+    }[];
+  };
+}
+
+/** Pure: turns an itinerary into the data the map page draws. */
+export function itineraryMapData(
+  plan: Itinerary,
+  byId: Map<string, Attraction>,
+  neighborhoods: NeighborhoodFeature[],
+): MapData {
+  const s = plan.settings;
+  const points: MapPoint[] = [{ label: 'S', name: s.startPointName, time: s.startTime, location: s.startPoint, kind: 'start' }];
+  const legs: MapData['legs'] = [];
+  let prev = s.startPoint;
+  const onRoute = new Set<string>();
+
+  plan.stops.forEach((st, i) => {
+    const a = byId.get(st.attractionId);
+    if (!a) return;
+    legs.push({ path: [prev, ...(st.legIn.waypoints ?? []), a.location], mode: st.legIn.mode });
+    st.legIn.viaNeighborhoodIds?.forEach((id) => onRoute.add(id));
+    if (a.neighborhoodId) onRoute.add(a.neighborhoodId);
+    points.push({ label: String(i + 1), name: a.name, time: st.start, location: a.location, kind: 'stop' });
+    prev = a.location;
+  });
+  if (plan.returnLeg && s.deadline) {
+    legs.push({ path: [prev, ...(plan.returnLeg.waypoints ?? []), s.deadline.returnPoint], mode: plan.returnLeg.mode });
+    plan.returnLeg.viaNeighborhoodIds?.forEach((id) => onRoute.add(id));
+    points.push({ label: '⚑', name: s.deadline.returnPointName, time: plan.endsAt, location: s.deadline.returnPoint, kind: 'return' });
+  }
+
+  return {
+    points,
+    legs,
+    neighborhoods: {
+      type: 'FeatureCollection',
+      features: neighborhoods.map((f) => ({
+        type: 'Feature',
+        geometry: f.geometry,
+        properties: {
+          name: f.properties.name,
+          character: f.properties.character,
+          description: f.properties.description ?? '',
+          // Seed attractions inside the area, as "things to see".
+          highlights: [...byId.values()]
+            .filter((a) => a.neighborhoodId === f.properties.id)
+            .slice(0, 5)
+            .map((a) => a.name)
+            .join(' · '),
+          caution: f.properties.cautionLevel,
+          color: CAUTION_COLORS[f.properties.cautionLevel],
+          onRoute: onRoute.has(f.properties.id),
+          reason: f.properties.cautionReason,
+          status: f.properties.visitorStatus,
+        },
+      })),
+    },
+  };
+}
+
+/** JSON that is safe to drop inside a <script> tag. */
+function safeJson(v: unknown): string {
+  return JSON.stringify(v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+}
+
+export interface MapSource {
+  /** A MapLibre style URL (vector basemap). Preferred. */
+  styleUrl?: string;
+  /** Fallback raster tile template, used only when no styleUrl is given. */
+  tileUrl?: string;
+}
+
+export const MAP_MESSAGE_TYPE = 'map-data';
+
+export function buildMapHtml(data: MapData, source: MapSource | string): string {
+  const src: MapSource = typeof source === 'string' ? { tileUrl: source } : source;
+  return `<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<link rel="stylesheet" href="${MAPLIBRE_CSS}" />
+<style>
+  html, body, #map, #offline { margin: 0; padding: 0; height: 100%; width: 100%; font-family: -apple-system, system-ui, Segoe UI, Roboto, sans-serif; }
+  #offline { display: none; position: absolute; inset: 0; background: #EEF1EC; }
+  #offline svg { width: 100%; height: 100%; display: block; }
+  .off-note { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(22,32,42,.85); color: #fff; font-size: 11px;
+              border-radius: 8px; padding: 5px 8px; pointer-events: none; }
+  .pin { width: 26px; height: 26px; border-radius: 13px; background: #0B6E4F; color: #fff; font: 700 13px/26px system-ui, sans-serif;
+         text-align: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: pointer; }
+  .pin.start { background: #16202A; }
+  .pin.return { background: #7E57C2; }
+  .legend { position: absolute; left: 8px; top: 8px; background: rgba(255,255,255,.92); border-radius: 8px; padding: 6px 8px;
+            font-size: 11px; color: #16202A; box-shadow: 0 1px 4px rgba(0,0,0,.2); z-index: 3; }
+  .legend span { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 8px; vertical-align: -1px; }
+  .legend span:first-child { margin-left: 0; }
+  .area-label { font: 600 11px system-ui, sans-serif; color: #16202A; background: rgba(255,255,255,.8); padding: 1px 5px;
+                border-radius: 4px; white-space: nowrap; pointer-events: none; border-left: 3px solid; }
+  .info { display: none; position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 62%; overflow-y: auto;
+          background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.25); z-index: 5; }
+  .info-x { position: absolute; top: 4px; right: 6px; border: 0; background: none; font-size: 20px; line-height: 20px; color: #5E6B78; cursor: pointer; }
+  .area-pop { font-size: 12px; line-height: 1.35; color: #16202A; }
+  .ap-name { font-weight: 800; font-size: 14px; padding-right: 14px; }
+  .ap-char { color: #0B6E4F; font-weight: 600; margin: 2px 0 6px; }
+  .ap-desc { margin-bottom: 6px; }
+  .ap-hl { color: #5E6B78; margin-bottom: 6px; }
+  .ap-caution { border-left: 3px solid; padding-left: 6px; margin-bottom: 4px; }
+  .ap-note { color: #8A96A3; font-size: 10px; }
+</style>
+</head><body>
+<div id="map"></div>
+<div id="offline"></div>
+<div id="info" class="info" role="dialog"></div>
+<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;┅ transit/taxi</div>
+<script src="${MAPLIBRE_JS}"></script>
+<script>
+(function () {
+  var DATA = ${safeJson(data)};
+  var STYLE_URL = ${safeJson(src.styleUrl ?? '')};
+  var TILES = ${safeJson(src.tileUrl ?? '')};
+  var MSG = ${safeJson(MAP_MESSAGE_TYPE)};
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var mode = 'loading'; // 'gl' once MapLibre is drawing, 'offline' for the saved-data drawing
+  var map = null, glReady = false, markers = [];
+
+  function rings(f) { return f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates; }
+  function centroid(f) {
+    var ring = rings(f)[0][0], lng = 0, lat = 0, n = ring.length - 1;
+    for (var i = 0; i < n; i++) { lng += ring[i][0]; lat += ring[i][1]; }
+    return [lng / n, lat / n];
+  }
+  /** [minLng, minLat, maxLng, maxLat] of the route, stops and the areas it passes through. */
+  function boundsOf(d) {
+    var b = [180, 90, -180, -90];
+    function add(lng, lat) { b[0] = Math.min(b[0], lng); b[1] = Math.min(b[1], lat); b[2] = Math.max(b[2], lng); b[3] = Math.max(b[3], lat); }
+    d.points.forEach(function (p) { add(p.location.lng, p.location.lat); });
+    d.legs.forEach(function (l) { l.path.forEach(function (q) { add(q.lng, q.lat); }); });
+    d.neighborhoods.features.forEach(function (f) {
+      if (f.properties.onRoute) rings(f).forEach(function (poly) { poly[0].forEach(function (c) { add(c[0], c[1]); }); });
+    });
+    return b[0] > b[2] ? null : b;
+  }
+
+  function showInfo(p) {
+    var label = { low: 'Low caution', elevated: 'Elevated caution', high: 'High caution', unknown: 'Caution unknown' }[p.caution];
+    var el = document.createElement('div');
+    el.className = 'area-pop';
+    function add(tag, cls, text) { if (!text) return; var n = document.createElement(tag); if (cls) n.className = cls; n.textContent = text; el.appendChild(n); }
+    add('div', 'ap-name', p.name);
+    add('div', 'ap-char', p.character);
+    add('div', 'ap-desc', p.description);
+    if (p.highlights) add('div', 'ap-hl', 'See here: ' + p.highlights);
+    var c = document.createElement('div'); c.className = 'ap-caution'; c.style.borderLeftColor = p.color;
+    c.textContent = label + (p.status === 'avoid-after-dark' ? ' · avoid after dark' : p.status === 'avoid' ? ' · flagged to avoid' : '') + ': ' + p.reason;
+    el.appendChild(c);
+    add('div', 'ap-note', 'Sample data to verify. Conditions change; use your own judgment.');
+    var panel = document.getElementById('info');
+    panel.innerHTML = '';
+    var x = document.createElement('button'); x.className = 'info-x'; x.textContent = '×'; x.setAttribute('aria-label', 'Close');
+    x.onclick = function () { panel.style.display = 'none'; };
+    panel.appendChild(x);
+    panel.appendChild(el);
+    panel.style.display = 'block';
+    panel.scrollTop = 0;
+  }
+  function showStop(p) {
+    showInfo({ name: p.name, character: p.time ? 'At ' + p.time : '', caution: 'low', color: '#0B6E4F', reason: '', status: '' });
+    var c = document.querySelector('#info .ap-caution'); if (c) c.remove();
+    var n = document.querySelector('#info .ap-note'); if (n) n.remove();
+  }
+
+  // ---- Offline drawing: no streets, just the saved route, stops and areas. ----
+  function drawOffline(d) {
+    var box = document.getElementById('offline');
+    box.style.display = 'block';
+    box.innerHTML = '';
+    var W = box.clientWidth || 360, H = box.clientHeight || 380, pad = 36;
+    var b = boundsOf(d) || [0, 0, 1, 1];
+    var k = Math.cos(((b[1] + b[3]) / 2) * Math.PI / 180);
+    var dx = Math.max((b[2] - b[0]) * k, 1e-4), dy = Math.max(b[3] - b[1], 1e-4);
+    var s = Math.min((W - 2 * pad) / dx, (H - 2 * pad) / dy);
+    var ox = (W - dx * s) / 2, oy = (H - dy * s) / 2;
+    function X(lng) { return ox + (lng - b[0]) * k * s; }
+    function Y(lat) { return oy + (b[3] - lat) * s; }
+    var svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    function el(tag, attrs, parent) {
+      var n = document.createElementNS(SVGNS, tag);
+      for (var a in attrs) n.setAttribute(a, attrs[a]);
+      (parent || svg).appendChild(n);
+      return n;
+    }
+    d.neighborhoods.features.forEach(function (f) {
+      var p = f.properties;
+      rings(f).forEach(function (poly) {
+        var pts = poly[0].map(function (c) { return X(c[0]).toFixed(1) + ',' + Y(c[1]).toFixed(1); }).join(' ');
+        var g = el('polygon', { points: pts, fill: p.color, 'fill-opacity': p.onRoute ? 0.22 : 0.08, stroke: p.color,
+          'stroke-width': p.onRoute ? 2 : 1, 'stroke-opacity': p.onRoute ? 0.9 : 0.4 });
+        g.style.cursor = 'pointer';
+        g.addEventListener('click', function () { showInfo(p); });
+      });
+    });
+    d.legs.forEach(function (l) {
+      var pts = l.path.map(function (q) { return X(q.lng).toFixed(1) + ',' + Y(q.lat).toFixed(1); }).join(' ');
+      if (l.mode === 'walk') el('polyline', { points: pts, fill: 'none', stroke: '#fff', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      el('polyline', { points: pts, fill: 'none', stroke: '#1565C0', 'stroke-width': l.mode === 'walk' ? 4 : 3,
+        'stroke-dasharray': l.mode === 'walk' ? '' : '6 6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    });
+    d.neighborhoods.features.forEach(function (f) {
+      if (!f.properties.onRoute) return;
+      var c = centroid(f);
+      var t = el('text', { x: X(c[0]), y: Y(c[1]), 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: '#16202A',
+        stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke' });
+      t.textContent = f.properties.name;
+      t.style.pointerEvents = 'none';
+    });
+    d.points.forEach(function (p) {
+      var g = el('g', {});
+      g.style.cursor = 'pointer';
+      el('circle', { cx: X(p.location.lng), cy: Y(p.location.lat), r: 13, stroke: '#fff', 'stroke-width': 2,
+        fill: p.kind === 'start' ? '#16202A' : p.kind === 'return' ? '#7E57C2' : '#0B6E4F' }, g);
+      var t = el('text', { x: X(p.location.lng), y: Y(p.location.lat) + 4.5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: '#fff' }, g);
+      t.textContent = p.label;
+      g.addEventListener('click', function () { showStop(p); });
+    });
+    box.appendChild(svg);
+    var note = document.createElement('div');
+    note.className = 'off-note';
+    note.textContent = 'Offline map: streets need a connection. Your route, stops and neighborhoods are drawn from saved data.';
+    box.appendChild(note);
+  }
+  function goOffline() {
+    if (mode === 'offline') return;
+    mode = 'offline';
+    document.getElementById('map').style.display = 'none';
+    drawOffline(DATA);
+  }
+
+  // ---- Updates from the app: redraw in place, no page reload. ----
+  window.__setData = function (d) {
+    DATA = d;
+    if (mode === 'offline') drawOffline(d);
+    else if (glReady) glUpdate(d, true);
+  };
+  function onMessage(e) {
+    var m = e.data;
+    if (typeof m === 'string') { try { m = JSON.parse(m); } catch (_) { return; } }
+    if (m && m.type === MSG) window.__setData(m.data);
+  }
+  window.addEventListener('message', onMessage);
+  document.addEventListener('message', onMessage);
+  window.addEventListener('resize', function () { if (mode === 'offline') drawOffline(DATA); });
+
+  if (!window.maplibregl) { goOffline(); return; }
+  try {
+    map = new maplibregl.Map({
+      container: 'map',
+      style: STYLE_URL || {
+        version: 8,
+        sources: { osm: { type: 'raster', tiles: [TILES], tileSize: 256, maxzoom: 19,
+          attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors' } },
+        layers: [{ id: 'osm', type: 'raster', source: 'osm' }]
+      },
+      attributionControl: { compact: true }
+    });
+  } catch (e) { goOffline(); return; }
+  mode = 'gl';
+  // No signal for the basemap: fall back to the saved-data drawing. If the
+  // basemap turns up later after all, switch back to it (see 'load' below).
+  map.on('error', function () { if (!glReady && navigator.onLine === false) goOffline(); });
+  setTimeout(function () { if (!glReady) goOffline(); }, 8000);
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+  function lngLatBounds(b) { return new maplibregl.LngLatBounds([b[0], b[1]], [b[2], b[3]]); }
+  function fit(animate) {
+    var b = boundsOf(DATA);
+    if (b) map.fitBounds(lngLatBounds(b), { padding: 40, maxZoom: 16, duration: animate ? 500 : 0 });
+  }
+  fit(false);
+  // The frame can be measured before the app finishes laying it out, leaving
+  // part of the box blank. Re-measure (and re-fit) when its size settles.
+  var fitted = false;
+  function remeasure() { map.resize(); if (!fitted) fit(false); }
+  if (window.ResizeObserver) new ResizeObserver(remeasure).observe(document.getElementById('map'));
+  window.addEventListener('resize', remeasure);
+  map.once('idle', function () { remeasure(); fitted = true; });
+  setTimeout(remeasure, 300);
+  setTimeout(function () { remeasure(); fitted = true; }, 1000);
+
+  function lines(ls) {
+    return { type: 'FeatureCollection', features: ls.map(function (l) {
+      return { type: 'Feature', properties: {}, geometry: { type: 'LineString',
+        coordinates: l.path.map(function (q) { return [q.lng, q.lat]; }) } };
+    }) };
+  }
+  function glUpdate(d, refit) {
+    map.getSource('areas').setData(d.neighborhoods);
+    map.getSource('walk').setData(lines(d.legs.filter(function (l) { return l.mode === 'walk'; })));
+    map.getSource('ride').setData(lines(d.legs.filter(function (l) { return l.mode !== 'walk'; })));
+    markers.forEach(function (m) { m.remove(); });
+    markers = [];
+    // Name labels for the neighborhoods the route passes through.
+    d.neighborhoods.features.forEach(function (f) {
+      if (!f.properties.onRoute) return;
+      var el = document.createElement('div');
+      el.className = 'area-label';
+      el.style.borderLeftColor = f.properties.color;
+      el.textContent = f.properties.name;
+      markers.push(new maplibregl.Marker({ element: el }).setLngLat(centroid(f)).addTo(map));
+    });
+    d.points.forEach(function (p) {
+      var el = document.createElement('div');
+      el.className = 'pin ' + p.kind;
+      el.textContent = p.label;
+      var pop = document.createElement('div');
+      var b = document.createElement('b'); b.textContent = p.name; pop.appendChild(b);
+      if (p.time) { var t = document.createElement('div'); t.textContent = p.time; pop.appendChild(t); }
+      markers.push(new maplibregl.Marker({ element: el }).setLngLat([p.location.lng, p.location.lat])
+        .setPopup(new maplibregl.Popup({ offset: 16, closeButton: false }).setDOMContent(pop)).addTo(map));
+    });
+    if (refit) {
+      // Only move the view if the new route doesn't fit in it.
+      var nb = boundsOf(d), view = map.getBounds();
+      if (nb && !(view.contains([nb[0], nb[1]]) && view.contains([nb[2], nb[3]]))) fit(true);
+    }
+  }
+
+  map.on('load', function () {
+    if (mode === 'offline') {
+      mode = 'gl';
+      document.getElementById('offline').style.display = 'none';
+      document.getElementById('map').style.display = 'block';
+      map.resize();
+      fit(false);
+    }
+    glReady = true;
+    var empty = { type: 'FeatureCollection', features: [] };
+    map.addSource('areas', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'areas-fill', type: 'fill', source: 'areas', paint: {
+      'fill-color': ['get', 'color'],
+      'fill-opacity': ['case', ['get', 'onRoute'], 0.22, 0.07] } });
+    map.addLayer({ id: 'areas-line', type: 'line', source: 'areas', paint: {
+      'line-color': ['get', 'color'],
+      'line-width': ['case', ['get', 'onRoute'], 2, 1],
+      'line-opacity': ['case', ['get', 'onRoute'], 0.9, 0.4] } });
+    map.addSource('walk', { type: 'geojson', data: empty });
+    map.addSource('ride', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'walk-casing', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 7 } });
+    map.addLayer({ id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#1565C0', 'line-width': 4 } });
+    map.addLayer({ id: 'ride', type: 'line', source: 'ride', layout: { 'line-cap': 'round' },
+      paint: { 'line-color': '#1565C0', 'line-width': 3, 'line-dasharray': [2, 2] } });
+    map.on('click', 'areas-fill', function (e) {
+      var f = e.features && e.features[0];
+      if (f) showInfo(f.properties);
+    });
+    glUpdate(DATA, false);
+  });
+})();
+</script>
+</body></html>`;
+}

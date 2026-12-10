@@ -1,0 +1,154 @@
+{
+  "sampleData": true,
+  "notice": "SAMPLE DATA TO VERIFY. Hand-curated for the MVP. Coordinates, opening hours, prices and visit lengths are approximate and have not been checked against primary sources. Verify before relying on them.",
+  "destinations": [
+    {
+      "id": "lisbon",
+      "name": "Lisbon",
+      "country": "Portugal",
+      "kind": "historic-city",
+      "timeZone": "Europe/Lisbon",
+      "currency": "EUR",
+      "center": {
+        "lat": 38.711,
+        "lng": -9.139
+      },
+      "bbox": [
+        -9.23,
+        38.688,
+        -9.085,
+        38.78
+      ],
+      "defaultZoom": 14,
+      "summary": "Hilly, walkable old capital: viewpoints, tiled streets, trams and riverside monuments.",
+      "sampleData": true,
+      "presetPoints": [
+        {
+          "id": "lisbon:airport",
+          "name": "Lisbon Airport (LIS)",
+          "kind": "airport",
+          "location": {
+            "lat": 38.7742,
+            "lng": -9.1342
+          },
+          "transferMinutesFromCenter": 25
+        },
+        {
+          "id": "lisbon:cruise-terminal",
+          "name": "Lisbon Cruise Terminal (Santa Apolónia)",
+          "kind": "cruise-terminal",
+          "location": {
+            "lat": 38.7123,
+            "lng": -9.1225
+          }
+        },
+        {
+          "id": "lisbon:santa-apolonia",
+          "name": "Santa Apolónia station",
+          "kind": "train-station",
+          "location": {
+            "lat": 38.714,
+            "lng": -9.1225
+          }
+        },
+        {
+          "id": "lisbon:cais-do-sodre",
+          "name": "Cais do Sodré station",
+          "kind": "train-station",
+          "location": {
+            "lat": 38.7058,
+            "lng": -9.1453
+          }
+        },
+        {
+          "id": "lisbon:oriente",
+          "name": "Oriente station",
+          "kind": "train-station",
+          "location": {
+            "lat": 38.7678,
+            "lng": -9.099
+          },
+          "transferMinutesFromCenter": 20
+        },
+        {
+          "id": "lisbon:rossio",
+          "name": "Rossio Square (center)",
+          "kind": "city-center",
+          "location": {
+            "lat": 38.7138,
+            "lng": -9.1394
+          }
+        }
+      ]
+    },
+    {
+      "id": "key-west",
+      "name": "Key West",
+      "country": "United States",
+      "kind": "beach-town",
+      "timeZone": "America/New_York",
+      "currency": "USD",
+      "center": {
+        "lat": 24.5555,
+        "lng": -81.801
+      },
+      "bbox": [
+        -81.815,
+        24.542,
+        -81.74,
+        24.59
+      ],
+      "defaultZoom": 15,
+      "summary": "Small, flat island town at the end of the Florida Keys: beaches, conch houses, sunsets and a busy cruise port.",
+      "sampleData": true,
+      "presetPoints": [
+        {
+          "id": "key-west:airport",
+          "name": "Key West International Airport (EYW)",
+          "kind": "airport",
+          "location": {
+            "lat": 24.5561,
+            "lng": -81.7596
+          },
+          "transferMinutesFromCenter": 15
+        },
+        {
+          "id": "key-west:mallory-pier",
+          "name": "Mallory Square cruise pier",
+          "kind": "cruise-terminal",
+          "location": {
+            "lat": 24.5604,
+            "lng": -81.8086
+          }
+        },
+        {
+          "id": "key-west:pier-b",
+          "name": "Pier B cruise terminal",
+          "kind": "cruise-terminal",
+          "location": {
+            "lat": 24.5585,
+            "lng": -81.8105
+          }
+        },
+        {
+          "id": "key-west:ferry-terminal",
+          "name": "Key West Ferry Terminal (Key West Bight)",
+          "kind": "ferry-terminal",
+          "location": {
+            "lat": 24.5627,
+            "lng": -81.803
+          }
+        },
+        {
+          "id": "key-west:duval-caroline",
+          "name": "Duval St & Caroline St (center)",
+          "kind": "city-center",
+          "location": {
+            "lat": 24.5594,
+            "lng": -81.804
+          }
+        }
+      ]
+    }
+  ]
+}

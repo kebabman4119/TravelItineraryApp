@@ -1,0 +1,123 @@
+import { Image, StyleSheet, Text, View } from 'react-native';
+
+import { openIntervals } from '../core/hours';
+import { walkingKm } from '../core/scoring';
+import { formatDuration, fromMinutes } from '../core/time';
+import type { Attraction, NeighborhoodFeature, TripSettings } from '../core/types';
+import { CautionBadge } from './CautionBadge';
+import { CATEGORY_STYLE, colors, COST_LABEL } from './theme';
+
+interface Props {
+  attraction: Attraction;
+  settings: TripSettings;
+  neighborhood?: NeighborhoodFeature;
+  variety?: boolean;
+  rainExpected?: boolean;
+}
+
+function hoursToday(a: Attraction, date: string): string {
+  if (a.hours.unknown) return 'Hours not listed. Check before you go.';
+  if (a.hours.alwaysOpen) return 'Open 24 h';
+  const ivs = openIntervals(a.hours, date).filter((iv) => iv.end > iv.start);
+  if (!ivs.length) return 'Closed today';
+  return 'Open ' + ivs.map((iv) => `${fromMinutes(iv.start)}–${fromMinutes(iv.end)}`).join(', ');
+}
+
+export function SwipeCard({ attraction: a, settings, neighborhood, variety, rainExpected }: Props) {
+  const primary = CATEGORY_STYLE[a.categories[0]];
+  const km = walkingKm(settings.startPoint, a.location);
+  const walkMin = (km / 4.5) * 60;
+  const nb = neighborhood?.properties;
+
+  return (
+    <View style={styles.card}>
+      <View style={[styles.art, { backgroundColor: primary.color }]}>
+        {a.photoUrl ? (
+          <>
+            <Image source={{ uri: a.photoUrl }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
+            {a.photoCredit ? <Text style={styles.credit}>{a.photoCredit}</Text> : null}
+          </>
+        ) : (
+          <Text style={styles.emoji} accessibilityElementsHidden importantForAccessibility="no">
+            {primary.emoji}
+          </Text>
+        )}
+        <View style={styles.badges}>
+          {variety ? <Badge text="Something different" /> : null}
+          {rainExpected && a.indoor ? <Badge text="☔ Good for rain" /> : null}
+          {a.mealStop ? <Badge text="Meal stop" /> : null}
+        </View>
+      </View>
+
+      <View style={styles.body}>
+        <Text style={styles.name} numberOfLines={2}>
+          {a.name}
+        </Text>
+        <Text style={styles.categories}>{a.categories.map((c) => CATEGORY_STYLE[c].label).join(' · ')}</Text>
+        <Text style={styles.desc}>{a.description}</Text>
+
+        <View style={styles.facts}>
+          <Fact label="Visit" value={`~${formatDuration(a.visitMinutes.typical)}`} />
+          <Fact label="Cost" value={COST_LABEL[a.cost]} />
+          <Fact label="Distance" value={`${km.toFixed(1)} km · ${formatDuration(walkMin)} walk`} />
+        </View>
+        <Text style={styles.meta}>{hoursToday(a, settings.date)}</Text>
+        {nb ? (
+          <Text style={styles.meta} numberOfLines={2}>
+            📍 {nb.name}: {nb.character}
+          </Text>
+        ) : null}
+        {nb ? <CautionBadge neighborhood={nb} /> : null}
+      </View>
+    </View>
+  );
+}
+
+function Badge({ text }: { text: string }) {
+  return (
+    <View style={styles.badge}>
+      <Text style={styles.badgeText}>{text}</Text>
+    </View>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={styles.factValue}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  photo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  credit: { position: 'absolute', right: 6, bottom: 4, fontSize: 9, color: '#fff', backgroundColor: 'rgba(0,0,0,.45)', paddingHorizontal: 4, borderRadius: 3 },
+  card: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    borderRadius: 18,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  art: { height: 150, alignItems: 'center', justifyContent: 'center' },
+  emoji: { fontSize: 64 },
+  badges: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', flexWrap: 'wrap' },
+  badge: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
+  badgeText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  body: { padding: 16, flex: 1 },
+  name: { fontSize: 22, fontWeight: '800', color: colors.text },
+  categories: { marginTop: 2, color: colors.primary, fontWeight: '600' },
+  desc: { marginTop: 8, fontSize: 15, lineHeight: 21, color: colors.text },
+  facts: { flexDirection: 'row', marginTop: 12, flexWrap: 'wrap' },
+  fact: { marginRight: 18, marginBottom: 6 },
+  factLabel: { fontSize: 11, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  factValue: { fontSize: 14, fontWeight: '600', color: colors.text },
+  meta: { marginTop: 4, color: colors.muted, fontSize: 13 },
+});

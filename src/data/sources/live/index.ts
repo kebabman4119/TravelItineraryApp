@@ -1,0 +1,49 @@
+/** Live "any city" sources: Nominatim search + Overpass/Wikipedia city data, saved on the device. */
+import type { AttractionSource, DestinationCatalog, NeighborhoodSource } from '../types';
+import { loadSavedCity, prepareLiveCity, savedLiveCities } from './liveCity';
+import type { Destination } from '../../../core/types';
+
+export { searchCities, type CityResult } from './nominatim';
+export { LIVE_DISCLAIMER, prepareLiveCity, savedLiveCities, type LiveCityBundle } from './liveCity';
+
+const isLive = (d: Destination) => d.origin === 'osm';
+
+/** The saved bundle, re-fetched (from the stored search result) if it was evicted. */
+async function bundleFor(id: string) {
+  const saved = await loadSavedCity(id);
+  if (saved) return saved;
+  const entry = (await savedLiveCities()).find((e) => e.id === id);
+  if (!entry) throw new Error(`City "${id}" isn't saved on this device. Search for it again.`);
+  return prepareLiveCity(entry.city);
+}
+
+export const liveDestinationCatalog: DestinationCatalog = {
+  async listDestinations() {
+    const out: Destination[] = [];
+    for (const e of await savedLiveCities()) {
+      const b = await loadSavedCity(e.id);
+      if (b) out.push(b.destination);
+    }
+    return out;
+  },
+  async getDestination(id) {
+    if (!id.startsWith('osm-')) return undefined;
+    return (await loadSavedCity(id))?.destination;
+  },
+};
+
+export const liveAttractionSource: AttractionSource = {
+  id: 'osm-live',
+  supports: isLive,
+  async getAttractions(d) {
+    return (await bundleFor(d.id)).attractions;
+  },
+};
+
+export const liveNeighborhoodSource: NeighborhoodSource = {
+  id: 'osm-live',
+  supports: isLive,
+  async getNeighborhoods(d) {
+    return (await bundleFor(d.id)).neighborhoods;
+  },
+};
