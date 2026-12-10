@@ -6,12 +6,13 @@
  */
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER } from '../src/components/CautionBadge';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
 import { CATEGORY_STYLE, colors } from '../src/components/theme';
+import { googleMapsLinks } from '../src/core/googleMaps';
 import { buildMapHtml, itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
 import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg } from '../src/core/types';
@@ -94,6 +95,22 @@ export default function Plan() {
         <View style={{ marginTop: 14 }}>
           <RouteMap html={mapHtml} height={380} />
           <Text style={styles.small}>Tap a number for the stop, or a shaded area to learn what the neighborhood is like.</Text>
+          <View style={styles.gmRow}>
+            {googleMapsLinks(plan, byId).map((l) => (
+              <Pressable
+                key={l.url}
+                onPress={() => Linking.openURL(l.url)}
+                accessibilityRole="link"
+                accessibilityLabel={`Open in Google Maps: ${l.label}`}
+                style={styles.gmBtn}
+              >
+                <Text style={styles.gmText}>Open in Google Maps{l.label === 'Whole route' ? '' : ` (${l.label})`} ↗</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.small}>
+            Google Maps gives turn-by-turn directions but doesn't know about flagged areas, so its route may differ from ours.
+          </Text>
         </View>
       ) : null}
 
@@ -310,6 +327,9 @@ const styles = StyleSheet.create({
   orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: 10, padding: 10 },
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
+  gmRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
+  gmBtn: { backgroundColor: '#1A73E8', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginRight: 8, marginBottom: 6 },
+  gmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   toast: { marginTop: 10, backgroundColor: '#16202A', borderRadius: 10, padding: 10 },
   toastText: { color: '#fff', fontSize: 13 },
   leg: { flexDirection: 'row', paddingLeft: 50 },
