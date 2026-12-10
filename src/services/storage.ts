@@ -10,7 +10,20 @@ export const StorageKeys = {
   trip: 'trip',
   profile: 'profile',
   itinerary: 'itinerary',
+  /** Pins, removals and the user's own order, so an edited plan survives a restart. */
+  edits: 'edits',
+  /** Stops ticked off in live mode. */
+  progress: 'progress',
+  /** Last good forecast per destination and date (works offline). */
+  weather: (destinationId: string, date: string) => `weather:${destinationId}:${date}`,
+  /** Last loaded destination data (attractions, neighborhoods) for offline use. */
+  destination: (destinationId: string) => `destination:${destinationId}`,
 } as const;
+
+/** Identifies one trip, so saved edits and progress aren't applied to a different one. */
+export function tripKey(s: { destinationId: string; date: string; startTime: string }): string {
+  return `${s.destinationId}|${s.date}|${s.startTime}`;
+}
 
 export async function saveJson<T>(key: string, value: T): Promise<void> {
   try {

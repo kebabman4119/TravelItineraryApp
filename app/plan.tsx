@@ -1,23 +1,27 @@
 /**
  * "Build my day": the generated itinerary as a simple timeline, with caution
  * badges along the route, warnings, a "didn't fit" list with swap-in, and
- * remove. Stage (d) adds the map; stage (e) adds offline caching and the
- * live deadline countdown.
+ * remove. Stage (d) adds the map; stage (e) adds live mode (countdown,
+ * ticking off stops, behind-schedule warnings) and the offline status line.
  */
+import { useNetInfo } from '@react-native-community/netinfo';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER } from '../src/components/CautionBadge';
+import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
 import { CATEGORY_STYLE, colors } from '../src/components/theme';
 import { googleMapsLinks } from '../src/core/googleMaps';
-import { buildMapHtml, itineraryMapData } from '../src/core/mapHtml';
+import { liveStatus } from '../src/core/live';
+import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
 import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg } from '../src/core/types';
 import { config } from '../src/services/config';
 import { useTrip } from '../src/state/TripContext';
+import { useLiveClock } from '../src/state/useLiveClock';
 
 const REASON_TEXT: Record<DidNotFit['reason'], string> = {
   'not-enough-time': 'Not enough time',
@@ -42,12 +46,15 @@ export default function Plan() {
   const { settings, byId, data, buildPlan } = trip;
   const plan = useMemo(() => buildPlan(), [buildPlan]);
   const [toast, setToast] = useState<string>();
-  const mapHtml = useMemo(
-    () => (plan && data ? buildMapHtml(itineraryMapData(plan, byId, data.neighborhoods.features), { styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }) : ''),
+  const mapData = useMemo(
+    () => (plan && data ? itineraryMapData(plan, byId, data.neighborhoods.features) : undefined),
     [plan, data, byId],
   );
+  const clock = useLiveClock(data?.destination.timeZone);
+  const live = useMemo(() => (plan ? liveStatus(plan, trip.doneIds, clock.now) : undefined), [plan, trip.doneIds, clock.now]);
+  const net = useNetInfo();
 
-  if (!settings || !plan || !data) {
+  if (!settings || !plan || !data || !mapData || !live) {
     return (
       <View style={styles.center}>
         <PrimaryButton title="Set up a trip" onPress={() => router.replace('/')} />
@@ -79,6 +86,24 @@ export default function Plan() {
           </Pressable>
         </View>
       ) : null}
+      <Text style={[styles.small, net.isConnected === false && styles.offline]}>
+        {net.isConnected === false
+          ? '📴 Offline. Your plan, attraction details, weather and map data are saved on this device.'
+          : trip.savedAt
+            ? `✓ Saved on this device for offline use (${new Date(trip.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
+            : ''}
+        {trip.usingCachedData ? ' Using the last saved copy of this city’s data.' : ''}
+      </Text>
+      <LivePanel
+        plan={plan}
+        status={live}
+        clock={clock}
+        nameOf={(id) => byId.get(id)?.name ?? id}
+        onSkip={(ids) => {
+          trip.skipStops(plan, ids);
+          setToast(`Skipped ${ids.map((id) => byId.get(id)?.name ?? id).join(' and ')}. Find them under "Didn't fit" to add back.`);
+        }}
+      />
       {toast ? (
         <Pressable onPress={() => setToast(undefined)} style={styles.toast}>
           <Text style={styles.toastText}>{toast}</Text>
@@ -93,7 +118,7 @@ export default function Plan() {
 
       {plan.stops.length ? (
         <View style={{ marginTop: 14 }}>
-          <RouteMap html={mapHtml} height={380} />
+          <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
           <Text style={styles.small}>Tap a number for the stop, or a shaded area to learn what the neighborhood is like.</Text>
           <View style={styles.gmRow}>
             {googleMapsLinks(plan, byId).map((l) => (
@@ -120,18 +145,21 @@ export default function Plan() {
           const a = byId.get(st.attractionId)!;
           const area = nb(a.neighborhoodId);
           const cat = CATEGORY_STYLE[a.categories[0]];
+          const isDone = trip.doneIds.includes(st.attractionId);
+          const isCurrent = live.phase !== 'not-trip-day' && live.currentIndex === idx;
           return (
             <View key={st.attractionId}>
               <Leg leg={st.legIn} nb={nb} />
-              <View style={styles.stop}>
+              <View style={[styles.stop, isCurrent && styles.current, isDone && { opacity: 0.55 }]}>
                 <Text style={styles.time}>{st.arrive}</Text>
                 <View style={[styles.dotBig, { backgroundColor: cat.color }]}>
                   <Text style={{ fontSize: 16 }}>{cat.emoji}</Text>
                 </View>
                 <View style={styles.stopBody}>
                   <Text style={styles.stopName}>
-                    {st.mustDo ? '★ ' : ''}
+                    {isDone ? '✓ ' : st.mustDo ? '★ ' : ''}
                     {a.name}
+                    {isCurrent ? <Text style={styles.nowTag}>  NOW</Text> : null}
                   </Text>
                   <Text style={styles.stopMeta}>
                     {st.waitMinutes > 0 ? `Wait ${formatDuration(st.waitMinutes)} (opens ${st.start}) · ` : ''}
@@ -141,6 +169,13 @@ export default function Plan() {
                   </Text>
                   {area ? <CautionBadge neighborhood={area} compact /> : null}
                   <View style={styles.editRow}>
+                    {live.phase !== 'not-trip-day' ? (
+                      <EditButton
+                        label={isDone ? 'Undo done' : 'Done ✓'}
+                        a11y={isDone ? `Mark ${a.name} not done` : `Mark ${a.name} done`}
+                        onPress={() => trip.toggleDone(st.attractionId)}
+                      />
+                    ) : null}
                     <EditButton
                       label="↑"
                       a11y={`Move ${a.name} earlier`}
@@ -327,6 +362,9 @@ const styles = StyleSheet.create({
   orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: 10, padding: 10 },
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
+  offline: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 8, padding: 6 },
+  current: { backgroundColor: '#E6F4EC', borderRadius: 10, marginLeft: -6, paddingLeft: 6 },
+  nowTag: { fontSize: 11, fontWeight: '800', color: colors.primary },
   gmRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
   gmBtn: { backgroundColor: '#1A73E8', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginRight: 8, marginBottom: 6 },
   gmText: { color: '#fff', fontWeight: '700', fontSize: 13 },

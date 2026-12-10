@@ -1,4 +1,4 @@
-import { buildMapHtml, CAUTION_COLORS, itineraryMapData, MAPLIBRE_JS } from '../src/core/mapHtml';
+import { buildMapHtml, CAUTION_COLORS, itineraryMapData, MAPLIBRE_JS, MAP_MESSAGE_TYPE } from '../src/core/mapHtml';
 import { buildItinerary } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
 import type { TripSettings } from '../src/core/types';
@@ -90,6 +90,14 @@ describe('buildMapHtml', () => {
     const { config } = require('../src/services/config');
     expect(config.mapStyleUrl).toContain('openfreemap.org');
     expect(config.mapTileUrl).not.toContain('tile.openstreetmap.org');
+  });
+
+  it('draws an offline map from saved data and accepts in-place updates', () => {
+    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), 'https://t/{z}/{x}/{y}.png');
+    expect(html).toContain('function drawOffline');
+    expect(html).toContain('Offline map');
+    expect(html).toContain('window.__setData');
+    expect(html).toContain(JSON.stringify(MAP_MESSAGE_TYPE));
   });
 
   it('cannot be broken out of by names containing HTML', () => {

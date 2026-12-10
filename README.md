@@ -2,9 +2,20 @@
 
 A mobile app for travelers with a few free hours and no plans (a layover, a cruise port stop, a free afternoon). Pick where you are and how long you have, swipe through nearby attractions, and get a timed, walkable itinerary.
 
-> **Status: Stages (a) to (d) of 5.** Trip setup, interest chips, the swipe deck, preference scoring, the itinerary generator, the route map, the timeline and editing work. Offline caching and the live deadline countdown come in stage (e).
+> **Status: MVP complete (stages a to e).** Trip setup, interest chips, the swipe deck, preference scoring, the itinerary generator, the route map, the timeline and editing, "Open in Google Maps", offline use and live mode (deadline countdown and behind-schedule warnings) all work.
 
 > ⚠️ **All bundled place data is SAMPLE DATA TO VERIFY.** Coordinates, opening hours, prices and visit lengths were hand-curated and have not been checked against primary sources. See [What is placeholder data](#what-is-placeholder-data).
+
+## Run it on your computer (browser)
+
+```bash
+git clone https://github.com/kebabman4119/travelitineraryapp.git
+cd travelitineraryapp
+npm install
+npx expo start --web     # opens http://localhost:8081
+```
+
+After pulling new changes, run `npm install` again and restart the server. Press `r` in the terminal (or refresh the page) to reload.
 
 ## Run it on your phone (Expo Go)
 
@@ -46,7 +57,10 @@ src/
     sources/             AttractionSource / NeighborhoodSource interfaces
                          seedSource (used now), overpassSource and wikivoyageSource (stubs for later)
     validateSeed.ts      Rules every destination's data must pass
-  services/              Device/network side: config (.env); later weather, routing, storage, offline cache
+    live.ts              Live mode: behind-schedule maths and skip suggestions
+    googleMaps.ts        Multi-stop Google Maps links (no key)
+    mapHtml.ts           The map page (MapLibre online, a saved-data drawing offline)
+  services/              Device/network side: config (.env), weather (Open-Meteo), storage (on-device cache)
   components/            Shared UI
 __tests__/               Jest tests
 ```
@@ -63,7 +77,7 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 
 - A status must come from cited sources: official travel advisories, tourism boards, or published police/crime data. **Never** from demographic data. The validator rejects status text that mentions demographic terms, as a tripwire for review.
 - The app shows this disclaimer with the data: *"Neighborhood guidance summarizes the cited public sources as of the date shown. It is never based on demographic data. Conditions change: check current local advice and use your own judgment."*
-- Users can turn **Avoid flagged areas** on or off in setup (on by default). When it's on, places in `avoid` areas (and in `avoid-after-dark` areas once it's dark) are left out, and stage (c) routes will go around them. Either way, every card shows the area's caution badge so people can decide for themselves.
+- Users can turn **Avoid flagged areas** on or off in setup (on by default). When it's on, places in `avoid` areas (and in `avoid-after-dark` areas once it's dark) are left out, and routes go around them. Either way, every card shows the area's caution badge so people can decide for themselves.
 - In the current seed data **no neighborhood is marked `avoid`**, because none of the sources checked (UK FCDO Portugal advice, Australian Embassy Portugal, Florida Keys tourism council visitor-safety page) names an area to avoid in either city. Nightlife districts in Lisbon are `fine` with `elevated` caution and a note quoting the FCDO's "risk is highest late at night around popular nightlife locations". The avoid-routing logic will be tested with test fixtures instead of invented real-world labels.
 
 ## How the swipe deck learns
@@ -76,7 +90,7 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
   1. Category weights are capped at 6.
   2. Streak damping: after 2 cards in a row from one category, each further one loses 1.5 points.
   3. Exploration: every 5th card (~20%) comes from the category you've seen least.
-- 5 likes unlock "Build my day" (you can tap it earlier once you have 1). Every liked place goes into the itinerary in stage (c); ones that don't fit will be shown as "didn't fit", never dropped silently.
+- 5 likes unlock "Build my day" (you can tap it earlier once you have 1). Every liked place goes into the itinerary; ones that don't fit are shown as "didn't fit", never dropped silently.
 - Swipes and trip settings are saved on the device, and undo replays the swipe log exactly.
 
 ## How "Build my day" works
@@ -87,12 +101,36 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 4. **Order:** nearest-neighbor from your start point, then 2-opt to remove backtracking. Walks through neighborhoods tagged *interesting* count slightly cheaper, so routes lean through them.
 5. **Getting around:** walking is straight-line x 1.3 at 4.5 km/h. If you allow transit, walks longer than your comfort distance (1.2 / 2 / 3 km for easy / moderate / lots) become "transit/taxi": 10 min overhead plus 18 km/h.
 6. **Flagged areas:** with "Avoid flagged areas" on, walking legs detour around `avoid` areas, and around `avoid-after-dark` areas after the real sunset time from Open-Meteo (19:00 if offline). If there's no way around, it uses transit/taxi when allowed. If not, the place goes on Didn't fit with a clear message; it never routes through silently.
-7. **Map:** the plan opens with a map of the route (MapLibre on the free OpenFreeMap basemap, built from OpenStreetMap data), numbered stops, and neighborhoods shaded by caution color. Lines are straight between stops until a routing API is added; the map needs a connection for now.
+7. **Map:** the plan opens with a map of the route (MapLibre on the free OpenFreeMap basemap, built from OpenStreetMap data), numbered stops, and neighborhoods shaded by caution color. Tap an area to read what it's like. Lines are straight between stops until a routing API is added. Edits redraw the map in place, without reloading it.
 8. **Caution on the route:** each walk lists the neighborhoods it passes through with their caution colors, and the plan warns if any are elevated.
 
 9. **Editing:** each stop has ↑ / ↓ (your order is then kept as-is, and anything that no longer fits moves to Didn't fit), **Swap** (replaces it with the best liked place that didn't fit, or else the best unswiped place nearby, in the same slot), and **Remove**. "Reset to suggested order" hands the order back to the optimizer. The timeline and map update after every edit.
 
+10. **Open in Google Maps:** a button under the map opens the route in Google Maps (walking, or transit if any leg needs it) with the stops in order. Google allows about 9 stops in between per link, so longer days get chained links ("Stops 1–10", "Stops 10–14"). Google doesn't know about flagged areas, so its route may differ.
+
 Tunable constants are `SCHEDULER` in `src/core/scheduler.ts` and `ROUTING` in `src/core/routing.ts`.
+
+## Offline use
+
+Everything you need on the day is saved on the device as you go, with no account:
+
+- **Plan and edits:** trip settings, swipes, pins, removals, your own order and the built itinerary. Reopening the app (even without signal) brings back the same plan.
+- **Attraction and neighborhood details:** bundled with the app for the seed cities. Data from any future live source is saved the first time it loads and used when the network fails ("Using the last saved copy").
+- **Weather:** the last good forecast and sunset for the trip date. Without one, sunset falls back to 19:00.
+- **Map:** online it uses MapLibre and OpenFreeMap; on phones the WebView keeps what it already downloaded. With no connection at all, the map switches to a simple drawing of your route, numbered stops and shaded neighborhoods from saved data (no streets), and tapping an area still shows its description and caution level. When signal returns, the street map comes back.
+- The plan screen shows "Saved on this device" or an "Offline" note so you know where you stand.
+
+## Live mode (countdown and falling behind)
+
+On the trip date the plan screen shows a live card, using the destination's local time:
+
+- A countdown to your deadline ("Flight in 3 h 05 min") and to the time you must be back (deadline minus buffer), or to the end of your day if there's no deadline.
+- Tap **Done ✓** on each stop as you leave it. The first stop not done is highlighted as NOW.
+- If the clock passes a stop's planned leave time, you're behind by that much. Waits built into the plan (for places that open later) absorb some of it. The card turns amber if you'd eat into your buffer and red if you'd miss the deadline itself.
+- When behind, it suggests later stops to skip (never must-dos), and one tap skips them. Skipped stops go to Didn't fit, where you can add them back.
+- Before the trip day, **Try it now (simulate the day)** starts a pretend clock at your start time with +15 / +60 min buttons.
+
+The logic is `liveStatus` in `src/core/live.ts`, with unit tests.
 
 ## Add a new destination
 
@@ -123,7 +161,10 @@ Expo bundles `EXPO_PUBLIC_*` values into the app, so only use free or restricted
 - **Everything in `src/data/seed/`.** Lisbon (29 attractions, 6 neighborhoods) and Key West (27 attractions, 6 neighborhoods). Hours, prices and seasonal notes are from general knowledge, not checked against official sites. Some places change hours seasonally or close for works (for example Belém Tower has had restoration closures).
 - **Neighborhood polygons** are rough hand-drawn shapes, good enough for "which area is this in?" but not exact boundaries.
 - **Neighborhood statuses**: the cited pages were opened on 2026-12-09; "recommended" vs "fine" is a curator call based on how many sights an area has, since none of the sources rank areas.
-- **No photos yet.** `photoUrl` is empty; the swipe cards will use category illustrations until a photo source is added.
+- **No photos yet.** `photoUrl` is empty; the swipe cards use category emoji and colors until a photo source is added.
+- **Travel times are estimates** (straight line x 1.3), and map lines are straight between stops, until a routing API key is added.
+- **Destination preset points** (airports, cruise terminals, stations) are approximate coordinates.
+- **Any-city search** is not built yet: the city list is the 2 seed cities. `destinationCatalog` in `src/data/sources/index.ts` is where a geocoder-backed list plugs in, with the Overpass and Wikivoyage stubs for places.
 
 ## Out of scope for the MVP
 

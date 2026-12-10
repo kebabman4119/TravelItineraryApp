@@ -17,7 +17,7 @@ import {
 } from '../core/scoring';
 import type { Attraction, Category, Itinerary, NeighborhoodFeature, PreferenceProfile, SwipeDecision, TripSettings } from '../core/types';
 import { loadDestinationData, type DestinationData } from '../data/sources';
-import { loadJson, saveJson, StorageKeys } from '../services/storage';
+import { loadJson, saveJson, StorageKeys, tripKey } from '../services/storage';
 import { fetchRainForecast, type RainForecast } from '../services/weather';
 
 interface TripState {
@@ -53,6 +53,50 @@ interface TripState {
   /** Replace a stop with the next-best option. Returns the replacement's name, if any. */
   swapStop: (plan: Itinerary, attractionId: string) => string | undefined;
   resetOrder: () => void;
+  /** Live mode: stops the user has ticked off. */
+  doneIds: string[];
+  toggleDone: (attractionId: string) => void;
+  /** Drop later stops to catch up, keeping the current order. */
+  skipStops: (plan: Itinerary, attractionIds: string[]) => void;
+  /** When the plan and data were last saved on the device (ISO), for "works offline". */
+  savedAt?: string;
+  /** True if destination data came from the device cache because loading failed. */
+  usingCachedData: boolean;
+}
+
+interface SavedEdits {
+  key: string;
+  pinnedIds: string[];
+  removedIds: string[];
+  manualOrder?: string[];
+}
+interface SavedProgress {
+  key: string;
+  doneIds: string[];
+}
+
+/** Load a destination; on failure (e.g. a live source with no signal) use the last saved copy. */
+async function loadWithCache(destinationId: string): Promise<{ data: DestinationData; cached: boolean }> {
+  try {
+    const data = await loadDestinationData(destinationId);
+    saveJson(StorageKeys.destination(destinationId), data);
+    return { data, cached: false };
+  } catch (e) {
+    const saved = await loadJson<DestinationData>(StorageKeys.destination(destinationId));
+    if (saved) return { data: saved, cached: true };
+    throw e;
+  }
+}
+
+/** Live forecast when there's signal; otherwise the last one saved for this trip. */
+async function forecastWithCache(d: DestinationData['destination'], s: TripSettings): Promise<RainForecast> {
+  const key = StorageKeys.weather(d.id, s.date);
+  const live = await fetchRainForecast(d, s);
+  if (live.maxProbability !== undefined || live.sunsetMinutes !== undefined) {
+    saveJson(key, live);
+    return live;
+  }
+  return (await loadJson<RainForecast>(key)) ?? live;
 }
 
 const TripContext = createContext<TripState | null>(null);
@@ -66,23 +110,32 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [manualOrder, setManualOrder] = useState<string[]>();
+  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const [savedAt, setSavedAt] = useState<string>();
+  const [usingCachedData, setUsingCachedData] = useState(false);
   const loadSeq = useRef(0);
 
   const byId = useMemo(() => new Map((data?.attractions ?? []).map((a) => [a.id, a])), [data]);
 
-  const load = useCallback(async (s: TripSettings, swipes: PreferenceProfile['swipes'] = []) => {
+  const load = useCallback(async (s: TripSettings, swipes: PreferenceProfile['swipes'] = [], restore = false) => {
     const seq = ++loadSeq.current;
-    const d = await loadDestinationData(s.destinationId);
+    const { data: d, cached } = await loadWithCache(s.destinationId);
+    const key = tripKey(s);
+    const edits = restore ? await loadJson<SavedEdits>(StorageKeys.edits) : undefined;
+    const progress = restore ? await loadJson<SavedProgress>(StorageKeys.progress) : undefined;
     if (seq !== loadSeq.current) return;
     const map = new Map(d.attractions.map((a) => [a.id, a]));
     setSettings(s);
     setData(d);
+    setUsingCachedData(cached);
     setProfile(rebuildProfile(s.interests, swipes, map));
     setRain({ rainExpected: false });
-    setPinnedIds([]);
-    setRemovedIds([]);
-    setManualOrder(undefined);
-    fetchRainForecast(d.destination, s).then((r) => {
+    const sameTrip = edits?.key === key;
+    setPinnedIds(sameTrip ? edits!.pinnedIds : []);
+    setRemovedIds(sameTrip ? edits!.removedIds : []);
+    setManualOrder(sameTrip ? edits!.manualOrder : undefined);
+    setDoneIds(progress?.key === key ? progress.doneIds : []);
+    forecastWithCache(d.destination, s).then((r) => {
       if (seq === loadSeq.current) setRain(r);
     });
   }, []);
@@ -94,7 +147,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
       const p = await loadJson<PreferenceProfile>(StorageKeys.profile);
       if (s) {
         try {
-          await load(s, p?.swipes ?? []);
+          await load(s, p?.swipes ?? [], true);
         } catch {
           /* destination no longer exists: start fresh */
         }
@@ -109,6 +162,12 @@ export function TripProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (ready) saveJson(StorageKeys.profile, profile);
   }, [ready, profile]);
+  useEffect(() => {
+    if (ready && settings) saveJson<SavedEdits>(StorageKeys.edits, { key: tripKey(settings), pinnedIds, removedIds, manualOrder });
+  }, [ready, settings, pinnedIds, removedIds, manualOrder]);
+  useEffect(() => {
+    if (ready && settings) saveJson<SavedProgress>(StorageKeys.progress, { key: tripKey(settings), doneIds });
+  }, [ready, settings, doneIds]);
 
   const startTrip = useCallback(
     async (s: TripSettings) => {
@@ -172,7 +231,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
       removedIds,
       manualOrder,
     });
-    saveJson(StorageKeys.itinerary, plan);
+    saveJson(StorageKeys.itinerary, plan).then(() => setSavedAt(new Date().toISOString()));
     return plan;
   }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds, manualOrder]);
 
@@ -217,6 +276,18 @@ export function TripProvider({ children }: { children: ReactNode }) {
   );
   const resetOrder = useCallback(() => setManualOrder(undefined), []);
 
+  const toggleDone = useCallback(
+    (id: string) => setDoneIds((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id])),
+    [],
+  );
+  const skipStops = useCallback((plan: Itinerary, ids: string[]) => {
+    const skip = new Set(ids);
+    setPinnedIds((p) => p.filter((x) => !skip.has(x)));
+    setRemovedIds((r) => [...r.filter((x) => !skip.has(x)), ...ids]);
+    // Lock the order so the stops already visited stay first.
+    setManualOrder(plan.stops.map((st) => st.attractionId).filter((x) => !skip.has(x)));
+  }, []);
+
   const value: TripState = {
     ready,
     settings,
@@ -243,6 +314,11 @@ export function TripProvider({ children }: { children: ReactNode }) {
     moveStop,
     swapStop,
     resetOrder,
+    doneIds,
+    toggleDone,
+    skipStops,
+    savedAt,
+    usingCachedData,
   };
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }
