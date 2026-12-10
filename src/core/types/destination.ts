@@ -38,4 +38,8 @@ export interface Destination {
   /** One-line blurb for the destination picker. */
   summary: string;
   sampleData: boolean;
+  /** Where the destination came from: the bundled seed list, or a live OpenStreetMap search. */
+  origin?: 'seed' | 'osm';
+  /** For live cities: the OSM element of the place, e.g. "relation/5400890". */
+  osmRef?: string;
 }

@@ -79,7 +79,8 @@ interface SavedProgress {
 async function loadWithCache(destinationId: string): Promise<{ data: DestinationData; cached: boolean }> {
   try {
     const data = await loadDestinationData(destinationId);
-    saveJson(StorageKeys.destination(destinationId), data);
+    // Live cities already keep their own saved copy (see data/sources/live).
+    if (data.destination.origin !== 'osm') saveJson(StorageKeys.destination(destinationId), data);
     return { data, cached: false };
   } catch (e) {
     const saved = await loadJson<DestinationData>(StorageKeys.destination(destinationId));

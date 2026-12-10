@@ -44,7 +44,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function checkHours(h: OpeningHours, where: string, errors: string[]) {
-  if (h.alwaysOpen) return;
+  if (h.alwaysOpen || h.unknown) return;
   if (!h.weekly || Object.keys(h.weekly).length === 0) {
     errors.push(`${where}: hours need alwaysOpen or at least one weekly day`);
     return;
@@ -143,7 +143,12 @@ export function validateNeighborhoods(destination: Destination, fc: Neighborhood
     if (p.visitorStatus === 'recommended' && p.cautionLevel !== 'low') {
       errors.push(`${w}: a "recommended" area must have cautionLevel "low"`);
     }
-    if (!p.statusSources?.length) errors.push(`${w}: at least one cited statusSource is required`);
+    if ((p.visitorStatus === 'unknown') !== (p.cautionLevel === 'unknown')) {
+      errors.push(`${w}: "unknown" status and "unknown" caution go together`);
+    }
+    if (!p.statusSources?.length && p.visitorStatus !== 'unknown') {
+      errors.push(`${w}: at least one cited statusSource is required`);
+    }
     for (const s of p.statusSources ?? []) {
       if (!/^https:\/\//.test(s.url)) errors.push(`${w}: source url must be https`);
       if (!ISO_DATE.test(s.accessed)) errors.push(`${w}: source accessed date must be YYYY-MM-DD`);

@@ -455,7 +455,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
   current.returnLeg?.viaNeighborhoodIds?.forEach((id) => cautionIds.add(id));
   const elevated = [...cautionIds]
     .map((id) => statusById.get(id))
-    .filter((p) => p && p.cautionLevel !== 'low')
+    .filter((p) => p && (p.cautionLevel === 'elevated' || p.cautionLevel === 'high'))
     .map((p) => p!.name);
   if (elevated.length) {
     warnings.push({

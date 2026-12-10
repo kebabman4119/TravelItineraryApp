@@ -12,6 +12,7 @@ export const CAUTION_STYLE: Record<CautionLevel, { label: string; bg: string; fg
   low: { label: 'Low caution', bg: '#E7F5EC', fg: '#145A32', dot: '#1E9E5A' },
   elevated: { label: 'Elevated caution', bg: '#FFF4CC', fg: '#5C4700', dot: '#E0A100' },
   high: { label: 'High caution', bg: '#FDE7E7', fg: '#8A1F1F', dot: '#D64545' },
+  unknown: { label: 'Caution unknown', bg: '#EEF0F2', fg: '#3F4A55', dot: '#8A96A3' },
 };
 
 export const CONDITIONS_DISCLAIMER = 'Based on cited public sources. Conditions change: use your own judgment.';

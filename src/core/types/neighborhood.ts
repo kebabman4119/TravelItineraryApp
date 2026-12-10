@@ -5,7 +5,7 @@ import type { AreaGeometry } from './geo';
  * MUST come from cited sources (official travel advisories, tourism boards,
  * published police or crime data). NEVER from demographic data.
  */
-export const VISITOR_STATUSES = ['recommended', 'fine', 'avoid-after-dark', 'avoid'] as const;
+export const VISITOR_STATUSES = ['recommended', 'fine', 'avoid-after-dark', 'avoid', 'unknown'] as const;
 export type VisitorStatus = (typeof VISITOR_STATUSES)[number];
 
 /**
@@ -15,8 +15,10 @@ export type VisitorStatus = (typeof VISITOR_STATUSES)[number];
  *  - low: no source flags the area beyond ordinary petty-crime advice
  *  - elevated: a source flags higher risk (often only at certain times, e.g. late at night)
  *  - high: a source flags serious risk; usually paired with visitorStatus "avoid"
+ *  - unknown: no cited source yet (live areas from OpenStreetMap). Never guessed;
+ *    paired with visitorStatus "unknown" and treated as unflagged for routing.
  */
-export const CAUTION_LEVELS = ['low', 'elevated', 'high'] as const;
+export const CAUTION_LEVELS = ['low', 'elevated', 'high', 'unknown'] as const;
 export type CautionLevel = (typeof CAUTION_LEVELS)[number];
 
 export interface StatusSource {
@@ -46,7 +48,7 @@ export interface NeighborhoodProperties {
   cautionReason: string;
   /** Why this status, in plain language. */
   statusNote: string;
-  /** At least one source is required for every status. */
+  /** At least one source is required for every status except "unknown". */
   statusSources: StatusSource[];
   /** Routing prefers legs through neighborhoods with interesting=true. */
   interesting: boolean;

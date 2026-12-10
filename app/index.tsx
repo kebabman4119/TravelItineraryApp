@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Chip } from '../src/components/Chip';
+import { CityPicker } from '../src/components/CityPicker';
 import { Field, Row } from '../src/components/Field';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { SampleDataBanner } from '../src/components/SampleDataBanner';
@@ -150,24 +151,19 @@ export default function Setup() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <SampleDataBanner />
+      <SampleDataBanner live={destination?.origin === 'osm'} />
       <Text style={styles.title}>Where are you?</Text>
 
-      <Field label="City" hint="More cities later. For now, pick one of the sample cities.">
-        {destinations.map((d) => (
-          <Pressable
-            key={d.id}
-            onPress={() => setDestId(d.id)}
-            style={[styles.city, d.id === destId && styles.citySelected]}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: d.id === destId }}
-          >
-            <Text style={styles.cityName}>
-              {d.name}, {d.country}
-            </Text>
-            <Text style={styles.citySummary}>{d.summary}</Text>
-          </Pressable>
-        ))}
+      <Field label="City">
+        <CityPicker
+          destinations={destinations}
+          selectedId={destId}
+          onSelect={setDestId}
+          onLoaded={(d) => {
+            setDestinations((list) => [...list.filter((x) => x.id !== d.id), d]);
+            setDestId(d.id);
+          }}
+        />
       </Field>
 
       {destination ? (
@@ -300,7 +296,11 @@ export default function Setup() {
 
           <Field
             label="Avoid flagged areas"
-            hint="Skip places in, and routes through, neighborhoods that official sources flag to avoid. Conditions change; use your own judgment."
+            hint={
+              destination.origin === 'osm'
+                ? `No travel advisory has been checked for ${destination.name} yet, so no areas are flagged and neighborhoods show "Caution unknown". Check local advice.`
+                : 'Skip places in, and routes through, neighborhoods that official sources flag to avoid. Conditions change; use your own judgment.'
+            }
           >
             <View style={styles.switchRow}>
               <Text style={styles.switchLabel}>

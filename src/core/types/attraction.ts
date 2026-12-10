@@ -39,6 +39,11 @@ export interface OpeningHours {
   weekly?: Partial<Record<DayOfWeek, TimeRange[]>>;
   /** Human-readable caveats, e.g. "Winter hours shorter (Nov-Feb)". */
   notes?: string;
+  /**
+   * The source lists no usable hours (common for live OpenStreetMap data).
+   * Treated as open for planning; the UI says "hours not listed, check first".
+   */
+  unknown?: boolean;
 }
 
 export interface VisitDuration {

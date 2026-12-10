@@ -1,26 +1,34 @@
 import type { Attraction, Destination, NeighborhoodCollection } from '../../core/types';
-import { overpassAttractionSource } from './overpassSource';
 import { seedAttractionSource, seedDestinationCatalog, seedNeighborhoodSource } from './seedSource';
 import type { AttractionSource, DestinationCatalog, NeighborhoodSource } from './types';
 import { wikivoyageAttractionSource } from './wikivoyageSource';
+import { liveAttractionSource, liveDestinationCatalog, liveNeighborhoodSource } from './live';
 
 export * from './types';
 export { seedDestinationCatalog } from './seedSource';
+export { LIVE_DISCLAIMER, prepareLiveCity, savedLiveCities, searchCities, type CityResult } from './live';
 
 /**
- * The city list the setup screen shows. Today it is the bundled seed list; to
- * support "any city" later, swap in a catalog backed by a geocoder (e.g.
- * Nominatim/Photon) and let the Overpass source supply attractions.
+ * The cities the app knows: the curated seed cities first, then any city the
+ * user found with search (saved on the device). New cities are found with
+ * `searchCities` and loaded with `prepareLiveCity`.
  */
-export const destinationCatalog: DestinationCatalog = seedDestinationCatalog;
+export const destinationCatalog: DestinationCatalog = {
+  async listDestinations() {
+    return [...(await seedDestinationCatalog.listDestinations()), ...(await liveDestinationCatalog.listDestinations())];
+  },
+  async getDestination(id) {
+    return (await seedDestinationCatalog.getDestination(id)) ?? (await liveDestinationCatalog.getDestination(id));
+  },
+};
 
 /** Tried in order; the first source that supports a destination wins. */
 const ATTRACTION_SOURCES: AttractionSource[] = [
   seedAttractionSource,
-  overpassAttractionSource,
+  liveAttractionSource,
   wikivoyageAttractionSource,
 ];
-const NEIGHBORHOOD_SOURCES: NeighborhoodSource[] = [seedNeighborhoodSource];
+const NEIGHBORHOOD_SOURCES: NeighborhoodSource[] = [seedNeighborhoodSource, liveNeighborhoodSource];
 
 export interface DestinationData {
   destination: Destination;

@@ -28,6 +28,7 @@ export const CAUTION_COLORS: Record<CautionLevel, string> = {
   low: '#1E9E5A',
   elevated: '#E0A100',
   high: '#D64545',
+  unknown: '#8A96A3',
 };
 
 export interface MapPoint {
@@ -170,7 +171,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
 <div id="map"></div>
 <div id="offline"></div>
 <div id="info" class="info" role="dialog"></div>
-<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High caution &nbsp;— walk &nbsp;┅ transit/taxi</div>
+<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;┅ transit/taxi</div>
 <script src="${MAPLIBRE_JS}"></script>
 <script>
 (function () {
@@ -201,7 +202,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   }
 
   function showInfo(p) {
-    var label = { low: 'Low caution', elevated: 'Elevated caution', high: 'High caution' }[p.caution];
+    var label = { low: 'Low caution', elevated: 'Elevated caution', high: 'High caution', unknown: 'Caution unknown' }[p.caution];
     var el = document.createElement('div');
     el.className = 'area-pop';
     function add(tag, cls, text) { if (!text) return; var n = document.createElement(tag); if (cls) n.className = cls; n.textContent = text; el.appendChild(n); }

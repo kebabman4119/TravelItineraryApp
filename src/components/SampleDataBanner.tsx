@@ -1,11 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-/** Shown wherever seed data is displayed until the data has been verified. */
-export function SampleDataBanner() {
+import { LIVE_DISCLAIMER } from '../data/sources';
+
+/**
+ * Data notice: curated seed cities are SAMPLE DATA TO VERIFY; live cities come
+ * straight from OpenStreetMap and Wikipedia with no safety sources checked.
+ */
+export function SampleDataBanner({ live }: { live?: boolean }) {
   return (
     <View style={styles.banner} accessibilityRole="alert">
       <Text style={styles.text}>
-        Sample data to verify: places, hours and prices are approximate.
+        {live ? LIVE_DISCLAIMER : 'Sample data to verify: places, hours and prices are approximate.'}
       </Text>
     </View>
   );

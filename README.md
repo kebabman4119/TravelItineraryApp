@@ -1,10 +1,10 @@
 # Travel Itinerary App (MVP)
 
-A mobile app for travelers with a few free hours and no plans (a layover, a cruise port stop, a free afternoon). Pick where you are and how long you have, swipe through nearby attractions, and get a timed, walkable itinerary.
+A mobile app for travelers with a few free hours and no plans (a layover, a cruise port stop, a free afternoon). Search for almost any city, say how long you have, swipe through nearby attractions, and get a timed, walkable itinerary.
 
-> **Status: MVP complete (stages a to e).** Trip setup, interest chips, the swipe deck, preference scoring, the itinerary generator, the route map, the timeline and editing, "Open in Google Maps", offline use and live mode (deadline countdown and behind-schedule warnings) all work.
+> **Status: MVP complete (stages a to e), plus "any city".** City search, trip setup, interest chips, the swipe deck, preference scoring, the itinerary generator, the route map, the timeline and editing, "Open in Google Maps", offline use and live mode (deadline countdown and behind-schedule warnings) all work.
 
-> ⚠️ **All bundled place data is SAMPLE DATA TO VERIFY.** Coordinates, opening hours, prices and visit lengths were hand-curated and have not been checked against primary sources. See [What is placeholder data](#what-is-placeholder-data).
+> ⚠️ **Lisbon and Key West are SAMPLE DATA TO VERIFY**, hand-curated and not checked against primary sources. **Other cities are live data** from OpenStreetMap and Wikipedia: unverified, sometimes incomplete, and with no safety guidance. See [What is placeholder data](#what-is-placeholder-data).
 
 ## Run it on your computer (browser)
 
@@ -33,7 +33,8 @@ After pulling new changes, run `npm install` again and restart the server. Press
 Other commands:
 
 ```bash
-npm test            # unit tests (Jest)
+npm test            # unit tests (Jest, offline)
+npm run test:network  # one real end-to-end load of Porto from the live services (needs internet)
 npm run typecheck   # TypeScript
 npx expo start --web  # run in a desktop browser (http://localhost:8081)
 ```
@@ -54,8 +55,10 @@ src/
   state/                 React context wiring core logic to the screens
   data/
     seed/                Bundled JSON: destinations.json and <city>/{attractions.json, neighborhoods.geo.json}
-    sources/             AttractionSource / NeighborhoodSource interfaces
-                         seedSource (used now), overpassSource and wikivoyageSource (stubs for later)
+    sources/             AttractionSource / NeighborhoodSource / DestinationCatalog interfaces
+                         seedSource (Lisbon, Key West), live/ (any city), wikivoyageSource (stub)
+      live/              nominatim (city search), overpass (places, start points, areas),
+                         wikipedia (descriptions + photos), liveCity (loads and saves a city)
     validateSeed.ts      Rules every destination's data must pass
     live.ts              Live mode: behind-schedule maths and skip suggestions
     googleMaps.ts        Multi-stop Google Maps links (no key)
@@ -78,6 +81,7 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 - A status must come from cited sources: official travel advisories, tourism boards, or published police/crime data. **Never** from demographic data. The validator rejects status text that mentions demographic terms, as a tripwire for review.
 - The app shows this disclaimer with the data: *"Neighborhood guidance summarizes the cited public sources as of the date shown. It is never based on demographic data. Conditions change: check current local advice and use your own judgment."*
 - Users can turn **Avoid flagged areas** on or off in setup (on by default). When it's on, places in `avoid` areas (and in `avoid-after-dark` areas once it's dark) are left out, and routes go around them. Either way, every card shows the area's caution badge so people can decide for themselves.
+- `unknown` (status and caution level together) means no source has been checked. Live cities use it for every area. It is shown as a gray "Caution unknown" badge, is never treated as flagged, and is the only status allowed without a cited source.
 - In the current seed data **no neighborhood is marked `avoid`**, because none of the sources checked (UK FCDO Portugal advice, Australian Embassy Portugal, Florida Keys tourism council visitor-safety page) names an area to avoid in either city. Nightlife districts in Lisbon are `fine` with `elevated` caution and a note quoting the FCDO's "risk is highest late at night around popular nightlife locations". The avoid-routing logic will be tested with test fixtures instead of invented real-world labels.
 
 ## How the swipe deck learns
@@ -110,12 +114,29 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 
 Tunable constants are `SCHEDULER` in `src/core/scheduler.ts` and `ROUTING` in `src/core/routing.ts`.
 
+## Any city (live data)
+
+The setup screen has a search box. Type a city and press **Search**, then pick a result. The first time, the app spends about 10 to 30 seconds loading it:
+
+1. **City search:** [Nominatim](https://nominatim.org) (OpenStreetMap's geocoder, keyless). Per its usage policy the app searches only when you press Search, at most once a second.
+2. **Time zone:** Open-Meteo (`timezone=auto`). Opening hours and trip times are local to the city.
+3. **Places:** one [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API) query within 3.5 km of the center (`EXPO_PUBLIC_LIVE_RADIUS_METERS`) for museums, galleries, viewpoints, castles, monuments, notable churches, parks, gardens, beaches, markets and malls. Restaurants, cafés and bars are searched closer in (about 1.6 km). OSM tags are mapped to the 11 interest categories, with visit lengths, cost and indoor flags estimated from the type of place (`classify` in `src/data/sources/live/overpass.ts`).
+   - **Ranking:** places linked to Wikipedia or Wikidata rank first, then typical sights, then places with listed hours or a website. The app keeps at most 70 places, with no more than 10 per category, so one type (for example parks) can't fill the deck. The same place mapped twice is merged.
+   - **Opening hours:** taken from OSM `opening_hours` where the app can read it (`src/core/osmHours.ts`: day ranges, split times, overnight, `off`, `24/7`; holiday rules are ignored). Anything else (seasons, "sunrise", comments) is never guessed. The card says "Hours not listed. Check before you go." and the planner treats the place as open. Squares, viewpoints, parks and beaches with no hours are open all the time.
+   - **Start and return points:** the city center, plus nearby airports (with an IATA code), ferry or cruise terminals, train stations and a bus station.
+4. **Neighborhoods:** OSM area outlines near the center. The app prefers mapped neighborhoods (`place=suburb|quarter|neighbourhood`), and otherwise uses the finest administrative level with 3 to 40 areas. Their caution level is **"Caution unknown"** (gray), with the note "No cited safety source for this area yet". Nothing is flagged, and no level is inferred, because no advisory has been checked for these areas. Areas with 3 or more sights count as "interesting" for route choice.
+5. **Descriptions and photos:** Wikipedia intros and lead images for places that OSM links to Wikipedia or Wikidata. English is preferred (looked up through Wikidata); otherwise the article in the local language is used. Places with no article get a short generic line ("Museum in Porto. Listed on OpenStreetMap…").
+
+**Caching:** a loaded city is saved on the device and reused for 14 days. If a refresh fails, the older copy is used. Up to 5 cities are kept ("Your cities"); the oldest is dropped. Lisbon and Key West stay as curated examples and never use the network for places.
+
+**Fair use:** all the services are free and keyless, but the public Nominatim and Overpass servers have usage policies. For anything beyond personal use, point `EXPO_PUBLIC_NOMINATIM_URL` and `EXPO_PUBLIC_OVERPASS_URL` at your own instances or a paid provider.
+
 ## Offline use
 
 Everything you need on the day is saved on the device as you go, with no account:
 
 - **Plan and edits:** trip settings, swipes, pins, removals, your own order and the built itinerary. Reopening the app (even without signal) brings back the same plan.
-- **Attraction and neighborhood details:** bundled with the app for the seed cities. Data from any future live source is saved the first time it loads and used when the network fails ("Using the last saved copy").
+- **Attraction and neighborhood details:** bundled with the app for the seed cities. Live cities are saved when they first load (see above), so they work offline after that.
 - **Weather:** the last good forecast and sunset for the trip date. Without one, sunset falls back to 19:00.
 - **Map:** online it uses MapLibre and OpenFreeMap; on phones the WebView keeps what it already downloaded. With no connection at all, the map switches to a simple drawing of your route, numbered stops and shaded neighborhoods from saved data (no streets), and tapping an area still shows its description and caution level. When signal returns, the street map comes back.
 - The plan screen shows "Saved on this device" or an "Offline" note so you know where you stand.
@@ -134,6 +155,8 @@ The logic is `liveStatus` in `src/core/live.ts`, with unit tests.
 
 ## Add a new destination
 
+Any city can be searched in the app (see [Any city](#any-city-live-data)). To add a **curated** city, with hand-checked places and cited neighborhood safety guidance like Lisbon and Key West:
+
 1. Create `src/data/seed/<id>/attractions.json` and `src/data/seed/<id>/neighborhoods.geo.json`. Copy the Lisbon files as a template. Use ids of the form `<id>:<slug>`.
 2. Add the destination to `src/data/seed/destinations.json` (time zone, center, bbox, preset points).
 3. Register the two files in `src/data/seed/index.ts` (one import pair and one `SEED_FILES` entry; the bundler needs literal paths).
@@ -141,7 +164,7 @@ The logic is `liveStatus` in `src/core/live.ts`, with unit tests.
 
 GeoJSON coordinates are `[longitude, latitude]`; attraction locations are `{ lat, lng }`. [geojson.io](https://geojson.io) is handy for drawing neighborhood polygons.
 
-Later, live sources (OpenStreetMap Overpass for places, Wikivoyage/Wikipedia for descriptions and photos) plug in behind the same `AttractionSource` interface in `src/data/sources/`, so new cities won't need hand-curated files.
+Live cities use the same `AttractionSource` / `NeighborhoodSource` interfaces (`src/data/sources/live/`). Wikivoyage listings are a possible later addition (`wikivoyageSource.ts` is a stub).
 
 ## API keys
 
@@ -153,19 +176,22 @@ Keys go in `.env` (git-ignored); see `.env.example`. None are required:
 | `EXPO_PUBLIC_OSRM_BASE_URL` | OSRM foot-profile routing | Same fallback |
 | Open-Meteo | Weather (rain boosts indoor places) | Keyless |
 | `EXPO_PUBLIC_MAP_STYLE_URL` | Basemap style (default OpenFreeMap, keyless). Note that tile.openstreetmap.org blocks apps | Keyless default |
+| `EXPO_PUBLIC_NOMINATIM_URL`, `EXPO_PUBLIC_OVERPASS_URL` | City search and live places (defaults: the public OSM servers) | Keyless defaults |
+| `EXPO_PUBLIC_LIVE_RADIUS_METERS` | How far from the center to look for places (default 3500) | Default |
 
 Expo bundles `EXPO_PUBLIC_*` values into the app, so only use free or restricted keys.
 
 ## What is placeholder data
 
+- **Live cities** are not placeholder data, but they are unverified. They are only as complete as OpenStreetMap is for that city. Visit lengths and costs are estimates by type of place, many places have no readable opening hours, and no neighborhood safety guidance exists for them ("Caution unknown").
 - **Everything in `src/data/seed/`.** Lisbon (29 attractions, 6 neighborhoods) and Key West (27 attractions, 6 neighborhoods). Hours, prices and seasonal notes are from general knowledge, not checked against official sites. Some places change hours seasonally or close for works (for example Belém Tower has had restoration closures).
 - **Neighborhood polygons** are rough hand-drawn shapes, good enough for "which area is this in?" but not exact boundaries.
 - **Neighborhood statuses**: the cited pages were opened on 2026-12-09; "recommended" vs "fine" is a curator call based on how many sights an area has, since none of the sources rank areas.
-- **No photos yet.** `photoUrl` is empty; the swipe cards use category emoji and colors until a photo source is added.
+- **Seed cities have no photos.** Their cards use category emoji and colors.
 - **Travel times are estimates** (straight line x 1.3), and map lines are straight between stops, until a routing API key is added.
 - **Destination preset points** (airports, cruise terminals, stations) are approximate coordinates.
-- **Any-city search** is not built yet: the city list is the 2 seed cities. `destinationCatalog` in `src/data/sources/index.ts` is where a geocoder-backed list plugs in, with the Overpass and Wikivoyage stubs for places.
+- **Photos** exist only for live-city places with a Wikipedia lead image. The seed cities have none yet.
 
 ## Out of scope for the MVP
 
-Live attraction data, accounts and cloud sync, booking/tickets, affiliate links, group sharing, multiple languages, post-visit ratings. The types and source interfaces leave room for these.
+Accounts and cloud sync, booking/tickets, affiliate links, group sharing, multiple languages, post-visit ratings. The types and source interfaces leave room for these.

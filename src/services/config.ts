@@ -19,4 +19,13 @@ export const config = {
   mapStyleUrl: process.env.EXPO_PUBLIC_MAP_STYLE_URL ?? 'https://tiles.openfreemap.org/styles/liberty',
   /** Raster fallback. Don't point this at tile.openstreetmap.org: it blocks apps. */
   mapTileUrl: process.env.EXPO_PUBLIC_MAP_TILE_URL ?? '',
+  /**
+   * Live "any city" data, all keyless OpenStreetMap / Wikimedia services. Each
+   * has a fair-use policy: the app searches only when you press Search, loads a
+   * city once and then uses the copy saved on the device.
+   */
+  nominatimUrl: process.env.EXPO_PUBLIC_NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org',
+  overpassUrl: process.env.EXPO_PUBLIC_OVERPASS_URL ?? 'https://overpass-api.de/api/interpreter',
+  /** Radius around the city center to look for attractions and neighborhoods. */
+  liveRadiusMeters: Number(process.env.EXPO_PUBLIC_LIVE_RADIUS_METERS ?? 3500),
 } as const;

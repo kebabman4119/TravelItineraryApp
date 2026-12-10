@@ -17,7 +17,7 @@ export interface Interval {
  * tomorrow (end > 1440).
  */
 export function openIntervals(hours: OpeningHours, date: string): Interval[] {
-  if (hours.alwaysOpen) return [{ start: 0, end: 2 * 1440 }];
+  if (hours.alwaysOpen || hours.unknown) return [{ start: 0, end: 2 * 1440 }];
   const out: Interval[] = [];
   const today = hours.weekly?.[dayOfWeek(date)] ?? [];
   const yesterday = hours.weekly?.[dayOfWeek(addDays(date, -1))] ?? [];
