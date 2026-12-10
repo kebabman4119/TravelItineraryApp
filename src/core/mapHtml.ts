@@ -143,6 +143,12 @@ export function buildMapHtml(data: MapData, tileUrl: string): string {
   var bounds = new maplibregl.LngLatBounds();
   DATA.points.forEach(function (p) { bounds.extend([p.location.lng, p.location.lat]); });
   DATA.legs.forEach(function (l) { l.path.forEach(function (q) { bounds.extend([q.lng, q.lat]); }); });
+  // Also fit the neighborhoods the route passes through, so their shading and labels are visible.
+  DATA.neighborhoods.features.forEach(function (f) {
+    if (!f.properties.onRoute) return;
+    var polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    polys.forEach(function (poly) { poly[0].forEach(function (c) { bounds.extend(c); }); });
+  });
   if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 40, maxZoom: 16, duration: 0 });
 
   map.on('load', function () {
