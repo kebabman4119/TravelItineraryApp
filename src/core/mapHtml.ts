@@ -160,7 +160,17 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     var polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
     polys.forEach(function (poly) { poly[0].forEach(function (c) { bounds.extend(c); }); });
   });
-  if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 40, maxZoom: 16, duration: 0 });
+  function fit() { if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 40, maxZoom: 16, duration: 0 }); }
+  fit();
+  // The frame can be measured before the app finishes laying it out, leaving
+  // part of the box blank. Re-measure (and re-fit) when its size settles.
+  var fitted = false;
+  function remeasure() { map.resize(); if (!fitted) fit(); }
+  if (window.ResizeObserver) new ResizeObserver(remeasure).observe(document.getElementById('map'));
+  window.addEventListener('resize', remeasure);
+  map.once('idle', function () { remeasure(); fitted = true; });
+  setTimeout(remeasure, 300);
+  setTimeout(function () { remeasure(); fitted = true; }, 1000);
 
   map.on('load', function () {
     map.addSource('areas', { type: 'geojson', data: DATA.neighborhoods });
