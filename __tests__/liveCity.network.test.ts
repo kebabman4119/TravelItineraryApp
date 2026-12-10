@@ -5,7 +5,36 @@
 import { prepareLiveCity } from '../src/data/sources/live/liveCity';
 import { searchCities } from '../src/data/sources/live/nominatim';
 
-jest.setTimeout(180_000);
+jest.setTimeout(300_000);
+
+/**
+ * The jest-expo preset swaps `fetch` for a stub, so this test brings its own:
+ * a tiny fetch on Node's https module (enough for GET/POST + text()).
+ */
+function nodeFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const https = require('node:https') as typeof import('node:https');
+  return new Promise((resolve, reject) => {
+    const u = new URL(String(input));
+    const req = https.request(
+      u,
+      { method: init.method ?? 'GET', headers: { 'User-Agent': 'TravelItineraryApp/0.1 (network test)', ...(init.headers as Record<string, string>) } },
+      (res) => {
+        let data = '';
+        res.setEncoding('utf8');
+        res.on('data', (c: string) => (data += c));
+        res.on('end', () =>
+          resolve({ ok: (res.statusCode ?? 0) < 400, status: res.statusCode ?? 0, text: async () => data, json: async () => JSON.parse(data) } as Response),
+        );
+      },
+    );
+    req.on('error', reject);
+    init.signal?.addEventListener('abort', () => req.destroy(new Error('aborted')));
+    if (typeof init.body === 'string') req.write(init.body);
+    req.end();
+  });
+}
+global.fetch = nodeFetch as typeof fetch;
 
 it('finds Porto and loads its places, neighborhoods and descriptions', async () => {
   const [porto] = await searchCities('Porto, Portugal');

@@ -47,17 +47,51 @@ export interface Parsed<T> {
   wiki: Map<string, WikiRef>;
 }
 
-export async function runOverpass(query: string, timeoutMs = 60_000): Promise<OsmElement[]> {
-  const json = await fetchJson<{ elements?: OsmElement[] }>(
-    config.overpassUrl,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `data=${encodeURIComponent(query)}`,
-    },
-    timeoutMs,
-  );
-  return json.elements ?? [];
+/**
+ * Public Overpass servers, tried in order (the configured one first). They are
+ * often busy; when one times out, errors or sends an error page, the next is
+ * tried, and the one that worked is tried first next time.
+ * List: https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances
+ */
+export const OVERPASS_SERVERS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+let preferred: string | undefined;
+/** For tests: forget which server answered last. */
+export function resetOverpassPreference() {
+  preferred = undefined;
+}
+
+export function overpassServers(): string[] {
+  return [...new Set([preferred, config.overpassUrl, ...OVERPASS_SERVERS].filter((x): x is string => !!x))];
+}
+
+export async function runOverpass(query: string, timeoutMs = 40_000): Promise<OsmElement[]> {
+  const errors: string[] = [];
+  for (const url of overpassServers()) {
+    try {
+      const json = await fetchJson<{ elements?: OsmElement[]; remark?: string }>(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(query)}`,
+        },
+        timeoutMs,
+      );
+      // A server-side timeout comes back as 200 with a remark and no elements.
+      if (!json.elements?.length && json.remark && /timeout|out of memory|error/i.test(json.remark)) {
+        throw new Error(`${new URL(url).host} gave up (${json.remark.slice(0, 80)})`);
+      }
+      preferred = url;
+      return json.elements ?? [];
+    } catch (e) {
+      errors.push((e as Error).message);
+    }
+  }
+  throw new Error(errors.join('; '));
 }
 
 // ---------- Attractions and preset points ----------
@@ -65,32 +99,45 @@ export async function runOverpass(query: string, timeoutMs = 60_000): Promise<Os
 /** Food and nightlife are searched closer in, so the deck isn't all restaurants. */
 const NEAR_FACTOR = 0.45;
 
-export function attractionsQuery(center: LatLng, radiusMeters: number): string {
-  const r = Math.round(radiusMeters);
-  const near = Math.round(radiusMeters * NEAR_FACTOR);
-  const at = (rad: number) => `(around:${rad},${center.lat.toFixed(6)},${center.lng.toFixed(6)})`;
-  return `[out:json][timeout:50];
+/** Pure: "south,west,north,east" box around a point (Overpass bbox filters are much faster than `around`). */
+export function boxAround(center: LatLng, radiusMeters: number): string {
+  const dLat = radiusMeters / 111_320;
+  const dLng = radiusMeters / (111_320 * Math.cos((center.lat * Math.PI) / 180));
+  const f = (n: number) => n.toFixed(5);
+  return `${f(center.lat - dLat)},${f(center.lng - dLng)},${f(center.lat + dLat)},${f(center.lng + dLng)}`;
+}
+
+/** Sights: the query a city needs. Kept small so busy servers can answer it. */
+export function sightsQuery(center: LatLng, radiusMeters: number): string {
+  return `[out:json][timeout:30][bbox:${boxAround(center, radiusMeters)}];
 (
-  nwr["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park)$"]["name"]${at(r)};
-  nwr["historic"~"^(castle|monument|ruins|archaeological_site|fort|palace|city_gate|manor|tower|church|monastery)$"]["name"]${at(r)};
-  nwr["historic"]["name"]["wikidata"]${at(r)};
-  nwr["amenity"="place_of_worship"]["name"]["wikidata"]${at(r)};
-  nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"]${at(r)};
-  nwr["natural"="beach"]["name"]${at(r)};
-  nwr["amenity"="marketplace"]["name"]${at(r)};
-  nwr["tourism"="artwork"]["name"]["wikidata"]${at(r)};
-  nwr["shop"~"^(mall|department_store)$"]["name"]${at(r)};
+  nwr["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park)$"]["name"];
+  nwr["historic"~"^(castle|monument|ruins|archaeological_site|fort|palace|city_gate|manor|tower|church|monastery)$"]["name"];
+  nwr["historic"]["name"]["wikidata"];
+  nwr["amenity"="place_of_worship"]["name"]["wikidata"];
+  nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"];
+  nwr["natural"="beach"]["name"];
+  nwr["amenity"="marketplace"]["name"];
+  nwr["tourism"="artwork"]["name"]["wikidata"];
+  nwr["shop"~"^(mall|department_store)$"]["name"];
 );
-out tags center;
-nwr["amenity"~"^(restaurant|cafe|food_court)$"]["name"]${at(near)};
+out tags center;`;
+}
+
+/** Food, nightlife (closer in) and start/return points. Optional: the city still works without them. */
+export function extrasQuery(center: LatLng, radiusMeters: number): string {
+  const near = boxAround(center, radiusMeters * NEAR_FACTOR);
+  const far = boxAround(center, radiusMeters);
+  return `[out:json][timeout:30];
+nwr["amenity"~"^(restaurant|cafe|food_court)$"]["name"](${near});
 out tags center 120;
-nwr["amenity"~"^(bar|pub|nightclub)$"]["name"]${at(near)};
+nwr["amenity"~"^(bar|pub|nightclub)$"]["name"](${near});
 out tags center 50;
 (
-  nwr["aeroway"="aerodrome"]["iata"]${at(40000)};
-  nwr["amenity"="ferry_terminal"]["name"]${at(r)};
-  nwr["railway"="station"]["name"]${at(r)};
-  nwr["amenity"="bus_station"]["name"]${at(r)};
+  nwr["aeroway"="aerodrome"]["iata"](${boxAround(center, 40_000)});
+  nwr["amenity"="ferry_terminal"]["name"](${far});
+  nwr["railway"="station"]["name"](${far});
+  nwr["amenity"="bus_station"]["name"](${far});
 );
 out tags center 40;`;
 }
@@ -280,17 +327,16 @@ export function parsePresetPoints(elements: OsmElement[], destinationId: string,
 // ---------- Neighborhoods ----------
 
 export function areasListQuery(center: LatLng, radiusMeters: number): string {
-  const at = `(around:${Math.round(radiusMeters)},${center.lat.toFixed(6)},${center.lng.toFixed(6)})`;
-  return `[out:json][timeout:40];
+  return `[out:json][timeout:25][bbox:${boxAround(center, radiusMeters)}];
 (
-  rel["boundary"="administrative"]["admin_level"~"^(7|8|9|10|11)$"]["name"]${at};
-  rel["place"~"^(borough|suburb|quarter|neighbourhood)$"]["name"]${at};
+  rel["boundary"="administrative"]["admin_level"~"^(7|8|9|10|11)$"]["name"];
+  rel["place"~"^(borough|suburb|quarter|neighbourhood)$"]["name"];
 );
 out tags;`;
 }
 
 export function areasGeometryQuery(ids: number[]): string {
-  return `[out:json][timeout:50];
+  return `[out:json][timeout:30];
 rel(id:${ids.join(',')});
 out tags geom;`;
 }

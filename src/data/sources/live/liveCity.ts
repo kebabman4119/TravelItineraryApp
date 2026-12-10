@@ -14,12 +14,14 @@ import type { CityResult } from './nominatim';
 import {
   areasGeometryQuery,
   areasListQuery,
-  attractionsQuery,
+  extrasQuery,
   parseAreas,
   parseAttractions,
   parsePresetPoints,
   pickAreaIds,
   runOverpass,
+  sightsQuery,
+  type OsmElement,
 } from './overpass';
 import { wikiSummaries } from './wikipedia';
 
@@ -119,13 +121,23 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
   onProgress('Finding the local time zone…');
   const timeZone = await timeZoneFor(city);
 
-  onProgress('Finding places on OpenStreetMap… (this can take 10–30 seconds)');
-  let elements;
+  onProgress('Finding sights on OpenStreetMap… (usually 10–30 seconds; the free servers can be slow)');
+  let sights: OsmElement[];
   try {
-    elements = await runOverpass(attractionsQuery(city.center, radius));
+    sights = await runOverpass(sightsQuery(city.center, radius));
   } catch (e) {
-    throw new Error(`Couldn't reach OpenStreetMap's place search (${(e as Error).message}). Try again in a minute.`);
+    throw new Error(
+      `OpenStreetMap's free place servers are busy right now, so ${city.name} couldn't load. Try again in a few minutes. (${(e as Error).message})`,
+    );
   }
+  onProgress('Finding food, nightlife and stations…');
+  let extras: OsmElement[] = [];
+  try {
+    extras = await runOverpass(extrasQuery(city.center, radius));
+  } catch {
+    /* optional: the day can still be planned from the sights */
+  }
+  const elements = [...sights, ...extras];
   const { items: attractions, wiki } = parseAttractions(elements, id, city.name);
   if (attractions.length < LIVE_TUNING.minAttractions) {
     throw new Error(`Only ${attractions.length} places found near the center of ${city.name} on OpenStreetMap. Try a larger town or city nearby.`);
@@ -135,8 +147,8 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
   onProgress('Finding neighborhoods…');
   let areas = parseAreas([], id, city.name);
   try {
-    const ids = pickAreaIds(await runOverpass(areasListQuery(city.center, radius), 45_000));
-    if (ids.length) areas = parseAreas(await runOverpass(areasGeometryQuery(ids), 60_000), id, city.name);
+    const ids = pickAreaIds(await runOverpass(areasListQuery(city.center, radius), 30_000));
+    if (ids.length) areas = parseAreas(await runOverpass(areasGeometryQuery(ids), 40_000), id, city.name);
   } catch {
     /* neighborhoods are optional */
   }

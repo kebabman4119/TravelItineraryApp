@@ -4,12 +4,16 @@ import { prepareLiveCity, savedLiveCities } from '../src/data/sources/live/liveC
 import { parseSearch, searchUrl, type CityResult } from '../src/data/sources/live/nominatim';
 import {
   assembleRings,
-  attractionsQuery,
+  boxAround,
   classify,
+  extrasQuery,
+  overpassServers,
+  resetOverpassPreference,
   parseAreas,
   parseAttractions,
   parsePresetPoints,
   pickAreaIds,
+  sightsQuery,
   simplify,
   type OsmElement,
 } from '../src/data/sources/live/overpass';
@@ -87,11 +91,20 @@ describe('Nominatim city search', () => {
 });
 
 describe('Overpass places', () => {
-  it('builds one query covering sights, food, nightlife and transport', () => {
-    const q = attractionsQuery(C, 3000);
-    expect(q).toContain('(around:3000,41.149400,-8.610800)');
-    expect(q).toMatch(/restaurant\|cafe/);
-    expect(q).toContain('"aeroway"="aerodrome"');
+  it('splits the work into a small sights query and an optional extras query, using fast bbox filters', () => {
+    expect(boxAround(C, 3000)).toBe('41.12245,-8.64659,41.17635,-8.57501');
+    const sights = sightsQuery(C, 3000);
+    expect(sights).toContain('[bbox:41.12245,-8.64659,41.17635,-8.57501]');
+    expect(sights).not.toContain('around');
+    expect(sights).not.toMatch(/restaurant/);
+    const extras = extrasQuery(C, 3000);
+    expect(extras).toMatch(/restaurant\|cafe/);
+    expect(extras).toContain('"aeroway"="aerodrome"');
+  });
+
+  it('has more than one server to fall back on', () => {
+    expect(overpassServers().length).toBeGreaterThanOrEqual(3);
+    expect(overpassServers()[0]).toContain('overpass-api.de');
   });
 
   it('maps OSM tags to categories, visit times and costs', () => {
@@ -197,19 +210,26 @@ describe('Wikipedia summaries', () => {
 });
 
 // ---------- end to end with a fake network ----------
-function fakeNetwork(opts: { overpassDown?: boolean } = {}) {
+const isExtra = (e: OsmElement) => !!(e.tags?.amenity?.match(/restaurant|cafe|bar/) || e.tags?.aeroway || e.tags?.railway || e.tags?.amenity === 'ferry_terminal');
+function fakeNetwork(opts: { overpassDown?: boolean; firstServer?: 'down' | 'html' | 'remark' } = {}) {
   const calls: string[] = [];
   global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const body = typeof init?.body === 'string' ? decodeURIComponent(init.body) : '';
-    calls.push(url.includes('overpass') ? `overpass:${body.includes('rel(id:') ? 'geom' : body.includes('boundary') ? 'areas' : 'places'}` : new URL(url).host);
-    const ok = (j: unknown) => ({ ok: true, status: 200, json: async () => j }) as Response;
+    const isOverpass = /overpass|interpreter/.test(url);
+    calls.push(isOverpass ? `${new URL(url).host}:${body.includes('rel(id:') ? 'geom' : body.includes('boundary') ? 'areas' : body.includes('restaurant') ? 'extras' : 'sights'}` : new URL(url).host);
+    const ok = (j: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(j) }) as Response;
+    if (isOverpass && url.includes('overpass-api.de') && opts.firstServer) {
+      if (opts.firstServer === 'down') return { ok: false, status: 504, text: async () => 'Gateway Timeout' } as Response;
+      if (opts.firstServer === 'html') return { ok: true, status: 200, text: async () => '<?xml version="1.0"?><html>error</html>' } as Response;
+      return ok({ elements: [], remark: 'runtime error: Query timed out in "query" at line 3 after 31 seconds.' });
+    }
     if (url.includes('open-meteo')) return ok({ timezone: 'Europe/Lisbon' });
-    if (url.includes('overpass')) {
-      if (opts.overpassDown) return { ok: false, status: 504, json: async () => ({}) } as Response;
+    if (isOverpass) {
+      if (opts.overpassDown) return { ok: false, status: 504, text: async () => '' } as Response;
       if (body.includes('rel(id:')) return ok({ elements: AREAS });
       if (body.includes('boundary')) return ok({ elements: AREAS.map((a) => ({ type: 'relation', id: a.id, tags: a.tags })) });
-      return ok({ elements: PLACES });
+      return ok({ elements: PLACES.filter((e) => isExtra(e) === body.includes('restaurant')) });
     }
     if (url.includes('wikidata')) return ok({ entities: { Q1: { sitelinks: { enwiki: { title: 'Serralves' } } } } });
     if (url.includes('wikipedia')) {
@@ -224,7 +244,10 @@ function fakeNetwork(opts: { overpassDown?: boolean } = {}) {
 const PORTO: CityResult = parseSearch(NOMINATIM)[0];
 
 describe('loading a live city', () => {
-  beforeEach(() => require('@react-native-async-storage/async-storage').clear());
+  beforeEach(() => {
+    resetOverpassPreference();
+    return require('@react-native-async-storage/async-storage').clear();
+  });
 
   it('builds a destination the app can plan with, then serves it from the device', async () => {
     const calls = fakeNetwork();
@@ -238,7 +261,8 @@ describe('loading a live city', () => {
     expect(b.neighborhoods.features.find((f) => f.properties.name === 'Ribeira')!.properties.description).toContain('Ribeira (Porto)');
     expect(b.attractions.some((a) => a.neighborhoodId === 'osm-r1407:a101')).toBe(true);
     expect(steps.length).toBeGreaterThanOrEqual(3);
-    expect(calls.filter((c) => c.startsWith('overpass'))).toEqual(['overpass:places', 'overpass:areas', 'overpass:geom']);
+    expect(calls.filter((c) => c.includes(':'))).toEqual(['overpass-api.de:sights', 'overpass-api.de:extras', 'overpass-api.de:areas', 'overpass-api.de:geom']);
+    expect(b.destination.presetPoints.some((p) => p.kind === 'airport')).toBe(true);
 
     // The rest of the app sees it like any other destination.
     const data = await loadDestinationData('osm-r1407');
@@ -274,9 +298,18 @@ describe('loading a live city', () => {
     expect((await savedLiveCities())[0].id).toBe('osm-r1407');
   });
 
-  it('gives a readable error when OpenStreetMap is down and nothing is saved', async () => {
+  it('gives a readable error when every OpenStreetMap server is down and nothing is saved', async () => {
     fakeNetwork({ overpassDown: true });
-    await expect(prepareLiveCity(PORTO)).rejects.toThrow(/Couldn't reach OpenStreetMap/);
+    await expect(prepareLiveCity(PORTO)).rejects.toThrow(/servers are busy right now, so Porto couldn't load.*HTTP 504/);
+  });
+
+  it.each(['down', 'html', 'remark'] as const)('moves on to the next server when the first is %s', async (firstServer) => {
+    const calls = fakeNetwork({ firstServer });
+    const b = await prepareLiveCity(PORTO, undefined, true);
+    expect(b.attractions.length).toBeGreaterThan(5);
+    expect(calls.filter((c) => c.endsWith(':sights'))).toEqual(['overpass-api.de:sights', 'overpass.private.coffee:sights']);
+    // The server that worked is tried first for the rest of the load.
+    expect(calls.filter((c) => c.endsWith(':extras'))).toEqual(['overpass.private.coffee:extras']);
   });
 
   it('falls back to the saved copy if a refresh fails', async () => {

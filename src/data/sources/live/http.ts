@@ -12,14 +12,30 @@ const APP_HEADERS: Record<string, string> =
 export async function fetchJson<T = unknown>(url: string, init: RequestInit = {}, timeoutMs = 30_000): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const host = new URL(url).host;
+  let res: Response;
   try {
-    const res = await fetch(url, {
+    res = await fetch(url, {
       ...init,
       headers: { Accept: 'application/json', ...APP_HEADERS, ...(init.headers as Record<string, string> | undefined) },
       signal: ctrl.signal,
     });
-    if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
-    return (await res.json()) as T;
+  } catch (e) {
+    clearTimeout(timer);
+    if (ctrl.signal.aborted) throw new Error(`${host} didn't answer within ${Math.round(timeoutMs / 1000)} s`);
+    throw new Error(`${host} couldn't be reached (${(e as Error).message})`);
+  }
+  try {
+    if (!res.ok) throw new Error(`${host} is busy or down (HTTP ${res.status})`);
+    const text = await res.text();
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new Error(`${host} sent an error page instead of data`);
+    }
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new Error(`${host} didn't answer within ${Math.round(timeoutMs / 1000)} s`);
+    throw e;
   } finally {
     clearTimeout(timer);
   }
