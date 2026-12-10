@@ -1,0 +1,81 @@
+import { buildMapHtml, CAUTION_COLORS, itineraryMapData, MAPLIBRE_JS } from '../src/core/mapHtml';
+import { buildItinerary } from '../src/core/scheduler';
+import { applySwipe, createProfile } from '../src/core/scoring';
+import type { TripSettings } from '../src/core/types';
+import { SEED_DESTINATIONS, SEED_FILES } from '../src/data/seed';
+
+const { attractions, neighborhoods } = SEED_FILES.lisbon;
+const byId = new Map(attractions.attractions.map((a) => [a.id, a]));
+const center = SEED_DESTINATIONS.destinations.find((d) => d.id === 'lisbon')!.presetPoints.find((p) => p.kind === 'city-center')!;
+const picks = ['miradouro-sao-pedro-alcantara', 'time-out-market', 'praca-do-comercio', 'castelo-sao-jorge'].map((id) => byId.get(`lisbon:${id}`)!);
+
+function makePlan(over: Partial<TripSettings> = {}) {
+  const profile = picks.reduce((p, a, i) => applySwipe(p, a, 'like', `t${i}`), createProfile());
+  return buildItinerary({
+    settings: {
+      destinationId: 'lisbon',
+      startPoint: center.location,
+      startPointName: center.name,
+      date: '2026-12-08',
+      startTime: '10:00',
+      endTime: '14:00',
+      groupSize: 1,
+      walking: 'moderate',
+      budget: 'medium',
+      transport: 'walk',
+      interests: [],
+      avoidFlaggedAreas: true,
+      ...over,
+    },
+    attractions: attractions.attractions,
+    neighborhoods: neighborhoods.features,
+    profile,
+  });
+}
+
+describe('itineraryMapData', () => {
+  it('has a start marker, one numbered marker per stop and one leg per stop', () => {
+    const plan = makePlan();
+    const d = itineraryMapData(plan, byId, neighborhoods.features);
+    expect(d.points[0]).toMatchObject({ kind: 'start', label: 'S' });
+    expect(d.points.filter((p) => p.kind === 'stop').map((p) => p.label)).toEqual(plan.stops.map((_, i) => String(i + 1)));
+    expect(d.legs).toHaveLength(plan.stops.length);
+    expect(d.legs[0].path[0]).toEqual(center.location);
+  });
+
+  it('marks the neighborhoods the route passes through and colors them by caution', () => {
+    const d = itineraryMapData(makePlan(), byId, neighborhoods.features);
+    const bairro = d.neighborhoods.features.find((f) => f.properties.name.startsWith('Bairro Alto'))!;
+    expect(bairro.properties.onRoute).toBe(true);
+    expect(bairro.properties.color).toBe(CAUTION_COLORS.elevated);
+    const belem = d.neighborhoods.features.find((f) => f.properties.name === 'Belém')!;
+    expect(belem.properties.onRoute).toBe(false);
+  });
+
+  it('adds a return leg and marker with a deadline', () => {
+    const plan = makePlan({
+      endTime: '23:00',
+      deadline: { kind: 'train', returnPoint: { lat: 38.714, lng: -9.1225 }, returnPointName: 'Santa Apolónia', at: '15:00', bufferMinutes: 30 },
+    });
+    const d = itineraryMapData(plan, byId, neighborhoods.features);
+    expect(d.points[d.points.length - 1]).toMatchObject({ kind: 'return', name: 'Santa Apolónia' });
+    expect(d.legs).toHaveLength(plan.stops.length + 1);
+  });
+});
+
+describe('buildMapHtml', () => {
+  it('is a full page that loads MapLibre and OSM tiles', () => {
+    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+    expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
+    expect(html).toContain(MAPLIBRE_JS);
+    expect(html).toContain('tile.openstreetmap.org');
+    expect(html).toContain('OpenStreetMap');
+  });
+
+  it('cannot be broken out of by names containing HTML', () => {
+    const d = itineraryMapData(makePlan(), byId, neighborhoods.features);
+    d.points[0].name = '</script><script>alert(1)</script>';
+    const html = buildMapHtml(d, 'https://t/{z}/{x}/{y}.png');
+    expect(html).not.toContain('</script><script>alert(1)');
+  });
+});

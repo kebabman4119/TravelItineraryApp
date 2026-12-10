@@ -10,9 +10,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER } from '../src/components/CautionBadge';
 import { PrimaryButton } from '../src/components/PrimaryButton';
+import { RouteMap } from '../src/components/RouteMap';
 import { CATEGORY_STYLE, colors } from '../src/components/theme';
+import { buildMapHtml, itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
 import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg } from '../src/core/types';
+import { config } from '../src/services/config';
 import { useTrip } from '../src/state/TripContext';
 
 const REASON_TEXT: Record<DidNotFit['reason'], string> = {
@@ -36,6 +39,10 @@ export default function Plan() {
   const trip = useTrip();
   const { settings, byId, data, buildPlan } = trip;
   const plan = useMemo(() => buildPlan(), [buildPlan]);
+  const mapHtml = useMemo(
+    () => (plan && data ? buildMapHtml(itineraryMapData(plan, byId, data.neighborhoods.features), config.mapTileUrl) : ''),
+    [plan, data, byId],
+  );
 
   if (!settings || !plan || !data) {
     return (
@@ -67,6 +74,13 @@ export default function Plan() {
           <Text style={styles.warningText}>{w.message}</Text>
         </View>
       ))}
+
+      {plan.stops.length ? (
+        <View style={{ marginTop: 14 }}>
+          <RouteMap html={mapHtml} />
+          <Text style={styles.small}>Tap a number for the stop, or a shaded area for its caution level.</Text>
+        </View>
+      ) : null}
 
       <View style={styles.timeline}>
         <Row time={settings.startTime} title={`Start at ${settings.startPointName}`} dot={colors.text} />
