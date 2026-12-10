@@ -64,12 +64,25 @@ describe('itineraryMapData', () => {
 });
 
 describe('buildMapHtml', () => {
-  it('is a full page that loads MapLibre and OSM tiles', () => {
-    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+  it('is a full page that loads MapLibre with a style URL basemap', () => {
+    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), {
+      styleUrl: 'https://tiles.openfreemap.org/styles/liberty',
+    });
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
     expect(html).toContain(MAPLIBRE_JS);
-    expect(html).toContain('tile.openstreetmap.org');
+    expect(html).toContain('tiles.openfreemap.org/styles/liberty');
+  });
+
+  it('can fall back to raster tiles with OSM attribution', () => {
+    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), { tileUrl: 'https://example.org/{z}/{x}/{y}.png' });
+    expect(html).toContain('example.org');
     expect(html).toContain('OpenStreetMap');
+  });
+
+  it('defaults to OpenFreeMap, never the openstreetmap.org tile servers', () => {
+    const { config } = require('../src/services/config');
+    expect(config.mapStyleUrl).toContain('openfreemap.org');
+    expect(config.mapTileUrl).not.toContain('tile.openstreetmap.org');
   });
 
   it('cannot be broken out of by names containing HTML', () => {

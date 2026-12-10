@@ -1,6 +1,8 @@
 /**
  * Builds a self-contained HTML page that draws the itinerary with MapLibre GL
- * and OpenStreetMap raster tiles (no API key). Pure: the same string is shown
+ * on a free, keyless basemap: OpenFreeMap (OpenStreetMap data) by default.
+ * openstreetmap.org's own tile servers are not used, because they block apps
+ * (their usage policy needs a Referer, which a sandboxed page can't send). Pure: the same string is shown
  * in an <iframe> on web and in react-native-webview on phones.
  *
  * Drawn layers:
@@ -95,7 +97,15 @@ function safeJson(v: unknown): string {
   return JSON.stringify(v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
 }
 
-export function buildMapHtml(data: MapData, tileUrl: string): string {
+export interface MapSource {
+  /** A MapLibre style URL (vector basemap). Preferred. */
+  styleUrl?: string;
+  /** Fallback raster tile template, used only when no styleUrl is given. */
+  tileUrl?: string;
+}
+
+export function buildMapHtml(data: MapData, source: MapSource | string): string {
+  const src: MapSource = typeof source === 'string' ? { tileUrl: source } : source;
   return `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8" />
@@ -123,14 +133,15 @@ export function buildMapHtml(data: MapData, tileUrl: string): string {
 <script>
 (function () {
   var DATA = ${safeJson(data)};
-  var TILES = ${safeJson(tileUrl)};
+  var STYLE_URL = ${safeJson(src.styleUrl ?? '')};
+  var TILES = ${safeJson(src.tileUrl ?? '')};
   if (!window.maplibregl) {
     document.body.insertAdjacentHTML('beforeend', '<div class="err">The map needs an internet connection to load. Your timeline below still works.</div>');
     return;
   }
   var map = new maplibregl.Map({
     container: 'map',
-    style: {
+    style: STYLE_URL || {
       version: 8,
       sources: { osm: { type: 'raster', tiles: [TILES], tileSize: 256, maxzoom: 19,
         attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors' } },

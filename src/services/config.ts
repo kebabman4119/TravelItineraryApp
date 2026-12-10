@@ -11,6 +11,12 @@ export const config = {
   osrmBaseUrl: process.env.EXPO_PUBLIC_OSRM_BASE_URL ?? '',
   /** Open-Meteo needs no key. */
   openMeteoBaseUrl: process.env.EXPO_PUBLIC_OPEN_METEO_BASE_URL ?? 'https://api.open-meteo.com/v1',
-  /** Raster tile template used by the MapLibre WebView. Respect the OSM tile usage policy. */
-  mapTileUrl: process.env.EXPO_PUBLIC_MAP_TILE_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  /**
+   * Basemap style for the MapLibre map. OpenFreeMap is free, keyless and allows
+   * app use (https://openfreemap.org). Set EXPO_PUBLIC_MAP_STYLE_URL="" to use
+   * EXPO_PUBLIC_MAP_TILE_URL raster tiles instead.
+   */
+  mapStyleUrl: process.env.EXPO_PUBLIC_MAP_STYLE_URL ?? 'https://tiles.openfreemap.org/styles/liberty',
+  /** Raster fallback. Don't point this at tile.openstreetmap.org: it blocks apps. */
+  mapTileUrl: process.env.EXPO_PUBLIC_MAP_TILE_URL ?? '',
 } as const;

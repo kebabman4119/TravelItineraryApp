@@ -40,7 +40,7 @@ export default function Plan() {
   const { settings, byId, data, buildPlan } = trip;
   const plan = useMemo(() => buildPlan(), [buildPlan]);
   const mapHtml = useMemo(
-    () => (plan && data ? buildMapHtml(itineraryMapData(plan, byId, data.neighborhoods.features), config.mapTileUrl) : ''),
+    () => (plan && data ? buildMapHtml(itineraryMapData(plan, byId, data.neighborhoods.features), { styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }) : ''),
     [plan, data, byId],
   );
 

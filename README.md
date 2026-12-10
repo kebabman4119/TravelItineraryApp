@@ -87,7 +87,7 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 4. **Order:** nearest-neighbor from your start point, then 2-opt to remove backtracking. Walks through neighborhoods tagged *interesting* count slightly cheaper, so routes lean through them.
 5. **Getting around:** walking is straight-line x 1.3 at 4.5 km/h. If you allow transit, walks longer than your comfort distance (1.2 / 2 / 3 km for easy / moderate / lots) become "transit/taxi": 10 min overhead plus 18 km/h.
 6. **Flagged areas:** with "Avoid flagged areas" on, walking legs detour around `avoid` areas, and around `avoid-after-dark` areas after the real sunset time from Open-Meteo (19:00 if offline). If there's no way around, it uses transit/taxi when allowed. If not, the place goes on Didn't fit with a clear message; it never routes through silently.
-7. **Map:** the plan opens with a map of the route (OpenStreetMap tiles via MapLibre), numbered stops, and neighborhoods shaded by caution color. Lines are straight between stops until a routing API is added; the map needs a connection for now.
+7. **Map:** the plan opens with a map of the route (MapLibre on the free OpenFreeMap basemap, built from OpenStreetMap data), numbered stops, and neighborhoods shaded by caution color. Lines are straight between stops until a routing API is added; the map needs a connection for now.
 8. **Caution on the route:** each walk lists the neighborhoods it passes through with their caution colors, and the plan warns if any are elevated.
 
 Tunable constants are `SCHEDULER` in `src/core/scheduler.ts` and `ROUTING` in `src/core/routing.ts`.
@@ -112,7 +112,7 @@ Keys go in `.env` (git-ignored); see `.env.example`. None are required:
 | `EXPO_PUBLIC_ORS_API_KEY` | OpenRouteService walking routes | Straight-line distance x 1.3 at 4.5 km/h |
 | `EXPO_PUBLIC_OSRM_BASE_URL` | OSRM foot-profile routing | Same fallback |
 | Open-Meteo | Weather (rain boosts indoor places) | Keyless |
-| OSM tiles | Map (MapLibre in a WebView) | Keyless |
+| `EXPO_PUBLIC_MAP_STYLE_URL` | Basemap style (default OpenFreeMap, keyless). Note that tile.openstreetmap.org blocks apps | Keyless default |
 
 Expo bundles `EXPO_PUBLIC_*` values into the app, so only use free or restricted keys.
 
