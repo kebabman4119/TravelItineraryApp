@@ -90,7 +90,7 @@ export default function Plan() {
         {net.isConnected === false
           ? '📴 Offline. Your plan, attraction details, weather and map data are saved on this device.'
           : trip.savedAt
-            ? `✓ Saved on this device for offline use (${new Date(trip.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
+            ? '✓ Saved on this device for offline use'
             : ''}
         {trip.usingCachedData ? ' Using the last saved copy of this city’s data.' : ''}
       </Text>
