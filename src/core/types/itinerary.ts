@@ -40,7 +40,12 @@ export interface ItineraryStop {
   suggested: boolean;
 }
 
-export type DidNotFitReason = 'not-enough-time' | 'closed-during-window' | 'no-safe-route' | 'removed-by-user';
+export type DidNotFitReason =
+  | 'not-enough-time'
+  | 'closed-during-window'
+  | 'closed-at-that-time'
+  | 'no-safe-route'
+  | 'removed-by-user';
 
 export interface DidNotFit {
   attractionId: string;

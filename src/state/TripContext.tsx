@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { rankDeck, type RankedCard } from '../core/deck';
-import { buildItinerary, DEFAULT_SUNSET_MINUTES } from '../core/scheduler';
+import { buildItinerary, DEFAULT_SUNSET_MINUTES, nextBestReplacement } from '../core/scheduler';
 import {
   applySwipe,
   createProfile,
@@ -46,6 +46,13 @@ interface TripState {
   swapIn: (attractionId: string) => void;
   removeStop: (attractionId: string) => void;
   restoreStop: (attractionId: string) => void;
+  /** The user's own stop order, once they've reordered. */
+  manualOrder?: string[];
+  /** Move a stop one place earlier (-1) or later (+1) in the given plan. */
+  moveStop: (plan: Itinerary, attractionId: string, dir: -1 | 1) => void;
+  /** Replace a stop with the next-best option. Returns the replacement's name, if any. */
+  swapStop: (plan: Itinerary, attractionId: string) => string | undefined;
+  resetOrder: () => void;
 }
 
 const TripContext = createContext<TripState | null>(null);
@@ -58,6 +65,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [rain, setRain] = useState<RainForecast>({ rainExpected: false });
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const [manualOrder, setManualOrder] = useState<string[]>();
   const loadSeq = useRef(0);
 
   const byId = useMemo(() => new Map((data?.attractions ?? []).map((a) => [a.id, a])), [data]);
@@ -73,6 +81,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
     setRain({ rainExpected: false });
     setPinnedIds([]);
     setRemovedIds([]);
+    setManualOrder(undefined);
     fetchRainForecast(d.destination, s).then((r) => {
       if (seq === loadSeq.current) setRain(r);
     });
@@ -161,10 +170,11 @@ export function TripProvider({ children }: { children: ReactNode }) {
       sunsetMinutes,
       pinnedIds,
       removedIds,
+      manualOrder,
     });
     saveJson(StorageKeys.itinerary, plan);
     return plan;
-  }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds]);
+  }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds, manualOrder]);
 
   const swapIn = useCallback((id: string) => {
     setRemovedIds((r) => r.filter((x) => x !== id));
@@ -175,6 +185,37 @@ export function TripProvider({ children }: { children: ReactNode }) {
     setRemovedIds((r) => (r.includes(id) ? r : [...r, id]));
   }, []);
   const restoreStop = useCallback((id: string) => setRemovedIds((r) => r.filter((x) => x !== id)), []);
+
+  const moveStop = useCallback((plan: Itinerary, id: string, dir: -1 | 1) => {
+    const order = plan.stops.map((st) => st.attractionId);
+    const i = order.indexOf(id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    setManualOrder(order);
+  }, []);
+
+  const swapStop = useCallback(
+    (plan: Itinerary, id: string) => {
+      if (!data) return undefined;
+      const next = nextBestReplacement(plan, id, {
+        attractions: data.attractions,
+        profile,
+        neighborhoods: data.neighborhoods.features,
+        rainExpected: rain.rainExpected,
+        sunsetMinutes,
+      });
+      setRemovedIds((r) => [...r.filter((x) => x !== next), ...(r.includes(id) ? [] : [id])]);
+      if (next) {
+        setPinnedIds((p) => [next, ...p.filter((x) => x !== next && x !== id)]);
+        // Keep the user's order: the replacement takes the removed stop's place.
+        setManualOrder((m) => (m ? m.map((x) => (x === id ? next : x)) : plan.stops.map((st) => (st.attractionId === id ? next : st.attractionId))));
+      }
+      return next ? data.attractions.find((a) => a.id === next)?.name : undefined;
+    },
+    [data, profile, rain, sunsetMinutes],
+  );
+  const resetOrder = useCallback(() => setManualOrder(undefined), []);
 
   const value: TripState = {
     ready,
@@ -198,6 +239,10 @@ export function TripProvider({ children }: { children: ReactNode }) {
     swapIn,
     removeStop,
     restoreStop,
+    manualOrder,
+    moveStop,
+    swapStop,
+    resetOrder,
   };
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }

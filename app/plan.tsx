@@ -5,7 +5,7 @@
  * live deadline countdown.
  */
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER } from '../src/components/CautionBadge';
@@ -21,6 +21,7 @@ import { useTrip } from '../src/state/TripContext';
 const REASON_TEXT: Record<DidNotFit['reason'], string> = {
   'not-enough-time': 'Not enough time',
   'closed-during-window': 'Closed during your time window',
+  'closed-at-that-time': 'Would be closed when you got there in your order',
   'no-safe-route': 'Only reachable through a flagged area',
   'removed-by-user': 'You removed it',
 };
@@ -39,6 +40,7 @@ export default function Plan() {
   const trip = useTrip();
   const { settings, byId, data, buildPlan } = trip;
   const plan = useMemo(() => buildPlan(), [buildPlan]);
+  const [toast, setToast] = useState<string>();
   const mapHtml = useMemo(
     () => (plan && data ? buildMapHtml(itineraryMapData(plan, byId, data.neighborhoods.features), { styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }) : ''),
     [plan, data, byId],
@@ -66,8 +68,21 @@ export default function Plan() {
           : ''}
       </Text>
       <Text style={styles.small}>
-        Sunset {fromMinutes(plan.sunsetMinutes)} · {plan.slackMinutes} min to spare · times are estimates
+        {walkSummary(plan)} · {plan.slackMinutes} min to spare · sunset {fromMinutes(plan.sunsetMinutes)} · times are estimates
       </Text>
+      {trip.manualOrder ? (
+        <View style={styles.orderBar}>
+          <Text style={styles.orderText}>Using your order.</Text>
+          <Pressable onPress={trip.resetOrder} accessibilityRole="button">
+            <Text style={styles.orderLink}>Reset to suggested order</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {toast ? (
+        <Pressable onPress={() => setToast(undefined)} style={styles.toast}>
+          <Text style={styles.toastText}>{toast}</Text>
+        </Pressable>
+      ) : null}
 
       {plan.warnings.map((w, i) => (
         <View key={i} style={[styles.warning, styles[WARNING_STYLE[w.code] ?? 'info']]}>
@@ -84,7 +99,7 @@ export default function Plan() {
 
       <View style={styles.timeline}>
         <Row time={settings.startTime} title={`Start at ${settings.startPointName}`} dot={colors.text} />
-        {plan.stops.map((st) => {
+        {plan.stops.map((st, idx) => {
           const a = byId.get(st.attractionId)!;
           const area = nb(a.neighborhoodId);
           const cat = CATEGORY_STYLE[a.categories[0]];
@@ -92,7 +107,7 @@ export default function Plan() {
             <View key={st.attractionId}>
               <Leg leg={st.legIn} nb={nb} />
               <View style={styles.stop}>
-                <Text style={styles.time}>{st.start}</Text>
+                <Text style={styles.time}>{st.arrive}</Text>
                 <View style={[styles.dotBig, { backgroundColor: cat.color }]}>
                   <Text style={{ fontSize: 16 }}>{cat.emoji}</Text>
                 </View>
@@ -102,24 +117,49 @@ export default function Plan() {
                     {a.name}
                   </Text>
                   <Text style={styles.stopMeta}>
-                    Spend {formatDuration(st.visitMinutes)} · leave {st.depart}
+                    {st.waitMinutes > 0 ? `Wait ${formatDuration(st.waitMinutes)} (opens ${st.start}) · ` : ''}
+                    Stay {formatDuration(st.visitMinutes)} · leave {st.depart}
                     {st.isMealStop ? ' · 🍽 meal stop' : ''}
                     {st.suggested ? ' · suggested' : ''}
                   </Text>
-                  {st.waitMinutes > 0 ? (
-                    <Text style={styles.stopMeta}>
-                      Arrive {st.arrive}, opens {st.start} (wait {formatDuration(st.waitMinutes)})
-                    </Text>
-                  ) : null}
                   {area ? <CautionBadge neighborhood={area} compact /> : null}
-                  <Pressable
-                    onPress={() => trip.removeStop(st.attractionId)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${a.name}`}
-                    style={styles.linkBtn}
-                  >
-                    <Text style={styles.link}>Remove</Text>
-                  </Pressable>
+                  <View style={styles.editRow}>
+                    <EditButton
+                      label="↑"
+                      a11y={`Move ${a.name} earlier`}
+                      disabled={idx === 0}
+                      onPress={() => {
+                        trip.moveStop(plan, st.attractionId, -1);
+                        setToast(`Moved ${a.name} earlier. Your order is kept; anything that no longer fits moves to "Didn't fit".`);
+                      }}
+                    />
+                    <EditButton
+                      label="↓"
+                      a11y={`Move ${a.name} later`}
+                      disabled={idx === plan.stops.length - 1}
+                      onPress={() => {
+                        trip.moveStop(plan, st.attractionId, 1);
+                        setToast(`Moved ${a.name} later. Your order is kept; anything that no longer fits moves to "Didn't fit".`);
+                      }}
+                    />
+                    <EditButton
+                      label="Swap"
+                      a11y={`Swap ${a.name} for the next-best option`}
+                      onPress={() => {
+                        const name = trip.swapStop(plan, st.attractionId);
+                        setToast(name ? `Swapped ${a.name} for ${name}.` : `Nothing else fits, so ${a.name} was removed.`);
+                      }}
+                    />
+                    <EditButton
+                      label="Remove"
+                      a11y={`Remove ${a.name}`}
+                      danger
+                      onPress={() => {
+                        trip.removeStop(st.attractionId);
+                        setToast(`Removed ${a.name}. Find it under "Didn't fit" to add it back.`);
+                      }}
+                    />
+                  </View>
                 </View>
               </View>
             </View>
@@ -213,6 +253,29 @@ function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProp
   );
 }
 
+function walkSummary(plan: { stops: { legIn: RouteLeg }[]; returnLeg?: RouteLeg }): string {
+  const legs = [...plan.stops.map((s) => s.legIn), ...(plan.returnLeg ? [plan.returnLeg] : [])];
+  const walk = legs.filter((l) => l.mode === 'walk');
+  const km = walk.reduce((s, l) => s + l.distanceMeters, 0) / 1000;
+  const min = walk.reduce((s, l) => s + l.durationMinutes, 0);
+  const rides = legs.length - walk.length;
+  return `Walking ${km.toFixed(1)} km (${formatDuration(min)})${rides ? ` + ${rides} transit/taxi hop${rides > 1 ? 's' : ''}` : ''}`;
+}
+
+function EditButton(props: { label: string; a11y: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
+  return (
+    <Pressable
+      onPress={props.onPress}
+      disabled={props.disabled}
+      accessibilityRole="button"
+      accessibilityLabel={props.a11y}
+      style={[styles.editBtn, props.disabled && { opacity: 0.3 }]}
+    >
+      <Text style={[styles.editText, props.danger && { color: colors.nope }]}>{props.label}</Text>
+    </Pressable>
+  );
+}
+
 function SmallButton({ title, onPress }: { title: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={styles.smallBtn} accessibilityRole="button">
@@ -241,8 +304,14 @@ const styles = StyleSheet.create({
   stopBody: { flex: 1 },
   stopName: { fontSize: 16, fontWeight: '700', color: colors.text, paddingTop: 5 },
   stopMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
-  linkBtn: { alignSelf: 'flex-start', marginTop: 4 },
-  link: { color: colors.nope, fontSize: 13 },
+  editRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 },
+  editBtn: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 4 },
+  editText: { fontSize: 13, color: colors.text, fontWeight: '600' },
+  orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: 10, padding: 10 },
+  orderText: { color: colors.text, fontSize: 13 },
+  orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
+  toast: { marginTop: 10, backgroundColor: '#16202A', borderRadius: 10, padding: 10 },
+  toastText: { color: '#fff', fontSize: 13 },
   leg: { flexDirection: 'row', paddingLeft: 50 },
   legLine: { width: 2, backgroundColor: colors.border, marginLeft: 15, marginRight: 17, minHeight: 34 },
   legText: { color: colors.text, fontSize: 13, paddingVertical: 4 },

@@ -1,4 +1,4 @@
-import { buildItinerary, type PlanInput } from '../src/core/scheduler';
+import { buildItinerary, nextBestReplacement, type PlanInput } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
 import { toMinutes } from '../src/core/time';
 import type {
@@ -355,6 +355,75 @@ describe('edits: swap in and remove', () => {
     const a = plan({ attractions: many, profile });
     const b = plan({ attractions: many, profile });
     expect(a.stops).toEqual(b.stops);
+  });
+});
+
+describe('edits: your own order', () => {
+  const line = [1, 2, 3, 4].map((i) => place(`o${i}`, i * 0.002, { visitMinutes: { typical: 30, min: 15, max: 45 } }));
+  const profile = profileFrom(line.map((a) => [a, 'like']));
+
+  it('keeps a manual order instead of re-optimizing it', () => {
+    const auto = plan({ attractions: line, profile });
+    expect(auto.stops.map((s) => s.attractionId)).toEqual(line.map((a) => a.id));
+    const mine = [line[2].id, line[0].id, line[1].id, line[3].id];
+    const it = plan({ attractions: line, profile, manualOrder: mine });
+    expect(it.stops.map((s) => s.attractionId)).toEqual(mine);
+    expectConsistentTimes(it.stops);
+  });
+
+  it('inserts a swapped-in place where it costs least, keeping the rest in order', () => {
+    const extra = place('extra', 0.005, { visitMinutes: { typical: 20, min: 10, max: 30 } });
+    const mine = [line[0].id, line[1].id, line[2].id, line[3].id];
+    const it = plan({ attractions: [...line, extra], profile, manualOrder: mine, pinnedIds: [extra.id] });
+    const ids = it.stops.map((s) => s.attractionId);
+    expect(ids).toEqual([line[0].id, line[1].id, extra.id, line[2].id, line[3].id]);
+    expect(it.stops.find((s) => s.attractionId === extra.id)!.suggested).toBe(false);
+  });
+
+  it('drops from the end (and says so) when the order no longer fits', () => {
+    const it = plan({
+      attractions: line,
+      profile,
+      settings: settings({ endTime: '11:30' }),
+      manualOrder: [line[3].id, line[2].id, line[1].id, line[0].id],
+    });
+    const ids = it.stops.map((s) => s.attractionId);
+    expect(ids[0]).toBe(line[3].id);
+    expect(it.didNotFit.length).toBeGreaterThan(0);
+    expect(new Set([...ids, ...it.didNotFit.map((d) => d.attractionId)])).toEqual(new Set(line.map((a) => a.id)));
+    expect(toMinutes(it.endsAt)).toBeLessThanOrEqual(toMinutes('11:30'));
+  });
+
+  it('reports a stop that would be closed by the time you get there', () => {
+    const early = place('early', 0.002, { hours: { weekly: { tue: [{ open: '09:00', close: '10:20' }] } } });
+    const slow = place('slow', 0.004, { visitMinutes: { typical: 60, min: 30, max: 90 } });
+    const p = profileFrom([[early, 'like'], [slow, 'like']]);
+    const it = plan({ attractions: [early, slow], profile: p, manualOrder: [slow.id, early.id] });
+    expect(it.didNotFit).toContainEqual({ attractionId: early.id, reason: 'closed-at-that-time', mustDo: false });
+  });
+});
+
+describe('swap for the next-best option', () => {
+  const many = Array.from({ length: 10 }, (_, i) =>
+    place(`n${i}`, (i + 1) * 0.003, { cat: i % 2 ? 'art' : 'history' }),
+  );
+  it('prefers the best liked place that did not fit', () => {
+    const profile = profileFrom(many.map((a) => [a, 'like']));
+    const first = plan({ attractions: many, profile });
+    const out = first.didNotFit.filter((d) => d.reason === 'not-enough-time').map((d) => d.attractionId);
+    const next = nextBestReplacement(first, first.stops[0].attractionId, { attractions: many, profile, neighborhoods: [] });
+    expect(out).toContain(next);
+  });
+
+  it('falls back to an unswiped place near the stop being replaced', () => {
+    const near = place('near', 0.0035, { cat: 'history' });
+    const far = place('far', 0.03, { cat: 'history' });
+    const liked = many.slice(0, 2);
+    const profile = profileFrom(liked.map((a) => [a, 'like']));
+    const first = plan({ attractions: [...liked, near, far], profile });
+    expect(first.didNotFit).toEqual([]);
+    const next = nextBestReplacement(first, liked[0].id, { attractions: [...liked, near, far], profile, neighborhoods: [] });
+    expect(next).toBe(near.id);
   });
 });
 

@@ -2,7 +2,7 @@
 
 A mobile app for travelers with a few free hours and no plans (a layover, a cruise port stop, a free afternoon). Pick where you are and how long you have, swipe through nearby attractions, and get a timed, walkable itinerary.
 
-> **Status: Stages (a) to (c) of 5.** Trip setup, interest chips, the swipe deck, preference scoring and the itinerary generator work. "Build my day" shows a timed plan as a list. The map, offline caching and the live deadline countdown come in stages (d) and (e).
+> **Status: Stages (a) to (d) of 5.** Trip setup, interest chips, the swipe deck, preference scoring, the itinerary generator, the route map, the timeline and editing work. Offline caching and the live deadline countdown come in stage (e).
 
 > ⚠️ **All bundled place data is SAMPLE DATA TO VERIFY.** Coordinates, opening hours, prices and visit lengths were hand-curated and have not been checked against primary sources. See [What is placeholder data](#what-is-placeholder-data).
 
@@ -89,6 +89,8 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 6. **Flagged areas:** with "Avoid flagged areas" on, walking legs detour around `avoid` areas, and around `avoid-after-dark` areas after the real sunset time from Open-Meteo (19:00 if offline). If there's no way around, it uses transit/taxi when allowed. If not, the place goes on Didn't fit with a clear message; it never routes through silently.
 7. **Map:** the plan opens with a map of the route (MapLibre on the free OpenFreeMap basemap, built from OpenStreetMap data), numbered stops, and neighborhoods shaded by caution color. Lines are straight between stops until a routing API is added; the map needs a connection for now.
 8. **Caution on the route:** each walk lists the neighborhoods it passes through with their caution colors, and the plan warns if any are elevated.
+
+9. **Editing:** each stop has ↑ / ↓ (your order is then kept as-is, and anything that no longer fits moves to Didn't fit), **Swap** (replaces it with the best liked place that didn't fit, or else the best unswiped place nearby, in the same slot), and **Remove**. "Reset to suggested order" hands the order back to the optimizer. The timeline and map update after every edit.
 
 Tunable constants are `SCHEDULER` in `src/core/scheduler.ts` and `ROUTING` in `src/core/routing.ts`.
 

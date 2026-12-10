@@ -62,6 +62,12 @@ export interface PlanInput {
   pinnedIds?: string[];
   /** Places the user removed from the plan. */
   removedIds?: string[];
+  /**
+   * The user's own stop order (after reordering). When set, the planner keeps
+   * this order instead of optimizing it, inserts swapped-in places where they
+   * cost least, and only drops stops (from the end) if the plan stops working.
+   */
+  manualOrder?: string[];
   now?: Date;
 }
 
@@ -74,6 +80,8 @@ interface SimResult {
   end: number;
   hardViolations: number;
   blocked: Set<string>;
+  /** Stops that can't be visited at the time this order reaches them. */
+  noSlot: Set<string>;
   cost: number;
 }
 
@@ -137,6 +145,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
     let waiting = 0;
     let soft = 0;
     const blocked = new Set<string>();
+    const noSlot = new Set<string>();
     const stops: ItineraryStop[] = [];
     const mustSet = new Set(mustIds);
 
@@ -155,7 +164,10 @@ export function buildItinerary(input: PlanInput): Itinerary {
       let start = arrive;
       const iv = openIntervals(a.hours, s.date).find((i) => Math.max(arrive, i.start) + visit <= i.end);
       if (iv) start = Math.max(arrive, iv.start);
-      else hard += 1; // closed on arrival and no later slot today
+      else {
+        hard += 1; // closed on arrival and no later slot today
+        noSlot.add(id);
+      }
       waiting += start - arrive;
 
       if (isMeal) soft += Math.max(0, Math.abs(start - mid) - SCHEDULER.mealToleranceMin) * 3;
@@ -188,7 +200,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
     const over = Math.max(0, end - windowEnd);
     if (over > 0) hard += 1;
     const cost = travel + waiting * 0.5 + soft + hard * 1000 + over * 50;
-    return { stops, returnLeg, end, hardViolations: hard, blocked, cost };
+    return { stops, returnLeg, end, hardViolations: hard, blocked, noSlot, cost };
   };
 
   // --- Ordering: nearest neighbor + 2-opt ----------------------------------
@@ -240,7 +252,9 @@ export function buildItinerary(input: PlanInput): Itinerary {
     .filter((sw) => (seen.has(sw.attractionId) ? false : (seen.add(sw.attractionId), true)));
   const likedSet = new Set(liked.map((l) => l.attractionId));
   const mustIds = liked.filter((l) => l.decision === 'superlike').map((l) => l.attractionId);
-  const pinned = (input.pinnedIds ?? []).filter((id) => likedSet.has(id) && !mustIds.includes(id));
+  // Places the user added by swapping count as their own picks from now on.
+  for (const id of input.pinnedIds ?? []) if (byId.has(id)) likedSet.add(id);
+  const pinned = (input.pinnedIds ?? []).filter((id) => byId.has(id) && !mustIds.includes(id));
   const others = liked
     .map((l) => l.attractionId)
     .filter((id) => !mustIds.includes(id) && !pinned.includes(id))
@@ -306,48 +320,103 @@ export function buildItinerary(input: PlanInput): Itinerary {
     });
   }
 
-  // 1. Must-dos.
-  for (const id of mustSorted) if (usable(id)) addOrReject(id);
-
-  // 2. Meal stop for long windows: a liked meal place if possible, else a suggestion.
   const needMeal = windowLen > SCHEDULER.mealIfWindowOverMin;
-  if (needMeal) {
-    const inPlan = selected.filter((id) => byId.get(id)!.mealStop);
-    // Re-label an existing must-do as the meal if it is a meal place.
-    if (inPlan.length) {
-      const trial = order(selected, inPlan[0]);
-      if (trial.hardViolations === 0) {
-        mealId = inPlan[0];
-        current = trial;
-        selected = trial.stops.map((st) => st.attractionId);
-      }
-    }
-    if (!mealId) {
-      const likedMeals = others.filter((id) => byId.get(id)!.mealStop);
-      for (const id of likedMeals) {
-        if (usable(id) && tryAdd(id, true)) {
-          others.splice(others.indexOf(id), 1);
-          break;
+
+  if (input.manualOrder) {
+    // ---- The user's own order ------------------------------------------------
+    let seq = input.manualOrder.filter((id) => byId.has(id) && usable(id));
+    seq = seq.filter((id, i) => seq.indexOf(id) === i);
+    // A planner-suggested meal the user kept still counts as a pick.
+    for (const id of seq) likedSet.add(id);
+    if (needMeal) mealId = seq.find((id) => byId.get(id)!.mealStop);
+
+    // Swapped-in places go where they cost least.
+    for (const id of pinned) {
+      if (seq.includes(id) || !usable(id)) continue;
+      let best: string[] | undefined;
+      let bestCost = Infinity;
+      for (let i = 0; i <= seq.length; i++) {
+        const cand = [...seq.slice(0, i), id, ...seq.slice(i)];
+        const sim = simulate(cand, mealId);
+        const c = sim.cost;
+        if (c < bestCost) {
+          bestCost = c;
+          best = cand;
         }
       }
+      if (best) seq = best;
     }
-    if (!mealId) {
-      const centroid = routeCentroid(selected.map((id) => byId.get(id)!.location), s.startPoint);
-      const suggestions = attractions
-        .filter((a) => a.mealStop && !likedSet.has(a.id) && !removed.has(a.id))
-        .filter((a) => eligibleForTrip(a, s, (x) => (avoidOn ? statusOf(x) : undefined), sunset))
-        .sort((a, b) => walkingKm(centroid, a.location) - walkingKm(centroid, b.location) || a.id.localeCompare(b.id))
-        .slice(0, SCHEDULER.mealCandidatesToTry);
-      for (const a of suggestions) if (tryAdd(a.id, true)) break;
-    }
-    if (!mealId) {
-      warnings.push({ code: 'no-meal-stop', message: 'No meal stop fits your plan. Consider a snack along the way.' });
-    }
-  }
 
-  // 3. Swapped-in places, then 4. other likes by score.
-  for (const id of pinned) if (usable(id)) addOrReject(id);
-  for (const id of others) if (usable(id)) addOrReject(id);
+    // If the order no longer works, drop what breaks it, newest problems first.
+    for (let guard = 0; guard < 100; guard++) {
+      const sim = simulate(seq, mealId);
+      if (sim.hardViolations === 0 || !seq.length) break;
+      const blockedId = seq.find((id) => sim.blocked.has(id));
+      const closedId = seq.find((id) => sim.noSlot.has(id));
+      let drop: string;
+      let reason: DidNotFit['reason'];
+      if (blockedId) [drop, reason] = [blockedId, 'no-safe-route'];
+      else if (closedId) [drop, reason] = [closedId, 'closed-at-that-time'];
+      else {
+        const lastOptional = [...seq].reverse().find((id) => !mustIds.includes(id) && !pinned.includes(id));
+        drop = lastOptional ?? seq[seq.length - 1];
+        reason = 'not-enough-time';
+      }
+      seq = seq.filter((id) => id !== drop);
+      if (drop === mealId) mealId = undefined;
+      reject(drop, reason);
+    }
+    current = simulate(seq, mealId);
+    selected = seq;
+    for (const id of [...mustSorted, ...pinned, ...others]) {
+      if (!selected.includes(id) && usable(id)) reject(id, 'not-enough-time');
+    }
+    if (needMeal && !mealId) {
+      warnings.push({ code: 'no-meal-stop', message: 'No meal stop in your plan. Consider a snack along the way.' });
+    }
+  } else {
+    // 1. Must-dos.
+    for (const id of mustSorted) if (usable(id)) addOrReject(id);
+
+    // 2. Meal stop for long windows: a liked meal place if possible, else a suggestion.
+    if (needMeal) {
+      const inPlan = selected.filter((id) => byId.get(id)!.mealStop);
+      // Re-label an existing must-do as the meal if it is a meal place.
+      if (inPlan.length) {
+        const trial = order(selected, inPlan[0]);
+        if (trial.hardViolations === 0) {
+          mealId = inPlan[0];
+          current = trial;
+          selected = trial.stops.map((st) => st.attractionId);
+        }
+      }
+      if (!mealId) {
+        const likedMeals = others.filter((id) => byId.get(id)!.mealStop);
+        for (const id of likedMeals) {
+          if (usable(id) && tryAdd(id, true)) {
+            others.splice(others.indexOf(id), 1);
+            break;
+          }
+        }
+      }
+      if (!mealId) {
+        const centroid = routeCentroid(selected.map((id) => byId.get(id)!.location), s.startPoint);
+        const suggestions = attractions
+          .filter((a) => a.mealStop && !likedSet.has(a.id) && !removed.has(a.id))
+          .filter((a) => eligibleForTrip(a, s, (x) => (avoidOn ? statusOf(x) : undefined), sunset))
+          .sort((a, b) => walkingKm(centroid, a.location) - walkingKm(centroid, b.location) || a.id.localeCompare(b.id))
+          .slice(0, SCHEDULER.mealCandidatesToTry);
+        for (const a of suggestions) if (tryAdd(a.id, true)) break;
+      }
+      if (!mealId) {
+        warnings.push({ code: 'no-meal-stop', message: 'No meal stop fits your plan. Consider a snack along the way.' });
+      }
+    }
+
+    // 3. Swapped-in places, then 4. other likes by score.
+    for (const id of pinned) if (usable(id)) addOrReject(id);
+    for (const id of others) if (usable(id)) addOrReject(id);
+  }
 
   // --- Warnings ----------------------------------------------------------------
   for (const d of didNotFit) {
@@ -415,4 +484,38 @@ function routeCentroid(points: LatLng[], fallback: LatLng): LatLng {
   const lat = points.reduce((s, p) => s + p.lat, 0) / points.length;
   const lng = points.reduce((s, p) => s + p.lng, 0) / points.length;
   return { lat, lng };
+}
+
+/**
+ * "Swap for the next-best option": the best liked place that didn't fit for
+ * lack of time, or else the best-scoring place the user hasn't swiped yet,
+ * favoring ones near the stop being replaced.
+ */
+export function nextBestReplacement(
+  plan: Itinerary,
+  stopId: string,
+  input: Pick<PlanInput, 'attractions' | 'profile' | 'rainExpected' | 'neighborhoods' | 'sunsetMinutes'>,
+): string | undefined {
+  const byId = new Map(input.attractions.map((a) => [a.id, a]));
+  const removedStop = byId.get(stopId);
+  const ctx = scoreContextFrom(plan.settings, !!input.rainExpected);
+  const score = (a: Attraction) => scoreAttraction(input.profile, a, ctx).total;
+  const inPlan = new Set(plan.stops.map((st) => st.attractionId));
+
+  const liked = plan.didNotFit
+    .filter((d) => d.reason === 'not-enough-time' && d.attractionId !== stopId)
+    .map((d) => byId.get(d.attractionId))
+    .filter((a): a is Attraction => !!a)
+    .sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
+  if (liked.length) return liked[0].id;
+
+  const swiped = new Set(input.profile.swipes.map((sw) => sw.attractionId));
+  const statusById = new Map(input.neighborhoods.map((f) => [f.properties.id, f.properties.visitorStatus]));
+  const statusOf = (a: Attraction) => (a.neighborhoodId ? statusById.get(a.neighborhoodId) : undefined);
+  const near = (a: Attraction) => (removedStop ? walkingKm(removedStop.location, a.location) * 0.5 : 0);
+  const fresh = input.attractions
+    .filter((a) => a.id !== stopId && !inPlan.has(a.id) && !swiped.has(a.id))
+    .filter((a) => eligibleForTrip(a, plan.settings, (x) => (plan.settings.avoidFlaggedAreas !== false ? statusOf(x) : undefined), input.sunsetMinutes))
+    .sort((a, b) => score(b) - near(b) - (score(a) - near(a)) || a.id.localeCompare(b.id));
+  return fresh[0]?.id;
 }
