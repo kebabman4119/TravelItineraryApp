@@ -129,6 +129,8 @@ The setup screen has a search box. Type a city and press **Search**, then pick a
 
 **Caching:** a loaded city is saved on the device and reused for 14 days. If a refresh fails, the older copy is used. Up to 5 cities are kept ("Your cities"); the oldest is dropped. Lisbon and Key West stay as curated examples and never use the network for places.
 
+**Busy servers:** the public Overpass servers are often slow. The app sends a small "sights" query first (the one a city needs), then an optional one for food, nightlife and stations. If a server times out, errors or sends an error page, it tries the next one (overpass-api.de, overpass.private.coffee, maps.mail.ru) and remembers which one worked. If all are busy you get a "try again in a few minutes" message, and any saved copy of the city still works.
+
 **Fair use:** all the services are free and keyless, but the public Nominatim and Overpass servers have usage policies. For anything beyond personal use, point `EXPO_PUBLIC_NOMINATIM_URL` and `EXPO_PUBLIC_OVERPASS_URL` at your own instances or a paid provider.
 
 ## Offline use
