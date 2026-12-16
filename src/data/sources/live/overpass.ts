@@ -356,13 +356,15 @@ export function pickAreaIds(list: OsmElement[]): number[] {
     const key = e.tags?.place ? 'place' : `admin${e.tags?.admin_level ?? ''}`;
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
-  const place = groups.get('place') ?? [];
-  if (place.length >= 3 && place.length <= 40) return place.map((e) => e.id);
-  for (const level of ['11', '10', '9', '8', '7']) {
-    const g = groups.get(`admin${level}`) ?? [];
-    if (g.length >= 3 && g.length <= 40) return g.map((e) => e.id);
+  // The set with the most areas (3-40) reads best as "the neighborhoods": in
+  // Portugal that's the parishes (level 8), not the handful of housing estates
+  // tagged place=neighbourhood. Ties go to explicit place tags, then finer levels.
+  let best: OsmElement[] = [];
+  for (const key of ['place', 'admin11', 'admin10', 'admin9', 'admin8', 'admin7']) {
+    const g = groups.get(key) ?? [];
+    if (g.length >= 3 && g.length <= 40 && g.length > best.length) best = g;
   }
-  return [];
+  return best.map((e) => e.id);
 }
 
 const same = (a: Position, b: Position) => a[0] === b[0] && a[1] === b[1];
@@ -379,8 +381,11 @@ export function assembleRings(ways: Position[][]): Position[][] {
       for (let i = 0; i < left.length; i++) {
         const w = left[i];
         const end = ring[ring.length - 1];
+        const start = ring[0];
         if (same(w[0], end)) ring = ring.concat(w.slice(1));
         else if (same(w[w.length - 1], end)) ring = ring.concat([...w].reverse().slice(1));
+        else if (same(w[w.length - 1], start)) ring = w.slice(0, -1).concat(ring);
+        else if (same(w[0], start)) ring = [...w].reverse().slice(0, -1).concat(ring);
         else continue;
         left.splice(i, 1);
         grew = true;
@@ -415,6 +420,22 @@ export function simplify(ring: Position[], tolerance: number): Position[] {
   }
   const out = ring.filter((_, i) => keep[i]);
   return out.length >= 4 ? out : ring;
+}
+
+/** Pure: a short, plain description of what came back for the first few areas (for the "loaded with gaps" note). */
+export function describeAreas(elements: OsmElement[], max = 3): string {
+  return elements
+    .filter((e) => e.type === 'relation')
+    .slice(0, max)
+    .map((e) => {
+      const members = e.members ?? [];
+      const roles = new Map<string, number>();
+      members.forEach((m) => roles.set(`${m.type}:${m.role || '-'}`, (roles.get(`${m.type}:${m.role || '-'}`) ?? 0) + 1));
+      const ways = members.filter((m) => m.type === 'way' && m.role !== 'inner' && m.geometry?.length);
+      const rings = assembleRings(ways.map((m) => m.geometry!.map((p): Position => [p.lon, p.lat])));
+      return `${e.tags?.name ?? e.id}: ${[...roles].map(([k, n]) => `${n}×${k}`).join(' ')}; ${ways.length} outer ways with geometry; ${rings.length} closed rings`;
+    })
+    .join(' | ');
 }
 
 const AREA_TOLERANCE = 0.00012; // about 12 m

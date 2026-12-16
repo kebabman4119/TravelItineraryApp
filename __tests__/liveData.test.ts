@@ -159,12 +159,21 @@ describe('Overpass neighborhoods', () => {
     expect(pickAreaIds([a(1, { admin_level: '8' }), a(2, { admin_level: '9' }), a(3, { admin_level: '9' }), a(4, { admin_level: '9' })])).toEqual([2, 3, 4]);
     expect(pickAreaIds([a(1, { place: 'suburb' }), a(2, { place: 'quarter' }), a(3, { place: 'neighbourhood' }), a(4, { admin_level: '10' })])).toEqual([1, 2, 3]);
     expect(pickAreaIds([a(1, { admin_level: '8' })])).toEqual([]);
+    // Portugal: 5 housing estates tagged place=neighbourhood vs 19 parishes: the parishes win.
+    const parishes = Array.from({ length: 19 }, (_, i) => a(100 + i, { admin_level: '8' }));
+    const estates = Array.from({ length: 5 }, (_, i) => a(200 + i, { place: 'neighbourhood' }));
+    expect(pickAreaIds([...estates, ...parishes, a(300, { admin_level: '7' })])).toHaveLength(19);
   });
 
   it('joins ways into closed rings, reversing where needed', () => {
     const rings = assembleRings([[[0, 0], [1, 0]], [[1, 1], [1, 0]], [[1, 1], [0, 1], [0, 0]]]);
     expect(rings).toEqual([[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]);
     expect(assembleRings([[[0, 0], [1, 0], [1, 1]]])).toEqual([]); // open rings are dropped
+    // Ways that join at the start of the ring, in any order or direction.
+    const shuffled = assembleRings([[[1, 1], [0, 1]], [[0, 1], [0, 0]], [[1, 0], [1, 1]], [[0, 0], [1, 0]]]);
+    expect(shuffled).toHaveLength(1);
+    expect(shuffled[0][0]).toEqual(shuffled[0][shuffled[0].length - 1]);
+    expect(new Set(shuffled[0].map((p) => p.join(','))).size).toBe(4);
   });
 
   it('simplifies outlines but keeps them closed', () => {
@@ -267,7 +276,7 @@ describe('loading a live city', () => {
     expect(b.neighborhoods.features.find((f) => f.properties.name === 'Ribeira')!.properties.description).toContain('Ribeira (Porto)');
     expect(b.attractions.some((a) => a.neighborhoodId === 'osm-r1407:a101')).toBe(true);
     expect(steps.length).toBeGreaterThanOrEqual(3);
-    expect(calls.filter((c) => c.includes(':'))).toEqual(['overpass-api.de:sights', 'overpass-api.de:extras', 'overpass-api.de:areas', 'overpass-api.de:geom']);
+    expect(calls.filter((c) => c.includes(':'))).toEqual(['overpass-api.de:sights', 'overpass-api.de:areas', 'overpass-api.de:extras', 'overpass-api.de:geom']);
     expect(b.destination.presetPoints.some((p) => p.kind === 'airport')).toBe(true);
 
     // The rest of the app sees it like any other destination.

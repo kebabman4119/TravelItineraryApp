@@ -9,7 +9,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER } from '../src/components/CautionBadge';
+import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
 import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
@@ -257,7 +257,7 @@ export default function Plan() {
         </View>
       ) : null}
 
-      <Text style={[styles.small, { marginTop: 16 }]}>{CONDITIONS_DISCLAIMER}</Text>
+      <Text style={[styles.small, { marginTop: 16 }]}>{data.destination.origin === 'osm' ? UNKNOWN_DISCLAIMER : CONDITIONS_DISCLAIMER}</Text>
       <View style={{ height: 12 }} />
       <PrimaryButton title="Keep swiping" variant="outline" onPress={() => router.back()} />
     </ScrollView>

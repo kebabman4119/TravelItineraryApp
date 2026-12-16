@@ -14,6 +14,7 @@ import type { CityResult } from './nominatim';
 import {
   areasGeometryQuery,
   areasListQuery,
+  describeAreas,
   extrasQuery,
   parseAreas,
   parseAttractions,
@@ -133,7 +134,12 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
       `OpenStreetMap's free place servers are busy right now, so ${city.name} couldn't load. Try again in a few minutes. (${(e as Error).message})`,
     );
   }
-  onProgress('Finding food, nightlife and stations…');
+  // Neighborhood list and extras don't depend on each other: ask for both at once.
+  const areaListP = runOverpass(areasListQuery(city.center, radius), 45_000).then(
+    (ok) => ({ ok, err: undefined as unknown }),
+    (err: unknown) => ({ ok: [] as OsmElement[], err }),
+  );
+  onProgress('Finding food, nightlife, stations and neighborhoods…');
   let extras: OsmElement[] = [];
   try {
     extras = await runOverpass(extrasQuery(city.center, radius));
@@ -151,7 +157,9 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
   onProgress('Finding neighborhoods…');
   let areas = parseAreas([], id, city.name);
   try {
-    const list = await runOverpass(areasListQuery(city.center, radius), 45_000);
+    const listRes = await areaListP;
+    if (listRes.err) throw listRes.err;
+    const list = listRes.ok;
     const ids = pickAreaIds(list);
     if (!ids.length) {
       const levels = [...new Set(list.map((e) => e.tags?.place ?? `admin_level ${e.tags?.admin_level}`))].join(', ');
@@ -159,7 +167,7 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
     } else {
       const geo = await runOverpass(areasGeometryQuery(ids), 60_000);
       areas = parseAreas(geo, id, city.name);
-      if (!areas.items.length) notes.push(`Neighborhood outlines came back incomplete (${geo.length} areas, none closed).`);
+      if (!areas.items.length) notes.push(`Neighborhood outlines came back incomplete (${geo.length} areas, none closed). ${describeAreas(geo)}`);
     }
   } catch (e) {
     // Neighborhoods are optional.

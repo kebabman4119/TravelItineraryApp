@@ -16,6 +16,7 @@ export const CAUTION_STYLE: Record<CautionLevel, { label: string; bg: string; fg
 };
 
 export const CONDITIONS_DISCLAIMER = 'Based on cited public sources. Conditions change: use your own judgment.';
+export const UNKNOWN_DISCLAIMER = 'No safety source has been checked for this city. Conditions change: check local advice and use your own judgment.';
 
 export function CautionBadge({ neighborhood, compact }: { neighborhood: NeighborhoodProperties; compact?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -47,7 +48,9 @@ export function CautionBadge({ neighborhood, compact }: { neighborhood: Neighbor
               Source: {source.publisher}, "{source.title}" (checked {source.accessed})
             </Text>
           ) : null}
-          <Text style={[styles.small, { color: s.fg }]}>{CONDITIONS_DISCLAIMER}</Text>
+          <Text style={[styles.small, { color: s.fg }]}>
+            {neighborhood.cautionLevel === 'unknown' ? UNKNOWN_DISCLAIMER : CONDITIONS_DISCLAIMER}
+          </Text>
         </View>
       ) : null}
     </Pressable>

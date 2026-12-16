@@ -139,7 +139,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
 <html><head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-<link rel="stylesheet" href="${MAPLIBRE_CSS}" />
+<link rel="stylesheet" href="${MAPLIBRE_CSS}" media="print" onload="this.media='all'" />
 <style>
   html, body, #map, #offline { margin: 0; padding: 0; height: 100%; width: 100%; font-family: -apple-system, system-ui, Segoe UI, Roboto, sans-serif; }
   #offline { display: none; position: absolute; inset: 0; background: #EEF1EC; }
@@ -339,18 +339,20 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   function lngLatBounds(b) { return new maplibregl.LngLatBounds([b[0], b[1]], [b[2], b[3]]); }
   function fit(animate) {
     var b = boundsOf(DATA);
-    if (b) map.fitBounds(lngLatBounds(b), { padding: 40, maxZoom: 16, duration: animate ? 500 : 0 });
+    if (b) map.fitBounds(lngLatBounds(b), { padding: 56, maxZoom: 16, duration: animate ? 500 : 0 });
   }
   fit(false);
   // The frame can be measured before the app finishes laying it out, leaving
   // part of the box blank. Re-measure (and re-fit) when its size settles.
-  var fitted = false;
-  function remeasure() { map.resize(); if (!fitted) fit(false); }
+  // Re-fit whenever the frame's size settles, until the user moves the map themselves.
+  var userMoved = false;
+  map.on('movestart', function (e) { if (e.originalEvent) userMoved = true; });
+  function remeasure() { map.resize(); if (!userMoved) fit(false); }
   if (window.ResizeObserver) new ResizeObserver(remeasure).observe(document.getElementById('map'));
   window.addEventListener('resize', remeasure);
-  map.once('idle', function () { remeasure(); fitted = true; });
+  map.once('idle', remeasure);
   setTimeout(remeasure, 300);
-  setTimeout(function () { remeasure(); fitted = true; }, 1000);
+  setTimeout(remeasure, 1000);
 
   function lines(ls) {
     return { type: 'FeatureCollection', features: ls.map(function (l) {
