@@ -146,7 +146,7 @@ export default function Plan() {
           const area = nb(a.neighborhoodId);
           const cat = CATEGORY_STYLE[a.categories[0]];
           const isDone = trip.doneIds.includes(st.attractionId);
-          const isCurrent = live.phase !== 'not-trip-day' && live.currentIndex === idx;
+          const isCurrent = live.phase === 'in-progress' && live.currentIndex === idx;
           return (
             <View key={st.attractionId}>
               <Leg leg={st.legIn} nb={nb} />
