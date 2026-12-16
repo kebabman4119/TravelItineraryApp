@@ -17,7 +17,9 @@ export interface Interval {
  * tomorrow (end > 1440).
  */
 export function openIntervals(hours: OpeningHours, date: string): Interval[] {
-  if (hours.alwaysOpen || hours.unknown) return [{ start: 0, end: 2 * 1440 }];
+  // Hours with `unknown` but no weekly table: nothing is known, so don't rule the place out.
+  // With a weekly table, `unknown` means "typical hours were assumed": those are used.
+  if (hours.alwaysOpen || (hours.unknown && !hours.weekly)) return [{ start: 0, end: 2 * 1440 }];
   const out: Interval[] = [];
   const today = hours.weekly?.[dayOfWeek(date)] ?? [];
   const yesterday = hours.weekly?.[dayOfWeek(addDays(date, -1))] ?? [];

@@ -40,8 +40,10 @@ export interface OpeningHours {
   /** Human-readable caveats, e.g. "Winter hours shorter (Nov-Feb)". */
   notes?: string;
   /**
-   * The source lists no usable hours (common for live OpenStreetMap data).
-   * Treated as open for planning; the UI says "hours not listed, check first".
+   * The source lists no usable hours (common for live OpenStreetMap data), so
+   * the UI says "hours not listed, check first". With no `weekly` table the place
+   * is treated as open; with one, it holds the typical hours that were assumed
+   * for that kind of place (bars in the evening, cafés in the day).
    */
   unknown?: boolean;
 }

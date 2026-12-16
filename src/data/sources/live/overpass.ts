@@ -8,6 +8,7 @@
  */
 import { haversineMeters } from '../../../core/geo';
 import { parseOsmOpeningHours } from '../../../core/osmHours';
+import { DAYS_OF_WEEK } from '../../../core/types';
 import type {
   AreaGeometry,
   Attraction,
@@ -18,6 +19,7 @@ import type {
   OpeningHours,
   Position,
   PresetPoint,
+  TimeRange,
   VisitDuration,
 } from '../../../core/types';
 import { config } from '../../../services/config';
@@ -68,8 +70,27 @@ export function overpassServers(): string[] {
   return [...new Set([preferred, config.overpassUrl, ...OVERPASS_SERVERS].filter((x): x is string => !!x))];
 }
 
+/**
+ * When every server fails in a row (they often do for a minute or two: HTTP 429
+ * "too many requests", 502, 504, error pages), wait and go round again, as long
+ * as the total stays within the budget. Tests shorten the waits.
+ */
+export const OVERPASS_RETRY = { waitsMs: [4_000, 10_000], budgetMs: 100_000 };
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export async function runOverpass(query: string, timeoutMs = 40_000): Promise<OsmElement[]> {
-  const errors: string[] = [];
+  const started = Date.now();
+  for (let round = 0; ; round++) {
+    const errors: string[] = [];
+    const result = await tryEachServer(query, timeoutMs, errors);
+    if (result) return result;
+    const wait = OVERPASS_RETRY.waitsMs[round];
+    if (wait === undefined || Date.now() - started + wait > OVERPASS_RETRY.budgetMs) throw new Error([...new Set(errors)].join('; '));
+    await sleep(wait);
+  }
+}
+
+async function tryEachServer(query: string, timeoutMs: number, errors: string[]): Promise<OsmElement[] | undefined> {
   for (const url of overpassServers()) {
     try {
       const json = await fetchJson<{ elements?: OsmElement[]; remark?: string }>(
@@ -91,7 +112,7 @@ export async function runOverpass(query: string, timeoutMs = 40_000): Promise<Os
       errors.push((e as Error).message);
     }
   }
-  throw new Error(errors.join('; '));
+  return undefined;
 }
 
 // ---------- Attractions and preset points ----------
@@ -166,6 +187,8 @@ interface Kind {
   alwaysOpenByDefault?: boolean;
   /** Extra ranking weight for typical tourist sights. */
   weight: number;
+  /** Typical hours to assume when OpenStreetMap lists none, so a bar isn't planned for 9 am. */
+  assumedHours?: TimeRange[];
 }
 
 const v = (typical: number, min: number, max: number): VisitDuration => ({ typical, min, max });
@@ -197,9 +220,9 @@ export function classify(tags: Record<string, string>): Kind | undefined {
   if (l === 'park' || l === 'garden' || l === 'nature_reserve')
     return { key: 'park', label: l === 'garden' ? 'Garden' : l === 'nature_reserve' ? 'Nature reserve' : 'Park', categories: l === 'garden' ? ['nature', 'photo-spots'] : ['nature'], visit: v(40, 20, 90), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 0 };
   if (a === 'marketplace') return { key: 'market', label: 'Market', categories: ['local-markets', 'food'], visit: v(45, 20, 75), cost: 1, indoor: false, mealStop: true, weight: 1.2 };
-  if (a === 'restaurant' || a === 'food_court') return { key: 'restaurant', label: a === 'food_court' ? 'Food court' : 'Restaurant', categories: ['food'], visit: v(60, 40, 90), cost: 2, indoor: true, mealStop: true, weight: 0 };
-  if (a === 'cafe') return { key: 'cafe', label: 'Café', categories: ['food'], visit: v(30, 15, 60), cost: 1, indoor: true, mealStop: true, weight: 0 };
-  if (a === 'bar' || a === 'pub' || a === 'nightclub') return { key: 'bar', label: a === 'pub' ? 'Pub' : a === 'nightclub' ? 'Nightclub' : 'Bar', categories: ['nightlife'], visit: v(60, 30, 120), cost: 2, indoor: true, weight: 0 };
+  if (a === 'restaurant' || a === 'food_court') return { key: 'restaurant', label: a === 'food_court' ? 'Food court' : 'Restaurant', categories: ['food'], visit: v(60, 40, 90), cost: 2, indoor: true, mealStop: true, weight: 0, assumedHours: [{ open: '11:30', close: '23:00' }] };
+  if (a === 'cafe') return { key: 'cafe', label: 'Café', categories: ['food'], visit: v(30, 15, 60), cost: 1, indoor: true, mealStop: true, weight: 0, assumedHours: [{ open: '08:00', close: '19:00' }] };
+  if (a === 'bar' || a === 'pub' || a === 'nightclub') return { key: 'bar', label: a === 'pub' ? 'Pub' : a === 'nightclub' ? 'Nightclub' : 'Bar', categories: ['nightlife'], visit: v(60, 30, 120), cost: 2, indoor: true, weight: 0, assumedHours: [{ open: '18:00', close: '02:00' }] };
   if (t === 'attraction') return { key: 'attraction', label: 'Sight', categories: ['photo-spots'], visit: v(30, 15, 60), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 1.2 };
   if (s === 'mall' || s === 'department_store') return { key: 'mall', label: s === 'mall' ? 'Shopping mall' : 'Department store', categories: ['shopping'], visit: v(60, 30, 120), cost: 2, indoor: true, weight: 0.3 };
   return undefined;
@@ -222,7 +245,12 @@ function hoursFor(tags: Record<string, string>, kind: Kind): OpeningHours {
   const parsed = parseOsmOpeningHours(tags.opening_hours);
   if (parsed) return parsed;
   if (kind.alwaysOpenByDefault && !tags.opening_hours) return { alwaysOpen: true, notes: 'Open space; no hours listed on OpenStreetMap.' };
-  return { unknown: true, notes: tags.opening_hours ? `OpenStreetMap: ${tags.opening_hours}` : 'No hours on OpenStreetMap.' };
+  const why = tags.opening_hours ? `OpenStreetMap hours couldn't be read ("${tags.opening_hours}")` : 'No hours on OpenStreetMap';
+  if (kind.assumedHours) {
+    const weekly = Object.fromEntries(DAYS_OF_WEEK.map((d) => [d, kind.assumedHours!]));
+    return { unknown: true, weekly, notes: `${why}; typical hours assumed.` };
+  }
+  return { unknown: true, notes: `${why}.` };
 }
 
 function costFor(tags: Record<string, string>, kind: Kind): CostLevel {

@@ -10,6 +10,7 @@ import {
   foodQuery,
   presetsQuery,
   overpassServers,
+  OVERPASS_RETRY,
   resetOverpassPreference,
   parseAreas,
   parseAttractions,
@@ -273,6 +274,7 @@ const PORTO: CityResult = parseSearch(NOMINATIM)[0];
 
 describe('loading a live city', () => {
   beforeEach(() => {
+    OVERPASS_RETRY.waitsMs = [1, 1];
     resetOverpassPreference();
     resetLiveSession();
     return require('@react-native-async-storage/async-storage').clear();

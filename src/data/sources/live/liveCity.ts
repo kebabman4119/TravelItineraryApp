@@ -52,7 +52,7 @@ export interface LiveCityBundle {
    * Parts still to load in the background after the city became usable:
    * "food" (restaurants, cafés, bars) and "areas" (neighborhood outlines).
    */
-  pending?: ('food' | 'areas')[];
+  pending?: ('presets' | 'food' | 'areas')[];
 }
 
 const KEY_INDEX = 'live:index';
@@ -109,6 +109,14 @@ export type Progress = (step: string) => void;
 type Listener = (cityId: string) => void;
 const listeners = new Set<Listener>();
 const running = new Map<string, Promise<void>>();
+/** A start-points request the quick part stopped waiting for; the background part picks up its answer. */
+const presetsInFlight = new Map<string, Promise<{ ok: OsmElement[]; err: unknown }>>();
+const PRESETS_PATIENCE_MS = 10_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), ms)))]).finally(() => clearTimeout(timer));
+}
 const attempted = new Set<string>();
 
 /** Be told when a city's saved data changed (or a background load started or finished). */
@@ -192,8 +200,16 @@ async function fetchCore(city: CityResult, onProgress: Progress): Promise<LiveCi
   onProgress('Adding descriptions and photos from Wikipedia…');
   const refs = new Map(wiki);
   if (city.wikipedia) refs.set(id, { wikipedia: city.wikipedia });
-  const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs), presetsP, tzP]);
-  if (presets.err) notes.push(`Airports and stations couldn't load: ${(presets.err as Error).message}`);
+  const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
+  const pending: NonNullable<LiveCityBundle['pending']> = ['food', 'areas'];
+  if (!presets) {
+    // Slow server: don't make the user wait for airports and stations. They arrive with the background part.
+    presetsInFlight.set(id, presetsP);
+    pending.unshift('presets');
+  } else if (presets.err) {
+    notes.push(`Airports and stations couldn't load: ${(presets.err as Error).message}`);
+    pending.unshift('presets');
+  }
   for (const a of attractions) {
     const s = summaries.get(a.id);
     if (!s) continue;
@@ -215,7 +231,7 @@ async function fetchCore(city: CityResult, onProgress: Progress): Promise<LiveCi
     center: city.center,
     bbox: city.bbox,
     defaultZoom: 14,
-    presetPoints: parsePresetPoints(presets.ok, id, city.center, city.name),
+    presetPoints: parsePresetPoints(presets?.ok ?? [], id, city.center, city.name),
     summary: summaries.get(id)?.lang === 'en' ? summaries.get(id)!.extract : `${city.label}. Places from OpenStreetMap.`,
     sampleData: false,
     origin: 'osm',
@@ -237,7 +253,7 @@ async function fetchCore(city: CityResult, onProgress: Progress): Promise<LiveCi
     },
     fetchedAt: new Date().toISOString(),
     notes,
-    pending: ['food', 'areas'],
+    pending,
   };
 }
 
@@ -269,6 +285,16 @@ async function enrich(city: CityResult): Promise<void> {
       (ok) => ({ ok, err: undefined as unknown }),
       (err: unknown) => ({ ok: [] as OsmElement[], err }),
     );
+  let destination = saved.destination;
+  if (todo.has('presets')) {
+    const r = await (presetsInFlight.get(id) ?? ask(presetsQuery(city.center, radius)));
+    presetsInFlight.delete(id);
+    if (r.err) notes.push(`Airports and stations couldn't load: ${(r.err as Error).message}`);
+    else {
+      destination = { ...destination, presetPoints: parsePresetPoints(r.ok, id, city.center, city.name) };
+      todo.delete('presets');
+    }
+  }
   const foodP = todo.has('food') ? ask(foodQuery(city.center, radius)) : undefined;
   const listP = todo.has('areas') ? ask(areasListQuery(city.center, radius), 45_000) : undefined;
 
@@ -316,9 +342,10 @@ async function enrich(city: CityResult): Promise<void> {
   assignAreas(attractions, areas);
   const bundle: LiveCityBundle = {
     ...saved,
+    destination,
     attractions,
     neighborhoods: { ...saved.neighborhoods, features: areas },
-    notes: [...(saved.notes ?? []).filter((n) => !/^(Restaurants|Neighborhoods|No usable|Neighborhood outlines)/.test(n)), ...notes],
+    notes: [...(saved.notes ?? []).filter((n) => !/^(Airports|Restaurants|Neighborhoods|No usable|Neighborhood outlines)/.test(n)), ...notes],
     pending: [...todo],
   };
   await remember(bundle, city);

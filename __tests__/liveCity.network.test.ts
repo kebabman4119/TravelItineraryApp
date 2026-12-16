@@ -1,3 +1,5 @@
+import { fetchStreetRoute } from '../src/services/streetRoutes';
+import { haversineMeters } from '../src/core/geo';
 /**
  * Hits the real services (Nominatim, Overpass, Wikipedia, Open-Meteo). Not part
  * of `npm test`; run it with `npm run test:network` when you have a connection.
@@ -79,8 +81,6 @@ it('finds Porto and loads its places, neighborhoods and descriptions', async () 
 });
 
 it('gets a street route between two Porto sights from the real routing server', async () => {
-  const { fetchStreetRoute } = await import('../src/services/streetRoutes');
-  const { haversineMeters } = await import('../src/core/geo');
   const clerigos = { lat: 41.14594, lng: -8.61463 };
   const ribeira = { lat: 41.14063, lng: -8.61116 };
   const t0 = Date.now();

@@ -16,11 +16,12 @@ interface Props {
 }
 
 function hoursToday(a: Attraction, date: string): string {
-  if (a.hours.unknown) return 'Hours not listed. Check before you go.';
+  if (a.hours.unknown && !a.hours.weekly) return 'Hours not listed. Check before you go.';
   if (a.hours.alwaysOpen) return 'Open 24 h';
   const ivs = openIntervals(a.hours, date).filter((iv) => iv.end > iv.start);
   if (!ivs.length) return 'Closed today';
-  return 'Open ' + ivs.map((iv) => `${fromMinutes(iv.start)}–${fromMinutes(iv.end)}`).join(', ');
+  const text = ivs.map((iv) => `${fromMinutes(iv.start)}–${fromMinutes(iv.end)}`).join(', ');
+  return a.hours.unknown ? `Hours not listed; usually ${text}. Check before you go.` : `Open ${text}`;
 }
 
 export function SwipeCard({ attraction: a, settings, neighborhood, variety, rainExpected }: Props) {
