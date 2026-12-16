@@ -3,7 +3,7 @@
  * built once; later route changes are injected, so edits redraw without a reload.
  */
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { buildMapHtml, type MapData, type MapSource } from '../core/mapHtml';
@@ -22,6 +22,8 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
 
   return (
     <View style={[styles.box, { height }]}>
+      {/* Behind the transparent map page, so it shows while the page and tiles load. */}
+      <Text style={styles.loading}>Loading map…</Text>
       <WebView
         {...({ ref: web } as object)}
         originWhitelist={['*']}
@@ -39,6 +41,7 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
 }
 
 const styles = StyleSheet.create({
+  loading: { position: 'absolute', left: 0, right: 0, top: '45%', textAlign: 'center', color: '#5E6B78', fontSize: 13 },
   box: { borderRadius: 14, overflow: 'hidden', backgroundColor: '#F3F5F7' },
   web: { flex: 1, backgroundColor: 'transparent' },
 });

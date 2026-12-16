@@ -21,7 +21,7 @@ import {
   type TripSettings,
   type WalkingAbility,
 } from '../src/core/types';
-import { destinationCatalog, loadDestinationData } from '../src/data/sources';
+import { destinationCatalog, loadDestinationData, subscribeLiveUpdates } from '../src/data/sources';
 import { useTrip } from '../src/state/TripContext';
 
 const DEADLINE_KINDS: { value: HardDeadline['kind']; label: string }[] = [
@@ -55,7 +55,15 @@ export default function Setup() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    destinationCatalog.listDestinations().then(setDestinations);
+    let alive = true;
+    const refresh = () => destinationCatalog.listDestinations().then((l) => alive && setDestinations(l));
+    refresh();
+    // A city finished loading its airports, restaurants or neighborhoods in the background.
+    const off = subscribeLiveUpdates(refresh);
+    return () => {
+      alive = false;
+      off();
+    };
   }, []);
 
   // Pre-fill from the last saved trip, once.
@@ -72,7 +80,8 @@ export default function Setup() {
   }, [trip.ready]);
 
   const destination = destinations.find((d) => d.id === destId);
-  const local = useMemo(() => (destination ? nowInZone(destination.timeZone) : undefined), [destination]);
+  const local = useMemo(() => (destination ? nowInZone(destination.timeZone) : undefined), [destination?.id]);
+
 
   // When the city changes, default start point and times to "now" there.
   useEffect(() => {
@@ -90,7 +99,8 @@ export default function Setup() {
     setEndTime(fromMinutes(Math.min(start + 4 * 60, 23 * 60 + 45)));
     setDeadlineAt(fromMinutes(Math.min(start + 6 * 60, 23 * 60 + 45)));
     setDayOffset(tooLate ? 1 : 0);
-  }, [destination, local]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destination?.id]);
 
   const startPoint = destination?.presetPoints.find((p) => p.id === startPointId);
   const [flaggedCount, setFlaggedCount] = useState(0);

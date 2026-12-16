@@ -144,8 +144,6 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   html, body, #map, #offline { margin: 0; padding: 0; height: 100%; width: 100%; font-family: -apple-system, system-ui, Segoe UI, Roboto, sans-serif; }
   #offline { display: none; position: absolute; inset: 0; background: #EEF1EC; }
   #offline svg { width: 100%; height: 100%; display: block; }
-  .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #5E6B78;
-             font-size: 13px; background: #F3F5F7; z-index: 4; pointer-events: none; }
   .off-note { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(22,32,42,.85); color: #fff; font-size: 11px;
               border-radius: 8px; padding: 5px 8px; pointer-events: none; }
   .pin { width: 26px; height: 26px; border-radius: 13px; background: #0B6E4F; color: #fff; font: 700 13px/26px system-ui, sans-serif;
@@ -172,7 +170,6 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
 </head><body>
 <div id="map"></div>
 <div id="offline"></div>
-<div id="loading" class="loading">Loading map…</div>
 <div id="info" class="info" role="dialog"></div>
 <div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;┅ transit/taxi</div>
 <script src="${MAPLIBRE_JS}"></script>
@@ -294,9 +291,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     note.textContent = 'Offline map: streets need a connection. Your route, stops and neighborhoods are drawn from saved data.';
     box.appendChild(note);
   }
-  function hideLoading() { var l = document.getElementById('loading'); if (l) l.style.display = 'none'; }
   function goOffline() {
-    hideLoading();
     if (mode === 'offline') return;
     mode = 'offline';
     document.getElementById('map').style.display = 'none';
@@ -403,7 +398,6 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
       fit(false);
     }
     glReady = true;
-    hideLoading();
     var empty = { type: 'FeatureCollection', features: [] };
     map.addSource('areas', { type: 'geojson', data: empty });
     map.addLayer({ id: 'areas-fill', type: 'fill', source: 'areas', paint: {
