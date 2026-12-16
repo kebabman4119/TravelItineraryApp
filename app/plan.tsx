@@ -55,7 +55,7 @@ export default function Plan() {
   const plan = useMemo(() => buildPlan(), [buildPlan]);
   const [toast, setToast] = useState<string>();
   const mapData = useMemo(
-    () => (plan && data ? itineraryMapData(plan, byId, data.neighborhoods.features) : undefined),
+    () => (plan && data ? itineraryMapData(plan, byId, data.neighborhoods.features, data.neighborhoods.metadata.sampleData) : undefined),
     [plan, data, byId],
   );
   const clock = useLiveClock(data?.destination.timeZone);
@@ -309,7 +309,7 @@ export default function Plan() {
         </View>
       ) : null}
 
-      <Text style={[styles.small, { marginTop: 16 }]}>{data.destination.origin === 'osm' ? UNKNOWN_DISCLAIMER : CONDITIONS_DISCLAIMER}</Text>
+      <Text style={[styles.small, { marginTop: 16 }]}>{data.destination.origin === 'osm' && !data.neighborhoods.features.some((f) => f.properties.statusSources.length) ? UNKNOWN_DISCLAIMER : CONDITIONS_DISCLAIMER}</Text>
       <AdvisoryNote country={data.destination.country} />
       <View style={{ height: 12 }} />
       <PrimaryButton title="Keep swiping" variant="outline" onPress={() => router.back()} />

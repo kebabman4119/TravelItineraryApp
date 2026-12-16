@@ -100,10 +100,19 @@ describe('buildMapHtml', () => {
     expect(html).toContain(JSON.stringify(MAP_MESSAGE_TYPE));
   });
 
-  it('does not call unchecked live areas "sample data"', () => {
-    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), 'https://t/{z}/{x}/{y}.png');
-    expect(html).toContain("p.caution === 'unknown'");
-    expect(html).toContain('No safety source has been checked for this area');
+  it('says where each area\'s caution level comes from, and never calls unchecked areas sample data', () => {
+    const unchecked = neighborhoods.features.map((f) => ({
+      ...f,
+      properties: { ...f.properties, cautionLevel: 'unknown' as const, visitorStatus: 'unknown' as const, statusSources: [] },
+    }));
+    const d = itineraryMapData(makePlan(), byId, unchecked);
+    expect(d.neighborhoods.features.every((a) => /No safety source has been checked for this area/.test(a.properties.note))).toBe(true);
+    expect(d.neighborhoods.features.some((a) => /Sample data/.test(a.properties.note))).toBe(false);
+    const cited = itineraryMapData(makePlan(), byId, neighborhoods.features, true);
+    const known = cited.neighborhoods.features.find((a) => a.properties.caution !== 'unknown')!;
+    expect(known.properties.note).toMatch(/^Source: .+ Sample data to verify\./);
+    const live = itineraryMapData(makePlan(), byId, neighborhoods.features, false);
+    expect(live.neighborhoods.features.find((a) => a.properties.caution !== 'unknown')!.properties.note).not.toMatch(/Sample data/);
   });
 
   it('cannot be broken out of by names containing HTML', () => {

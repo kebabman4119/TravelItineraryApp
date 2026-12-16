@@ -515,7 +515,7 @@ export function parseAreas(elements: OsmElement[], destinationId: string, cityNa
         destinationId,
         name,
         character: tags.place ? `Neighborhood of ${cityName}` : `District of ${cityName}`,
-        description: `Area outline from OpenStreetMap. No description yet.`,
+        description: `Area outline from OpenStreetMap.`,
         tags: [],
         visitorStatus: 'unknown',
         cautionLevel: 'unknown',

@@ -26,6 +26,7 @@ import {
   type OsmElement,
 } from './overpass';
 import { wikiSummaries } from './wikipedia';
+import { applyCrime, hasPoliceData, loadCrime } from './crime';
 import { PREBUILT } from '../../prebuilt';
 
 export const LIVE_TUNING = {
@@ -39,7 +40,7 @@ export const LIVE_TUNING = {
 
 export const LIVE_DISCLAIMER =
   'Live data from OpenStreetMap and Wikipedia. Places, hours and descriptions can be missing or out of date. ' +
-  'No travel advisory has been checked for this city, so neighborhoods show "Caution unknown".';
+  'Neighborhoods show "Caution unknown" unless an official open crime source covers the city (then the source is cited). Country-level travel advice is shown separately.';
 
 export interface LiveCityBundle {
   destination: Destination;
@@ -53,7 +54,7 @@ export interface LiveCityBundle {
    * Parts still to load in the background after the city became usable:
    * "food" (restaurants, cafés, bars) and "areas" (neighborhood outlines).
    */
-  pending?: ('presets' | 'food' | 'areas')[];
+  pending?: ('presets' | 'food' | 'areas' | 'crime')[];
 }
 
 const KEY_INDEX = 'live:index';
@@ -220,6 +221,7 @@ async function fetchCore(city: CityResult, onProgress: Progress): Promise<LiveCi
   if (city.wikipedia) refs.set(id, { wikipedia: city.wikipedia });
   const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
   const pending: NonNullable<LiveCityBundle['pending']> = ['food', 'areas'];
+  if (hasPoliceData(city.country)) pending.push('crime');
   if (!presets) {
     // Slow server: don't make the user wait for airports and stations. They arrive with the background part.
     presetsInFlight.set(id, presetsP);
@@ -274,6 +276,18 @@ async function fetchCore(city: CityResult, onProgress: Progress): Promise<LiveCi
     notes,
     pending,
   };
+}
+
+/** Areas without a Wikipedia text get a plain, true description built from this app's own data. */
+export function finishAreaText(areas: NeighborhoodFeature[], attractions: Attraction[], cityName: string): void {
+  for (const f of areas) {
+    if (!/^Area outline from OpenStreetMap/.test(f.properties.description)) continue;
+    const here = attractions.filter((a) => a.neighborhoodId === f.properties.id && a.categories[0] !== 'food');
+    const top = here.slice(0, 3).map((a) => a.name);
+    f.properties.description = top.length
+      ? `${f.properties.name} is a district of ${cityName}. Places to see here include ${top.join(', ')}${here.length > 3 ? ` and ${here.length - 3} more` : ''}.`
+      : `${f.properties.name} is a district of ${cityName}, outlined from OpenStreetMap. None of the places in this app are inside it.`;
+  }
 }
 
 /** Pure: which neighborhood each place sits in, and which areas have enough sights to count as "interesting". */
@@ -358,13 +372,28 @@ async function enrich(city: CityResult): Promise<void> {
     }
   }
 
+  // Relative street-crime caution, only where an official open source exists (see crime.ts).
+  const crimeWanted = hasPoliceData(city.country) && !todo.has('areas') && areas.length > 0 && !areas.some((f) => f.properties.statusSources.length);
+  if (crimeWanted) {
+    try {
+      const result = await loadCrime(areas);
+      if (result) applyCrime(areas, result, city.name);
+      else notes.push('Crime data: too little data to compare areas, so they stay "Caution unknown".');
+      todo.delete('crime');
+    } catch (e) {
+      notes.push(`Crime data couldn't load: ${(e as Error).message}`);
+      todo.add('crime');
+    }
+  } else if (todo.has('crime') && (!hasPoliceData(city.country) || (!todo.has('areas') && areas.length === 0))) todo.delete('crime');
+
   assignAreas(attractions, areas);
+  finishAreaText(areas, attractions, city.name);
   const bundle: LiveCityBundle = {
     ...saved,
     destination,
     attractions,
     neighborhoods: { ...saved.neighborhoods, features: areas },
-    notes: [...(saved.notes ?? []).filter((n) => !/^(Airports|Restaurants|Neighborhoods|No usable|Neighborhood outlines)/.test(n)), ...notes],
+    notes: [...(saved.notes ?? []).filter((n) => !/^(Airports|Restaurants|Neighborhoods|No usable|Neighborhood outlines|Crime data)/.test(n)), ...notes],
     pending: [...todo],
   };
   await remember(bundle, city);

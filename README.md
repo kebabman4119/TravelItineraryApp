@@ -191,6 +191,14 @@ It writes `src/data/prebuilt/*.json` and updates `src/data/prebuilt/index.ts`; c
 
 When live loading is needed, the app tries three free servers and waits and retries (4 s, then 10 s) before giving up.
 
+## Safety information: what is and isn't shown
+
+- **Country level (every city):** the UK government's (FCDO) travel advice for the country, with the source link and update date. It is saved after the first load. It says nothing about neighborhoods.
+- **Neighborhood level, curated cities (Lisbon, Key West):** cited sources only (see the data files).
+- **Neighborhood level, searched cities in England, Wales and Northern Ireland:** a *relative* caution level from official police-reported crime (data.police.uk: violent crime, robbery and theft from the person, last two months), compared with the other areas of the same city. It can say "elevated" for the top quarter of areas that are also at least 1.5 times the city's median, and "low" otherwise. It never says "high" or "avoid", so it never changes routing, and busy areas record more crime simply because more people are there (the app says so). With too little data it stays "unknown".
+- **Everywhere else:** "Caution unknown". More countries can be added as official open crime sources are verified (`src/data/sources/live/crime.ts`).
+- Nothing is ever based on who lives in an area.
+
 ## Add a new destination
 
 Any city can be searched in the app (see [Any city](#any-city-live-data)). To add a **curated** city, with hand-checked places and cited neighborhood safety guidance like Lisbon and Key West:

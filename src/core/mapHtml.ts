@@ -58,16 +58,27 @@ export interface MapData {
         onRoute: boolean;
         reason: string;
         status: string;
+        /** Footer line: where the caution level comes from. */
+        note: string;
       };
     }[];
   };
 }
 
 /** Pure: turns an itinerary into the data the map page draws. */
+function areaNote(p: NeighborhoodFeature['properties'], sampleData: boolean): string {
+  if (p.cautionLevel === 'unknown' || !p.statusSources.length) {
+    return 'No safety source has been checked for this area. Conditions change; check local advice and use your own judgment.';
+  }
+  const s = p.statusSources[0];
+  return `Source: ${s.publisher}, ${s.title}.${sampleData ? ' Sample data to verify.' : ''} Conditions change; use your own judgment.`;
+}
+
 export function itineraryMapData(
   plan: Itinerary,
   byId: Map<string, Attraction>,
   neighborhoods: NeighborhoodFeature[],
+  sampleData = false,
 ): MapData {
   const s = plan.settings;
   const points: MapPoint[] = [{ label: 'S', name: s.startPointName, time: s.startTime, location: s.startPoint, kind: 'start' }];
@@ -113,6 +124,7 @@ export function itineraryMapData(
           onRoute: onRoute.has(f.properties.id),
           reason: f.properties.cautionReason,
           status: f.properties.visitorStatus,
+          note: areaNote(f.properties, sampleData),
         },
       })),
     },
@@ -213,9 +225,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     var c = document.createElement('div'); c.className = 'ap-caution'; c.style.borderLeftColor = p.color;
     c.textContent = label + (p.status === 'avoid-after-dark' ? ' · avoid after dark' : p.status === 'avoid' ? ' · flagged to avoid' : '') + ': ' + p.reason;
     el.appendChild(c);
-    add('div', 'ap-note', p.caution === 'unknown'
-      ? 'No safety source has been checked for this area. Conditions change; check local advice and use your own judgment.'
-      : 'Sample data to verify. Conditions change; use your own judgment.');
+    add('div', 'ap-note', p.note);
     var panel = document.getElementById('info');
     panel.innerHTML = '';
     var x = document.createElement('button'); x.className = 'info-x'; x.textContent = '×'; x.setAttribute('aria-label', 'Close');
