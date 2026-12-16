@@ -5,7 +5,9 @@ import { wikivoyageAttractionSource } from './wikivoyageSource';
 import { liveAttractionSource, liveDestinationCatalog, liveNeighborhoodSource } from './live';
 
 export * from './types';
+import { withPhotos } from './photos';
 export { seedDestinationCatalog } from './seedSource';
+export { isFindingPhotos, subscribePhotoUpdates, waitForPhotos } from './photos';
 export { PREBUILT } from '../prebuilt';
 export {
   isEnriching,
@@ -61,5 +63,5 @@ export async function loadDestinationData(destinationId: string): Promise<Destin
     attractionSource.getAttractions(destination),
     neighborhoodSource.getNeighborhoods(destination),
   ]);
-  return { destination, attractions, neighborhoods };
+  return { destination, attractions: await withPhotos(destination.id, attractions), neighborhoods };
 }

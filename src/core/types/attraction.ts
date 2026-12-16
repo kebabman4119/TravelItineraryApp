@@ -90,6 +90,8 @@ export interface Attraction {
   /** Remote image URL. Optional: the UI falls back to a category illustration. */
   photoUrl?: string;
   photoCredit?: string;
+  /** Page that shows the photo's author and license (a Wikipedia article or Commons file page). */
+  photoPage?: string;
   website?: string;
   source: SourceRef;
 }

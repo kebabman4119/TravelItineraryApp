@@ -7,6 +7,7 @@ import { Chip } from '../src/components/Chip';
 import { CityPicker } from '../src/components/CityPicker';
 import { Field, Row } from '../src/components/Field';
 import { PrimaryButton } from '../src/components/PrimaryButton';
+import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { SampleDataBanner } from '../src/components/SampleDataBanner';
 import { Segmented } from '../src/components/Segmented';
 import { Stepper } from '../src/components/Stepper';
@@ -308,7 +309,7 @@ export default function Setup() {
             label="Avoid flagged areas"
             hint={
               destination.origin === 'osm'
-                ? `No travel advisory has been checked for ${destination.name} yet, so no areas are flagged and neighborhoods show "Caution unknown". Check local advice.`
+                ? `No neighborhood-level safety source has been checked for ${destination.name}, so no areas are flagged and neighborhoods show "Caution unknown". The country-level UK travel advice is shown below. Check local advice.`
                 : 'Skip places in, and routes through, neighborhoods that official sources flag to avoid. Conditions change; use your own judgment.'
             }
           >
@@ -319,6 +320,9 @@ export default function Setup() {
               <Switch value={avoidFlagged} onValueChange={setAvoidFlagged} />
             </View>
           </Field>
+
+          <AdvisoryNote country={destination.country} />
+          <View style={{ height: 14 }} />
 
           <PrimaryButton title={busy ? 'Loading…' : 'Next: your interests'} onPress={submit} disabled={!valid || busy} />
         </>

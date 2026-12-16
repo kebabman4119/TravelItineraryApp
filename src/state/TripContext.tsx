@@ -16,7 +16,7 @@ import {
   undoLastSwipe,
 } from '../core/scoring';
 import type { Attraction, Category, Itinerary, NeighborhoodFeature, PreferenceProfile, SwipeDecision, TripSettings } from '../core/types';
-import { isEnriching, loadDestinationData, subscribeLiveUpdates, type DestinationData } from '../data/sources';
+import { isEnriching, loadDestinationData, subscribeLiveUpdates, subscribePhotoUpdates, type DestinationData } from '../data/sources';
 import { loadSavedStreetRoutes, saveStreetRoutes } from '../services/streetRoutes';
 import type { StreetLeg } from '../core/streetRoutes';
 import { loadJson, saveJson, StorageKeys, tripKey } from '../services/storage';
@@ -172,12 +172,20 @@ export function TripProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!destId) return;
     setCityEnriching(isEnriching(destId));
-    return subscribeLiveUpdates((id) => {
+    // Photos found in the background: swap them in the same way.
+    const offPhotos = subscribePhotoUpdates((id) => {
+      if (id === destId) loadDestinationData(id).then((d) => setData((cur) => (cur?.destination.id === id ? d : cur))).catch(() => undefined);
+    });
+    const offLive = subscribeLiveUpdates((id) => {
       if (id !== destId) return;
       const busy = isEnriching(id);
       setCityEnriching(busy);
       if (!busy) loadDestinationData(id).then((d) => setData((cur) => (cur?.destination.id === id ? d : cur))).catch(() => undefined);
     });
+    return () => {
+      offPhotos();
+      offLive();
+    };
   }, [destId]);
 
   // Restore the last trip on launch.

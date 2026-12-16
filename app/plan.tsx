@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
+import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
@@ -309,6 +310,7 @@ export default function Plan() {
       ) : null}
 
       <Text style={[styles.small, { marginTop: 16 }]}>{data.destination.origin === 'osm' ? UNKNOWN_DISCLAIMER : CONDITIONS_DISCLAIMER}</Text>
+      <AdvisoryNote country={data.destination.country} />
       <View style={{ height: 12 }} />
       <PrimaryButton title="Keep swiping" variant="outline" onPress={() => router.back()} />
     </ScrollView>

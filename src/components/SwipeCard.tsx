@@ -1,4 +1,4 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { openIntervals } from '../core/hours';
 import { walkingKm } from '../core/scoring';
@@ -36,7 +36,17 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
         {a.photoUrl ? (
           <>
             <Image source={{ uri: a.photoUrl }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
-            {a.photoCredit ? <Text style={styles.credit}>{a.photoCredit}</Text> : null}
+            {a.photoCredit ? (
+              <Pressable
+                style={styles.creditBtn}
+                disabled={!a.photoPage}
+                onPress={() => a.photoPage && Linking.openURL(a.photoPage)}
+                accessibilityRole={a.photoPage ? 'link' : 'text'}
+                accessibilityLabel={`${a.photoCredit}. Opens the page with the author and license.`}
+              >
+                <Text style={styles.credit}>{a.photoCredit}{a.photoPage ? ' ↗' : ''}</Text>
+              </Pressable>
+            ) : null}
           </>
         ) : (
           <Text style={styles.emoji} accessibilityElementsHidden importantForAccessibility="no">
@@ -93,7 +103,8 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   photo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  credit: { position: 'absolute', right: 6, bottom: 4, fontSize: 9, color: '#fff', backgroundColor: 'rgba(0,0,0,.45)', paddingHorizontal: 4, borderRadius: 3 },
+  creditBtn: { position: 'absolute', right: 6, bottom: 4 },
+  credit: { fontSize: 9, color: '#fff', backgroundColor: 'rgba(0,0,0,.45)', paddingHorizontal: 4, borderRadius: 3 },
   card: {
     flex: 1,
     backgroundColor: colors.bg,

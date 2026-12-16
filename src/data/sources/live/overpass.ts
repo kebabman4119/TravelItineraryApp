@@ -6,6 +6,7 @@
  * The query builders and parsers are pure and unit-tested; only `runOverpass`
  * touches the network.
  */
+import { commonsPhoto } from '../../../core/photos';
 import { haversineMeters } from '../../../core/geo';
 import { parseOsmOpeningHours } from '../../../core/osmHours';
 import { DAYS_OF_WEEK } from '../../../core/types';
@@ -36,6 +37,11 @@ export interface OsmElement {
 }
 
 /** Wikipedia/Wikidata tags of a place, used to add descriptions and photos. */
+function photoFields(tags: Record<string, string | undefined>): Partial<Attraction> {
+  const p = commonsPhoto(tags);
+  return p ? { photoUrl: p.url, photoCredit: p.credit, photoPage: p.page } : {};
+}
+
 export interface WikiRef {
   /** "en:Belém Tower" style tag. */
   wikipedia?: string;
@@ -263,7 +269,18 @@ function describe(tags: Record<string, string>, kind: Kind, cityName: string): s
   const own = tags['description:en'] ?? tags.description;
   if (own && own.length >= 20 && own.length <= 240) return own;
   const cuisine = tags.cuisine ? ` serving ${tags.cuisine.split(';').slice(0, 2).join(' and ').replace(/_/g, ' ')} food` : '';
-  return `${kind.label} in ${cityName}${cuisine}. Listed on OpenStreetMap; details not yet verified.`;
+  const facts: string[] = [];
+  const year = (tags.start_date ?? '').match(/^\d{4}/)?.[0];
+  if (year) facts.push(`Dates from ${year}.`);
+  const maker = tags.architect ?? tags.artist_name;
+  if (maker && maker.length <= 60) facts.push(`${tags.architect ? 'Architect' : 'Artist'}: ${maker}.`);
+  if (tags.heritage) facts.push('Heritage-listed.');
+  if (tags.fee === 'no') facts.push('Free to enter.');
+  else if (tags.fee === 'yes') facts.push('Admission is charged.');
+  if (tags.wheelchair === 'yes') facts.push('Wheelchair accessible.');
+  const street = tags['addr:street'] ? `${tags['addr:street']}${tags['addr:housenumber'] ? ' ' + tags['addr:housenumber'] : ''}` : '';
+  if (street) facts.push(`Address: ${street}.`);
+  return `${kind.label} in ${cityName}${cuisine}. ${facts.join(' ')} Listed on OpenStreetMap; details come from its contributors.`.replace(/\s+/g, ' ');
 }
 
 const slug = (s: string) =>
@@ -312,6 +329,7 @@ export function parseAttractions(
         mealStop: kind.mealStop,
         hours: hoursFor(tags, kind),
         website: tags.website ?? tags['contact:website'],
+        ...photoFields(tags),
         source: { kind: 'osm-overpass', ref: elementRef(e), verified: false },
       },
     });

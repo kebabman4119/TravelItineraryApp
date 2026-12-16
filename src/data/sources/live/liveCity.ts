@@ -233,9 +233,10 @@ async function fetchCore(city: CityResult, onProgress: Progress): Promise<LiveCi
     if (!s) continue;
     // Only English text replaces the generic line; other languages still give a photo.
     if (s.lang === 'en') a.description = s.extract;
-    if (s.thumbnail) {
+    if (s.thumbnail && !a.photoUrl) {
       a.photoUrl = s.thumbnail;
       a.photoCredit = 'Image via Wikipedia';
+      a.photoPage = s.url;
     }
   }
 
