@@ -100,6 +100,12 @@ describe('buildMapHtml', () => {
     expect(html).toContain(JSON.stringify(MAP_MESSAGE_TYPE));
   });
 
+  it('does not call unchecked live areas "sample data"', () => {
+    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), 'https://t/{z}/{x}/{y}.png');
+    expect(html).toContain("p.caution === 'unknown'");
+    expect(html).toContain('No safety source has been checked for this area');
+  });
+
   it('cannot be broken out of by names containing HTML', () => {
     const d = itineraryMapData(makePlan(), byId, neighborhoods.features);
     d.points[0].name = '</script><script>alert(1)</script>';

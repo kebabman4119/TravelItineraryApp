@@ -216,7 +216,9 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     var c = document.createElement('div'); c.className = 'ap-caution'; c.style.borderLeftColor = p.color;
     c.textContent = label + (p.status === 'avoid-after-dark' ? ' · avoid after dark' : p.status === 'avoid' ? ' · flagged to avoid' : '') + ': ' + p.reason;
     el.appendChild(c);
-    add('div', 'ap-note', 'Sample data to verify. Conditions change; use your own judgment.');
+    add('div', 'ap-note', p.caution === 'unknown'
+      ? 'No safety source has been checked for this area. Conditions change; check local advice and use your own judgment.'
+      : 'Sample data to verify. Conditions change; use your own judgment.');
     var panel = document.getElementById('info');
     panel.innerHTML = '';
     var x = document.createElement('button'); x.className = 'info-x'; x.textContent = '×'; x.setAttribute('aria-label', 'Close');
