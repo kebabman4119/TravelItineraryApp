@@ -58,6 +58,7 @@ it('finds Porto and loads its places, neighborhoods and descriptions', async () 
         presets: b.destination.presetPoints.map((p) => `${p.kind}: ${p.name}`),
         neighborhoods: b.neighborhoods.features.map((f) => f.properties.name),
         sample: b.attractions.slice(0, 5).map((a) => `${a.name} — ${a.description.slice(0, 80)}`),
+        notes: b.notes,
         bytes: JSON.stringify(b).length,
       },
       null,

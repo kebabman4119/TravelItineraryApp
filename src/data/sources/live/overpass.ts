@@ -166,8 +166,12 @@ interface Kind {
 const v = (typical: number, min: number, max: number): VisitDuration => ({ typical, min, max });
 
 /** Pure: which kind of attraction an OSM element is, or undefined to skip it. */
+/** Working buildings that happen to be historic: not sights unless tagged for tourism. */
+const NOT_SIGHTS = /^(townhall|courthouse|police|fire_station|school|college|university|hospital|clinic|bank|post_office|library|prison|embassy)$/;
+
 export function classify(tags: Record<string, string>): Kind | undefined {
   const t = tags.tourism, h = tags.historic, a = tags.amenity, l = tags.leisure, s = tags.shop;
+  if (!t && (tags.office || tags.government || (a && NOT_SIGHTS.test(a)))) return undefined;
   if (t === 'museum') {
     const art = tags.museum === 'art';
     return { key: 'museum', label: art ? 'Art museum' : 'Museum', categories: art ? ['museums', 'art'] : ['museums', 'history'], visit: v(75, 40, 150), cost: 2, indoor: true, weight: 1.5 };

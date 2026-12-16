@@ -25,6 +25,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
   const [loading, setLoading] = useState<string>();
   const [progress, setProgress] = useState('');
   const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
   const lastSearch = useRef(0);
 
   const seeds = destinations.filter((d) => d.origin !== 'osm');
@@ -55,6 +56,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
     setProgress('Starting…');
     try {
       const b = await prepareLiveCity(city, setProgress, force);
+      setNotice(b.notes?.length ? `${b.destination.name} loaded with gaps: ${b.notes.join(' ')}` : undefined);
       setResults(undefined);
       setQuery('');
       onLoaded(b.destination);
@@ -94,6 +96,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
         </View>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {notice && !loading ? <Text style={styles.notice}>{notice}</Text> : null}
 
       {results && !loading ? (
         <View style={styles.results}>
@@ -149,6 +152,7 @@ const styles = StyleSheet.create({
   progress: { flexDirection: 'row', alignItems: 'center', marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: colors.surface },
   progressText: { marginLeft: 8, color: colors.text, fontSize: 13, flex: 1 },
   error: { marginTop: 8, color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, fontSize: 13 },
+  notice: { marginTop: 8, color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 8, padding: 8, fontSize: 12 },
   results: { marginTop: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden' },
   result: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: '#fff' },
   resultName: { fontSize: 15, fontWeight: '600', color: colors.text },

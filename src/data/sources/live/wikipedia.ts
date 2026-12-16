@@ -11,6 +11,8 @@ export interface WikiSummary {
   thumbnail?: string;
   /** Article URL, for credit. */
   url: string;
+  /** Wikipedia language the text is in. */
+  lang: string;
 }
 
 /** "pt:Torre de Belém" -> { lang: 'pt', title: 'Torre de Belém' } */
@@ -78,6 +80,7 @@ export function parseExtracts(json: QueryJson, lang: string, requested: string[]
       extract: cleanExtract(page.extract),
       thumbnail: page.thumbnail?.source,
       url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`,
+      lang,
     });
   }
   return out;

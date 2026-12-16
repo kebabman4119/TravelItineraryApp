@@ -44,6 +44,8 @@ export interface LiveCityBundle {
   neighborhoods: NeighborhoodCollection;
   /** ISO time the data was fetched. */
   fetchedAt: string;
+  /** Parts that couldn't be loaded (e.g. neighborhoods), in plain language. */
+  notes?: string[];
 }
 
 const KEY_INDEX = 'live:index';
@@ -121,7 +123,8 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
   onProgress('Finding the local time zone…');
   const timeZone = await timeZoneFor(city);
 
-  onProgress('Finding sights on OpenStreetMap… (usually 10–30 seconds; the free servers can be slow)');
+  const notes: string[] = [];
+  onProgress('Finding sights on OpenStreetMap… (this can take a minute or two; the free servers are often busy)');
   let sights: OsmElement[];
   try {
     sights = await runOverpass(sightsQuery(city.center, radius));
@@ -134,8 +137,9 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
   let extras: OsmElement[] = [];
   try {
     extras = await runOverpass(extrasQuery(city.center, radius));
-  } catch {
-    /* optional: the day can still be planned from the sights */
+  } catch (e) {
+    // Optional: the day can still be planned from the sights.
+    notes.push(`Food, nightlife and stations couldn't load: ${(e as Error).message}`);
   }
   const elements = [...sights, ...extras];
   const { items: attractions, wiki } = parseAttractions(elements, id, city.name);
@@ -147,10 +151,19 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
   onProgress('Finding neighborhoods…');
   let areas = parseAreas([], id, city.name);
   try {
-    const ids = pickAreaIds(await runOverpass(areasListQuery(city.center, radius), 30_000));
-    if (ids.length) areas = parseAreas(await runOverpass(areasGeometryQuery(ids), 40_000), id, city.name);
-  } catch {
-    /* neighborhoods are optional */
+    const list = await runOverpass(areasListQuery(city.center, radius), 45_000);
+    const ids = pickAreaIds(list);
+    if (!ids.length) {
+      const levels = [...new Set(list.map((e) => e.tags?.place ?? `admin_level ${e.tags?.admin_level}`))].join(', ');
+      notes.push(`No usable neighborhood outlines on OpenStreetMap near the center (found ${list.length}: ${levels || 'none'}).`);
+    } else {
+      const geo = await runOverpass(areasGeometryQuery(ids), 60_000);
+      areas = parseAreas(geo, id, city.name);
+      if (!areas.items.length) notes.push(`Neighborhood outlines came back incomplete (${geo.length} areas, none closed).`);
+    }
+  } catch (e) {
+    // Neighborhoods are optional.
+    notes.push(`Neighborhoods couldn't load: ${(e as Error).message}`);
   }
 
   onProgress('Adding descriptions and photos from Wikipedia…');
@@ -160,7 +173,8 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
   for (const a of attractions) {
     const s = summaries.get(a.id);
     if (!s) continue;
-    a.description = s.extract;
+    // Only English text replaces the generic line; other languages still give a photo.
+    if (s.lang === 'en') a.description = s.extract;
     if (s.thumbnail) {
       a.photoUrl = s.thumbnail;
       a.photoCredit = 'Image via Wikipedia';
@@ -169,7 +183,7 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
   }
   for (const f of areas.items) {
     const s = summaries.get(f.properties.id);
-    if (s) f.properties.description = s.extract;
+    if (s?.lang === 'en') f.properties.description = s.extract;
   }
 
   // Which neighborhood each place sits in, and which areas have sights.
@@ -193,7 +207,7 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
     bbox: city.bbox,
     defaultZoom: 14,
     presetPoints,
-    summary: summaries.get(id)?.extract ?? `${city.label}. Places from OpenStreetMap.`,
+    summary: summaries.get(id)?.lang === 'en' ? summaries.get(id)!.extract : `${city.label}. Places from OpenStreetMap.`,
     sampleData: false,
     origin: 'osm',
     osmRef: city.osmRef,
@@ -213,5 +227,6 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
       features: areas.items,
     },
     fetchedAt: new Date().toISOString(),
+    notes,
   };
 }

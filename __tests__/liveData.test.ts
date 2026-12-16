@@ -113,6 +113,10 @@ describe('Overpass places', () => {
     expect(classify({ amenity: 'marketplace' })!.mealStop).toBe(true);
     expect(classify({ amenity: 'nightclub' })!.categories).toEqual(['nightlife']);
     expect(classify({ shop: 'supermarket' })).toBeUndefined();
+    // Historic buildings still used as offices aren't sights.
+    expect(classify({ historic: 'building', office: 'government', name: 'Junta de Freguesia do Bonfim', wikidata: 'Q5' })).toBeUndefined();
+    expect(classify({ historic: 'yes', amenity: 'townhall' })).toBeUndefined();
+    expect(classify({ historic: 'yes', amenity: 'townhall', tourism: 'attraction' })).toBeDefined();
   });
 
   it('turns elements into attractions: deduped, hours parsed or marked unknown', () => {
@@ -254,7 +258,9 @@ describe('loading a live city', () => {
     const steps: string[] = [];
     const b = await prepareLiveCity(PORTO, (s) => steps.push(s));
     expect(b.destination).toMatchObject({ id: 'osm-r1407', timeZone: 'Europe/Lisbon', origin: 'osm', sampleData: false });
-    expect(b.destination.summary).toContain('Porto is a notable place');
+    // The city's only article is Portuguese: keep the English generic line, never mix languages.
+    expect(b.destination.summary).toBe('Porto, Portugal. Places from OpenStreetMap.');
+    expect(b.notes).toEqual([]);
     expect(b.attractions.find((a) => a.name === 'Serralves Museum')).toMatchObject({
       description: 'Serralves is a notable place in Porto.', photoUrl: 'https://img/Serralves.jpg', photoCredit: 'Image via Wikipedia',
     });
