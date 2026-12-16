@@ -7,7 +7,7 @@
 import { useNetInfo } from '@react-native-community/netinfo';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
 import { EnrichmentNote } from '../src/components/EnrichmentNote';
@@ -19,8 +19,13 @@ import { googleMapsLinks } from '../src/core/googleMaps';
 import { liveStatus } from '../src/core/live';
 import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
+import { formatMoney } from '../src/core/tripExtras';
 import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg } from '../src/core/types';
+import { StopNotes } from '../src/components/StopNotes';
+import { buildTimeline, noteIsEmpty } from '../src/core/tripExtras';
 import { config } from '../src/services/config';
+import { shareTrip } from '../src/services/shareTrip';
+import { useExtras } from '../src/state/ExtrasContext';
 import { useTrip } from '../src/state/TripContext';
 import { useLiveClock } from '../src/state/useLiveClock';
 import { useStreetRoutes } from '../src/state/useStreetRoutes';
@@ -56,6 +61,9 @@ export default function Plan() {
   const live = useMemo(() => (plan ? liveStatus(plan, trip.doneIds, clock.now) : undefined), [plan, trip.doneIds, clock.now]);
   const net = useNetInfo();
   const street = useStreetRoutes(plan, trip.streetLegs, trip.addStreetLegs);
+  const ex = useExtras();
+  const [openNotes, setOpenNotes] = useState<string[]>([]);
+  const [includeMoney, setIncludeMoney] = useState(false);
 
   if (!settings || !plan || !data || !mapData || !live) {
     return (
@@ -68,6 +76,14 @@ export default function Plan() {
   const nb = (id?: string) =>
     id ? data.neighborhoods.features.find((f) => f.properties.id === id)?.properties : undefined;
   const deadline = settings.deadline;
+  const reservations = buildTimeline(plan, ex.extras.reservations).flatMap((e) => (e.kind === 'reservation' ? [e] : []));
+  // Each reservation sits before the first stop that starts after it; later ones go at the end.
+  const resBefore = (idx: number) =>
+    reservations.filter((r) => {
+      const first = plan.stops.findIndex((st) => toMinutes(st.arrive) > r.at);
+      return (first === -1 ? plan.stops.length : first) === idx;
+    });
+  const spent = ex.extras.expenses.reduce((n, e) => n + e.amountCents, 0);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -144,6 +160,23 @@ export default function Plan() {
         </View>
       ) : null}
 
+      <View style={styles.actions}>
+        <SmallButton title={`💶 Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
+        <SmallButton title={`📌 Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
+        <SmallButton
+          title={Platform.OS === 'web' ? '⬇ Save a shareable page' : '↗ Share plan'}
+          onPress={async () => {
+            const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras, includeMoney });
+            setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason);
+          }}
+        />
+      </View>
+      {ex.extras.expenses.length ? (
+        <Pressable onPress={() => setIncludeMoney((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: includeMoney }}>
+          <Text style={styles.small}>{includeMoney ? '☑' : '☐'} Include who owes whom when sharing</Text>
+        </Pressable>
+      ) : null}
+
       <View style={styles.timeline}>
         <Row time={settings.startTime} title={`Start at ${settings.startPointName}`} dot={colors.text} />
         {plan.stops.map((st, idx) => {
@@ -154,6 +187,7 @@ export default function Plan() {
           const isCurrent = live.phase === 'in-progress' && live.currentIndex === idx;
           return (
             <View key={st.attractionId}>
+              {resBefore(idx).map((r) => <ReservationRow key={r.reservation.id} entry={r} nameOf={(id) => byId.get(id)?.name ?? id} />)}
               <Leg leg={st.legIn} nb={nb} />
               <View style={[styles.stop, isCurrent && styles.current, isDone && { opacity: 0.55 }]}>
                 <Text style={styles.time}>{st.arrive}</Text>
@@ -173,7 +207,18 @@ export default function Plan() {
                     {st.suggested ? ' · suggested' : ''}
                   </Text>
                   {area ? <CautionBadge neighborhood={area} compact /> : null}
+                  {!openNotes.includes(st.attractionId) && !noteIsEmpty(ex.noteFor(st.attractionId)) ? (
+                    <Text style={styles.noteLine} numberOfLines={2}>
+                      📝 {ex.noteFor(st.attractionId).text.trim() || `${ex.noteFor(st.attractionId).links.length} link(s), ${ex.noteFor(st.attractionId).checklist.length} checklist item(s)`}
+                    </Text>
+                  ) : null}
+                  {openNotes.includes(st.attractionId) ? <StopNotes attractionId={st.attractionId} name={a.name} /> : null}
                   <View style={styles.editRow}>
+                    <EditButton
+                      label={openNotes.includes(st.attractionId) ? 'Hide notes' : noteIsEmpty(ex.noteFor(st.attractionId)) ? 'Notes' : 'Notes ✎'}
+                      a11y={`Notes, links and checklist for ${a.name}`}
+                      onPress={() => setOpenNotes((cur) => (cur.includes(st.attractionId) ? cur.filter((i) => i !== st.attractionId) : [...cur, st.attractionId]))}
+                    />
                     {live.phase !== 'not-trip-day' ? (
                       <EditButton
                         label={isDone ? 'Undo done' : 'Done ✓'}
@@ -222,6 +267,7 @@ export default function Plan() {
             </View>
           );
         })}
+        {resBefore(plan.stops.length).map((r) => <ReservationRow key={r.reservation.id} entry={r} nameOf={(id) => byId.get(id)?.name ?? id} />)}
         {plan.returnLeg && deadline ? (
           <>
             <Leg leg={plan.returnLeg} nb={nb} />
@@ -266,6 +312,21 @@ export default function Plan() {
       <View style={{ height: 12 }} />
       <PrimaryButton title="Keep swiping" variant="outline" onPress={() => router.back()} />
     </ScrollView>
+  );
+}
+
+function ReservationRow({ entry, nameOf }: { entry: Extract<ReturnType<typeof buildTimeline>[number], { kind: 'reservation' }>; nameOf: (id: string) => string }) {
+  const r = entry.reservation;
+  return (
+    <View style={styles.resRow} accessibilityLabel={`Reservation ${r.title} at ${r.time}`}>
+      <Text style={styles.time}>{r.time}</Text>
+      <View style={[styles.dotSmall, { backgroundColor: '#7A4EB3' }]} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.stopName}>📌 {r.title}</Text>
+        <Text style={styles.stopMeta}>{formatDuration(r.durationMinutes)}{r.confirmation ? ` · ${r.confirmation}` : ''}</Text>
+        {entry.conflictsWith.length ? <Text style={styles.resWarn}>Overlaps with {entry.conflictsWith.map(nameOf).join(', ')}</Text> : null}
+      </View>
+    </View>
   );
 }
 
@@ -377,6 +438,10 @@ function SmallButton({ title, onPress }: { title: string; onPress: () => void })
 }
 
 const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 },
+  noteLine: { marginTop: 4, color: colors.muted, fontSize: 13 },
+  resRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8, backgroundColor: '#F4EEFA', borderRadius: 10, marginVertical: 4, paddingRight: 8 },
+  resWarn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 6, padding: 4, fontSize: 12, marginTop: 4, alignSelf: 'flex-start' },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },

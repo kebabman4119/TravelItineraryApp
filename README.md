@@ -169,6 +169,28 @@ On the trip date the plan screen shows a live card, using the destination's loca
 
 The logic is `liveStatus` in `src/core/live.ts`, with unit tests.
 
+## Notes, budget, reservations and sharing
+
+All of this is saved on the device per trip day (no accounts, works offline) and costs nothing.
+
+- **Notes, links and a checklist** on every stop: tap *Notes* on a stop in "Your day". Only web links (http/https) are accepted.
+- **Budget and expenses** (*Budget* button): add people, a total budget, and expenses with who paid and who shares. Amounts are kept in whole cents so splits always add up. The screen shows what is left, warns when you are close to or over budget, and lists who pays whom to settle up with the fewest payments.
+- **Reservations** (*Reservations* button): a name, a time (local to the city), a length and an optional confirmation code. They appear on the timeline; the planner doesn't move your stops, it shows which ones a reservation overlaps.
+- **Sharing**: on the web the button saves one self-contained page that opens in any browser, even offline. In Expo Go it opens the phone's share sheet with the plan as text. Nothing is uploaded. A live link that updates for other people would need a server, so it isn't included. "Who owes whom" is only shared if you tick the box.
+
+## Cities that load instantly
+
+Popular cities can ship inside the app so they don't depend on the free OpenStreetMap servers (which are often busy). Download them once, when the servers are healthy:
+
+```
+npm run prebuild:cities                       # the whole list in __tests__/prebuild.network.test.ts
+PREBUILD_ONLY="Toronto,Porto" npm run prebuild:cities   # just some (use PowerShell: $env:PREBUILD_ONLY="Toronto"; npm run ...)
+```
+
+It writes `src/data/prebuilt/*.json` and updates `src/data/prebuilt/index.ts`; cities already downloaded are skipped (set `PREBUILD_FORCE=1` to redo). Commit those files. The app uses a shipped copy the first time you pick the city and saves it on the device; it only goes online for a city that isn't shipped, or if you ask for a refresh.
+
+When live loading is needed, the app tries three free servers and waits and retries (4 s, then 10 s) before giving up.
+
 ## Add a new destination
 
 Any city can be searched in the app (see [Any city](#any-city-live-data)). To add a **curated** city, with hand-checked places and cited neighborhood safety guidance like Lisbon and Key West:

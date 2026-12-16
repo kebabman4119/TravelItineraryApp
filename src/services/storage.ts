@@ -16,6 +16,8 @@ export const StorageKeys = {
   streetRoutes: 'street-routes',
   /** Stops ticked off in live mode. */
   progress: 'progress',
+  /** Notes, expenses, people and reservations for one trip day (destination + date). */
+  extras: (destinationId: string, date: string) => `extras:${destinationId}|${date}`,
   /** Last good forecast per destination and date (works offline). */
   weather: (destinationId: string, date: string) => `weather:${destinationId}:${date}`,
   /** Last loaded destination data (attractions, neighborhoods) for offline use. */
