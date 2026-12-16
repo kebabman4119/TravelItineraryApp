@@ -342,7 +342,7 @@ out tags;`;
 export function areasGeometryQuery(ids: number[]): string {
   return `[out:json][timeout:30];
 rel(id:${ids.join(',')});
-out tags geom;`;
+out geom;`; // not "out tags geom": the tags-only verbosity drops the members, and with them the outlines
 }
 
 /**

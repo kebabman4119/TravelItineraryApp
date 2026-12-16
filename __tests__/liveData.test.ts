@@ -4,6 +4,7 @@ import { prepareLiveCity, savedLiveCities } from '../src/data/sources/live/liveC
 import { parseSearch, searchUrl, type CityResult } from '../src/data/sources/live/nominatim';
 import {
   assembleRings,
+  areasGeometryQuery,
   boxAround,
   classify,
   extrasQuery,
@@ -163,6 +164,13 @@ describe('Overpass neighborhoods', () => {
     const parishes = Array.from({ length: 19 }, (_, i) => a(100 + i, { admin_level: '8' }));
     const estates = Array.from({ length: 5 }, (_, i) => a(200 + i, { place: 'neighbourhood' }));
     expect(pickAreaIds([...estates, ...parishes, a(300, { admin_level: '7' })])).toHaveLength(19);
+  });
+
+  it('asks for member geometry (body verbosity), or no outlines come back', () => {
+    const q = areasGeometryQuery([3372413, 5]);
+    expect(q).toContain('rel(id:3372413,5);');
+    expect(q).toMatch(/out geom;/);
+    expect(q).not.toMatch(/out tags/);
   });
 
   it('joins ways into closed rings, reversing where needed', () => {
