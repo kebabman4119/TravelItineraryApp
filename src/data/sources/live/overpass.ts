@@ -21,7 +21,7 @@ import type {
   VisitDuration,
 } from '../../../core/types';
 import { config } from '../../../services/config';
-import { fetchJson } from './http';
+import { fetchJson } from '../../../services/http';
 
 export interface OsmElement {
   type: 'node' | 'way' | 'relation';
@@ -124,15 +124,10 @@ export function sightsQuery(center: LatLng, radiusMeters: number): string {
 out tags center;`;
 }
 
-/** Food, nightlife (closer in) and start/return points. Optional: the city still works without them. */
-export function extrasQuery(center: LatLng, radiusMeters: number): string {
-  const near = boxAround(center, radiusMeters * NEAR_FACTOR);
+/** Start and return points: airports, ferry or cruise terminals, stations. Needed to set up a trip, so loaded with the sights. */
+export function presetsQuery(center: LatLng, radiusMeters: number): string {
   const far = boxAround(center, radiusMeters);
   return `[out:json][timeout:30];
-nwr["amenity"~"^(restaurant|cafe|food_court)$"]["name"](${near});
-out tags center 120;
-nwr["amenity"~"^(bar|pub|nightclub)$"]["name"](${near});
-out tags center 50;
 (
   nwr["aeroway"="aerodrome"]["iata"](${boxAround(center, 40_000)});
   nwr["amenity"="ferry_terminal"]["name"](${far});
@@ -140,6 +135,16 @@ out tags center 50;
   nwr["amenity"="bus_station"]["name"](${far});
 );
 out tags center 40;`;
+}
+
+/** Restaurants, cafés and bars (closer in). Loaded in the background after the city is usable. */
+export function foodQuery(center: LatLng, radiusMeters: number): string {
+  const near = boxAround(center, radiusMeters * NEAR_FACTOR);
+  return `[out:json][timeout:30];
+nwr["amenity"~"^(restaurant|cafe|food_court)$"]["name"](${near});
+out tags center 120;
+nwr["amenity"~"^(bar|pub|nightclub)$"]["name"](${near});
+out tags center 50;`;
 }
 
 export const elementRef = (e: OsmElement) => `${e.type}/${e.id}`;

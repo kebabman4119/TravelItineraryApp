@@ -12,6 +12,8 @@ export const StorageKeys = {
   itinerary: 'itinerary',
   /** Pins, removals and the user's own order, so an edited plan survives a restart. */
   edits: 'edits',
+  /** Street walking routes already fetched (see services/streetRoutes.ts). */
+  streetRoutes: 'street-routes',
   /** Stops ticked off in live mode. */
   progress: 'progress',
   /** Last good forecast per destination and date (works offline). */

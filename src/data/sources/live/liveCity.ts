@@ -6,16 +6,17 @@
  * offline. Seed cities (Lisbon, Key West) never come through here.
  */
 import { pointInArea } from '../../../core/geo';
-import type { Attraction, Destination, NeighborhoodCollection } from '../../../core/types';
+import type { Attraction, Destination, NeighborhoodCollection, NeighborhoodFeature } from '../../../core/types';
 import { config } from '../../../services/config';
 import { loadJson, removeKey, saveJson } from '../../../services/storage';
-import { fetchJson } from './http';
+import { fetchJson } from '../../../services/http';
 import type { CityResult } from './nominatim';
 import {
   areasGeometryQuery,
   areasListQuery,
   describeAreas,
-  extrasQuery,
+  foodQuery,
+  presetsQuery,
   parseAreas,
   parseAttractions,
   parsePresetPoints,
@@ -47,6 +48,11 @@ export interface LiveCityBundle {
   fetchedAt: string;
   /** Parts that couldn't be loaded (e.g. neighborhoods), in plain language. */
   notes?: string[];
+  /**
+   * Parts still to load in the background after the city became usable:
+   * "food" (restaurants, cafés, bars) and "areas" (neighborhood outlines).
+   */
+  pending?: ('food' | 'areas')[];
 }
 
 const KEY_INDEX = 'live:index';
@@ -98,17 +104,44 @@ async function timeZoneFor(city: CityResult): Promise<string> {
 
 export type Progress = (step: string) => void;
 
+// ---------- Background enrichment: who is running, who is listening ----------
+
+type Listener = (cityId: string) => void;
+const listeners = new Set<Listener>();
+const running = new Map<string, Promise<void>>();
+const attempted = new Set<string>();
+
+/** Be told when a city's saved data changed (or a background load started or finished). */
+export function subscribeLiveUpdates(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+const emit = (id: string) => listeners.forEach((fn) => fn(id));
+export const isEnriching = (id: string) => running.has(id);
+/** For tests: forget which cities already tried to finish loading this session. */
+export function resetLiveSession() {
+  attempted.clear();
+}
+/** Resolves when the city's background loading is done (immediately if there is none). */
+export const waitForEnrichment = (id: string) => running.get(id) ?? Promise.resolve();
+
 /**
- * Load a city: the saved copy if it is recent (unless `force`), otherwise
- * fresh from the live services. Throws a readable Error if it can't.
+ * Load a city so it can be planned with. This is the quick part: sights,
+ * start/return points, time zone and Wikipedia text and photos. Restaurants and
+ * neighborhoods continue in the background (see `enrich`); the city's saved data
+ * updates when they arrive. Throws a readable Error if the core part can't load.
  */
 export async function prepareLiveCity(city: CityResult, onProgress: Progress = () => {}, force = false): Promise<LiveCityBundle> {
   const saved = await loadSavedCity(city.id);
-  if (saved && !force && isFresh(saved.fetchedAt)) return saved;
+  if (saved && !force && isFresh(saved.fetchedAt)) {
+    if (saved.pending?.length) startEnrichment(city);
+    return saved;
+  }
 
   try {
-    const bundle = await fetchLiveCity(city, onProgress);
+    const bundle = await fetchCore(city, onProgress);
     await remember(bundle, city);
+    startEnrichment(city, true);
     return bundle;
   } catch (e) {
     // No signal or a busy server: an older saved copy is better than nothing.
@@ -117,15 +150,32 @@ export async function prepareLiveCity(city: CityResult, onProgress: Progress = (
   }
 }
 
-async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<LiveCityBundle> {
+/** Continue loading a saved city's missing parts, once per app session. */
+export function startEnrichment(city: CityResult, again = false): void {
+  if (running.has(city.id) || (!again && attempted.has(city.id))) return;
+  attempted.add(city.id);
+  const job = enrich(city)
+    .catch(() => undefined)
+    .finally(() => {
+      running.delete(city.id);
+      emit(city.id);
+    });
+  running.set(city.id, job);
+  emit(city.id);
+}
+
+async function fetchCore(city: CityResult, onProgress: Progress): Promise<LiveCityBundle> {
   const id = city.id;
   const radius = config.liveRadiusMeters;
-
-  onProgress('Finding the local time zone…');
-  const timeZone = await timeZoneFor(city);
-
   const notes: string[] = [];
-  onProgress('Finding sights on OpenStreetMap… (this can take a minute or two; the free servers are often busy)');
+
+  onProgress('Finding sights on OpenStreetMap… (this can take a minute; the free servers are often busy)');
+  // Time zone, sights and start/return points don't depend on each other.
+  const tzP = timeZoneFor(city);
+  const presetsP = runOverpass(presetsQuery(city.center, radius)).then(
+    (ok) => ({ ok, err: undefined as unknown }),
+    (err: unknown) => ({ ok: [] as OsmElement[], err }),
+  );
   let sights: OsmElement[];
   try {
     sights = await runOverpass(sightsQuery(city.center, radius));
@@ -134,50 +184,16 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
       `OpenStreetMap's free place servers are busy right now, so ${city.name} couldn't load. Try again in a few minutes. (${(e as Error).message})`,
     );
   }
-  // Neighborhood list and extras don't depend on each other: ask for both at once.
-  const areaListP = runOverpass(areasListQuery(city.center, radius), 45_000).then(
-    (ok) => ({ ok, err: undefined as unknown }),
-    (err: unknown) => ({ ok: [] as OsmElement[], err }),
-  );
-  onProgress('Finding food, nightlife, stations and neighborhoods…');
-  let extras: OsmElement[] = [];
-  try {
-    extras = await runOverpass(extrasQuery(city.center, radius));
-  } catch (e) {
-    // Optional: the day can still be planned from the sights.
-    notes.push(`Food, nightlife and stations couldn't load: ${(e as Error).message}`);
-  }
-  const elements = [...sights, ...extras];
-  const { items: attractions, wiki } = parseAttractions(elements, id, city.name);
+  const { items: attractions, wiki } = parseAttractions(sights, id, city.name);
   if (attractions.length < LIVE_TUNING.minAttractions) {
     throw new Error(`Only ${attractions.length} places found near the center of ${city.name} on OpenStreetMap. Try a larger town or city nearby.`);
   }
-  const presetPoints = parsePresetPoints(elements, id, city.center, city.name);
-
-  onProgress('Finding neighborhoods…');
-  let areas = parseAreas([], id, city.name);
-  try {
-    const listRes = await areaListP;
-    if (listRes.err) throw listRes.err;
-    const list = listRes.ok;
-    const ids = pickAreaIds(list);
-    if (!ids.length) {
-      const levels = [...new Set(list.map((e) => e.tags?.place ?? `admin_level ${e.tags?.admin_level}`))].join(', ');
-      notes.push(`No usable neighborhood outlines on OpenStreetMap near the center (found ${list.length}: ${levels || 'none'}).`);
-    } else {
-      const geo = await runOverpass(areasGeometryQuery(ids), 60_000);
-      areas = parseAreas(geo, id, city.name);
-      if (!areas.items.length) notes.push(`Neighborhood outlines came back incomplete (${geo.length} areas, none closed). ${describeAreas(geo)}`);
-    }
-  } catch (e) {
-    // Neighborhoods are optional.
-    notes.push(`Neighborhoods couldn't load: ${(e as Error).message}`);
-  }
 
   onProgress('Adding descriptions and photos from Wikipedia…');
-  const refs = new Map([...wiki, ...areas.wiki]);
+  const refs = new Map(wiki);
   if (city.wikipedia) refs.set(id, { wikipedia: city.wikipedia });
-  const summaries = await wikiSummaries(refs);
+  const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs), presetsP, tzP]);
+  if (presets.err) notes.push(`Airports and stations couldn't load: ${(presets.err as Error).message}`);
   for (const a of attractions) {
     const s = summaries.get(a.id);
     if (!s) continue;
@@ -187,21 +203,6 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
       a.photoUrl = s.thumbnail;
       a.photoCredit = 'Image via Wikipedia';
     }
-    a.source = { ...a.source, kind: 'osm-overpass' };
-  }
-  for (const f of areas.items) {
-    const s = summaries.get(f.properties.id);
-    if (s?.lang === 'en') f.properties.description = s.extract;
-  }
-
-  // Which neighborhood each place sits in, and which areas have sights.
-  for (const a of attractions) {
-    const f = areas.items.find((n) => pointInArea(a.location, n.geometry));
-    if (f) a.neighborhoodId = f.properties.id;
-  }
-  for (const f of areas.items) {
-    const n = attractions.filter((a) => a.neighborhoodId === f.properties.id && a.categories[0] !== 'food').length;
-    f.properties.interesting = n >= 3;
   }
 
   const destination: Destination = {
@@ -214,7 +215,7 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
     center: city.center,
     bbox: city.bbox,
     defaultZoom: 14,
-    presetPoints,
+    presetPoints: parsePresetPoints(presets.ok, id, city.center, city.name),
     summary: summaries.get(id)?.lang === 'en' ? summaries.get(id)!.extract : `${city.label}. Places from OpenStreetMap.`,
     sampleData: false,
     origin: 'osm',
@@ -232,9 +233,93 @@ async function fetchLiveCity(city: CityResult, onProgress: Progress): Promise<Li
         disclaimer:
           'Area outlines come from OpenStreetMap. No safety guidance has been checked for them, and none is ever based on demographic data. Conditions change: check current local advice and use your own judgment.',
       },
-      features: areas.items,
+      features: [],
     },
     fetchedAt: new Date().toISOString(),
     notes,
+    pending: ['food', 'areas'],
   };
+}
+
+/** Pure: which neighborhood each place sits in, and which areas have enough sights to count as "interesting". */
+export function assignAreas(attractions: Attraction[], areas: NeighborhoodFeature[]): void {
+  for (const a of attractions) {
+    const f = areas.find((n) => pointInArea(a.location, n.geometry));
+    a.neighborhoodId = f?.properties.id;
+  }
+  for (const f of areas) {
+    const n = attractions.filter((a) => a.neighborhoodId === f.properties.id && a.categories[0] !== 'food').length;
+    f.properties.interesting = n >= 3;
+  }
+}
+
+/** Restaurants and neighborhoods, merged into the saved city. Never removes places the user may already have swiped. */
+async function enrich(city: CityResult): Promise<void> {
+  const id = city.id;
+  const saved = await loadSavedCity(id);
+  if (!saved?.pending?.length) return;
+  const radius = config.liveRadiusMeters;
+  const todo = new Set(saved.pending);
+  const notes: string[] = [];
+  const attractions = [...saved.attractions];
+  let areas = saved.neighborhoods.features;
+
+  const ask = (q: string, timeout?: number) =>
+    runOverpass(q, timeout).then(
+      (ok) => ({ ok, err: undefined as unknown }),
+      (err: unknown) => ({ ok: [] as OsmElement[], err }),
+    );
+  const foodP = todo.has('food') ? ask(foodQuery(city.center, radius)) : undefined;
+  const listP = todo.has('areas') ? ask(areasListQuery(city.center, radius), 45_000) : undefined;
+
+  if (foodP) {
+    const r = await foodP;
+    if (r.err) notes.push(`Restaurants and bars couldn't load: ${(r.err as Error).message}`);
+    else {
+      const have = new Set(attractions.map((a) => a.id));
+      attractions.push(...parseAttractions(r.ok, id, city.name, { max: 30, perCategory: 15 }).items.filter((a) => !have.has(a.id)));
+      todo.delete('food');
+    }
+  }
+
+  if (listP) {
+    const r = await listP;
+    if (r.err) notes.push(`Neighborhoods couldn't load: ${(r.err as Error).message}`);
+    else {
+      const ids = pickAreaIds(r.ok);
+      if (!ids.length) {
+        const levels = [...new Set(r.ok.map((e) => e.tags?.place ?? `admin_level ${e.tags?.admin_level}`))].join(', ');
+        notes.push(`No usable neighborhood outlines on OpenStreetMap near the center (found ${r.ok.length}: ${levels || 'none'}).`);
+        todo.delete('areas'); // nothing to retry
+      } else {
+        try {
+          const geo = await runOverpass(areasGeometryQuery(ids), 60_000);
+          const parsed = parseAreas(geo, id, city.name);
+          if (!parsed.items.length) {
+            notes.push(`Neighborhood outlines came back incomplete (${geo.length} areas, none closed). ${describeAreas(geo)}`);
+          } else {
+            const summaries = await wikiSummaries(parsed.wiki);
+            for (const f of parsed.items) {
+              const s = summaries.get(f.properties.id);
+              if (s?.lang === 'en') f.properties.description = s.extract;
+            }
+            areas = parsed.items;
+            todo.delete('areas');
+          }
+        } catch (e) {
+          notes.push(`Neighborhoods couldn't load: ${(e as Error).message}`);
+        }
+      }
+    }
+  }
+
+  assignAreas(attractions, areas);
+  const bundle: LiveCityBundle = {
+    ...saved,
+    attractions,
+    neighborhoods: { ...saved.neighborhoods, features: areas },
+    notes: [...(saved.notes ?? []).filter((n) => !/^(Restaurants|Neighborhoods|No usable|Neighborhood outlines)/.test(n)), ...notes],
+    pending: [...todo],
+  };
+  await remember(bundle, city);
 }

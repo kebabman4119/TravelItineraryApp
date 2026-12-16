@@ -6,7 +6,16 @@ import { liveAttractionSource, liveDestinationCatalog, liveNeighborhoodSource } 
 
 export * from './types';
 export { seedDestinationCatalog } from './seedSource';
-export { LIVE_DISCLAIMER, prepareLiveCity, savedLiveCities, searchCities, type CityResult } from './live';
+export {
+  isEnriching,
+  LIVE_DISCLAIMER,
+  prepareLiveCity,
+  savedLiveCities,
+  searchCities,
+  subscribeLiveUpdates,
+  waitForEnrichment,
+  type CityResult,
+} from './live';
 
 /**
  * The cities the app knows: the curated seed cities first, then any city the

@@ -16,6 +16,7 @@
 import { pointInArea } from './geo';
 import { openIntervals } from './hours';
 import { estimateLeg, type RouteOptions } from './routing';
+import { applyStreetRoute, streetKey, type StreetLeg } from './streetRoutes';
 import { DUSK_MINUTES, eligibleForTrip, scoreAttraction, scoreContextFrom, walkingKm } from './scoring';
 import { effectiveEndMinutes, fromMinutes, toMinutes } from './time';
 import type {
@@ -68,6 +69,8 @@ export interface PlanInput {
    * cost least, and only drops stops (from the end) if the plan stops working.
    */
   manualOrder?: string[];
+  /** Real walking routes by streetKey (see streetRoutes.ts). They replace the estimate for that walk. */
+  streetLegs?: ReadonlyMap<string, StreetLeg>;
   now?: Date;
 }
 
@@ -124,6 +127,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
         neighborhoods,
       };
       l = estimateLeg(from, pointOf(from), to, pointOf(to), opts);
+      if (input.streetLegs?.size && l.points) l = applyStreetRoute(l, input.streetLegs.get(streetKey(l.points)), opts.avoid, neighborhoods);
       legCache.set(key, l);
     }
     return l;

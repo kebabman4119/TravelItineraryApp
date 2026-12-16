@@ -4,7 +4,7 @@
  * ids per request). English first; otherwise the article in the tag's language.
  */
 import type { WikiRef } from './overpass';
-import { fetchJson } from './http';
+import { fetchJson } from '../../../services/http';
 
 export interface WikiSummary {
   extract: string;

@@ -6,7 +6,7 @@
  */
 import type { BBox, LatLng } from '../../../core/types';
 import { config } from '../../../services/config';
-import { fetchJson } from './http';
+import { fetchJson } from '../../../services/http';
 
 export interface CityResult {
   /** App destination id, e.g. "osm-r5400890". */

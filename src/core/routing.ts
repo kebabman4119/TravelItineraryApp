@@ -9,9 +9,8 @@
  *    transit/taxi when allowed, otherwise mark the leg blocked so the scheduler
  *    can say so instead of routing through.
  *
- * A live provider (OpenRouteService / OSRM foot profile) can replace
- * estimateLeg later; it would return real geometry, which the same avoid
- * checks can run against.
+ * Real street routes (OSRM foot profile, see streetRoutes.ts) are laid over
+ * these estimates afterwards, and the same avoid checks run against them.
  */
 import { haversineMeters, pointInArea } from './geo';
 import type { AreaGeometry, LatLng, LegMode, NeighborhoodFeature, Position, RouteLeg, TransportMode, WalkingAbility } from './types';
@@ -199,6 +198,7 @@ export function estimateLeg(fromId: string, from: LatLng, toId: string, to: LatL
     distanceMeters: Math.round(meters * ROUTING.detourFactor),
     durationMinutes: Math.max(1, Math.ceil(minutes)),
     waypoints: detoured ? path.slice(1, -1) : undefined,
+    points: mode === 'walk' ? path : undefined,
     viaNeighborhoodIds: neighborhoodsAlong(path, opts.neighborhoods),
     note: detoured ? 'Detour around a flagged area' : undefined,
   };

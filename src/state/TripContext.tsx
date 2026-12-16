@@ -16,7 +16,9 @@ import {
   undoLastSwipe,
 } from '../core/scoring';
 import type { Attraction, Category, Itinerary, NeighborhoodFeature, PreferenceProfile, SwipeDecision, TripSettings } from '../core/types';
-import { loadDestinationData, type DestinationData } from '../data/sources';
+import { isEnriching, loadDestinationData, subscribeLiveUpdates, type DestinationData } from '../data/sources';
+import { loadSavedStreetRoutes, saveStreetRoutes } from '../services/streetRoutes';
+import type { StreetLeg } from '../core/streetRoutes';
 import { loadJson, saveJson, StorageKeys, tripKey } from '../services/storage';
 import { fetchRainForecast, type RainForecast } from '../services/weather';
 
@@ -53,6 +55,9 @@ interface TripState {
   /** Replace a stop with the next-best option. Returns the replacement's name, if any. */
   swapStop: (plan: Itinerary, attractionId: string) => string | undefined;
   resetOrder: () => void;
+  /** Street walking routes fetched so far, by streetKey. They replace the straight-line estimates. */
+  streetLegs: ReadonlyMap<string, StreetLeg>;
+  addStreetLegs: (entries: [string, StreetLeg][]) => void;
   /** Live mode: stops the user has ticked off. */
   doneIds: string[];
   toggleDone: (attractionId: string) => void;
@@ -62,6 +67,8 @@ interface TripState {
   savedAt?: string;
   /** True if destination data came from the device cache because loading failed. */
   usingCachedData: boolean;
+  /** A searched city is still loading restaurants and neighborhoods in the background. */
+  cityEnriching: boolean;
 }
 
 interface SavedEdits {
@@ -112,8 +119,10 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [manualOrder, setManualOrder] = useState<string[]>();
   const [doneIds, setDoneIds] = useState<string[]>([]);
+  const [streetLegs, setStreetLegs] = useState<ReadonlyMap<string, StreetLeg>>(new Map());
   const [savedAt, setSavedAt] = useState<string>();
   const [usingCachedData, setUsingCachedData] = useState(false);
+  const [cityEnriching, setCityEnriching] = useState(false);
   const loadSeq = useRef(0);
 
   const byId = useMemo(() => new Map((data?.attractions ?? []).map((a) => [a.id, a])), [data]);
@@ -140,6 +149,36 @@ export function TripProvider({ children }: { children: ReactNode }) {
       if (seq === loadSeq.current) setRain(r);
     });
   }, []);
+
+  useEffect(() => {
+    loadSavedStreetRoutes().then((saved) => setStreetLegs((cur) => (cur.size ? new Map([...saved, ...cur]) : saved)));
+  }, []);
+  const addStreetLegs = useCallback((entries: [string, StreetLeg][]) => {
+    if (!entries.length) return;
+    setStreetLegs((cur) => {
+      const next = new Map(cur);
+      entries.forEach(([k, v]) => {
+        next.delete(k);
+        next.set(k, v);
+      });
+      saveStreetRoutes(next);
+      return next;
+    });
+  }, []);
+
+  // A searched city finishes loading restaurants and neighborhoods after it became usable:
+  // swap the new data in (place ids are stable, so swipes and likes stay valid).
+  const destId = settings?.destinationId;
+  useEffect(() => {
+    if (!destId) return;
+    setCityEnriching(isEnriching(destId));
+    return subscribeLiveUpdates((id) => {
+      if (id !== destId) return;
+      const busy = isEnriching(id);
+      setCityEnriching(busy);
+      if (!busy) loadDestinationData(id).then((d) => setData((cur) => (cur?.destination.id === id ? d : cur))).catch(() => undefined);
+    });
+  }, [destId]);
 
   // Restore the last trip on launch.
   useEffect(() => {
@@ -221,7 +260,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const sunsetMinutes = rain.sunsetMinutes ?? DEFAULT_SUNSET_MINUTES;
   const buildPlan = useCallback(() => {
     if (!settings || !data) return undefined;
-    const plan = buildItinerary({
+    const input = {
       settings,
       attractions: data.attractions,
       neighborhoods: data.neighborhoods.features,
@@ -231,10 +270,17 @@ export function TripProvider({ children }: { children: ReactNode }) {
       pinnedIds,
       removedIds,
       manualOrder,
-    });
+    };
+    let plan = buildItinerary(input);
+    if (streetLegs.size && plan.stops.length) {
+      // Re-time the same day with real street routes. The order is frozen to the
+      // estimate-based one, so the stops don't reshuffle when the routes arrive;
+      // anything that no longer fits with the real walking times goes to "Didn't fit".
+      plan = buildItinerary({ ...input, manualOrder: manualOrder ?? plan.stops.map((st) => st.attractionId), streetLegs });
+    }
     saveJson(StorageKeys.itinerary, plan).then(() => setSavedAt(new Date().toISOString()));
     return plan;
-  }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds, manualOrder]);
+  }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds, manualOrder, streetLegs]);
 
   const swapIn = useCallback((id: string) => {
     setRemovedIds((r) => r.filter((x) => x !== id));
@@ -315,11 +361,14 @@ export function TripProvider({ children }: { children: ReactNode }) {
     moveStop,
     swapStop,
     resetOrder,
+    streetLegs,
+    addStreetLegs,
     doneIds,
     toggleDone,
     skipStops,
     savedAt,
     usingCachedData,
+    cityEnriching,
   };
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }

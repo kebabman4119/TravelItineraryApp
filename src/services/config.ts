@@ -5,10 +5,15 @@
  * domain/app-restricted). Never commit .env.
  */
 export const config = {
-  /** OpenRouteService key for walking routes. Empty = straight-line estimate fallback. */
-  orsApiKey: process.env.EXPO_PUBLIC_ORS_API_KEY ?? '',
-  /** Optional self-hosted or public OSRM server with a foot profile. */
-  osrmBaseUrl: process.env.EXPO_PUBLIC_OSRM_BASE_URL ?? '',
+  /**
+   * Walking routes that follow streets: an OSRM server with a foot profile.
+   * The default is the free FOSSGIS server (https://routing.openstreetmap.de,
+   * keyless, fair use). The URL is the server's foot-profile root; the app adds
+   * /route/v1/driving/... (the profile word in the path is ignored by OSRM).
+   * Set EXPO_PUBLIC_STREET_ROUTING=off to use straight-line estimates only.
+   */
+  osrmBaseUrl: process.env.EXPO_PUBLIC_OSRM_BASE_URL ?? 'https://routing.openstreetmap.de/routed-foot',
+  streetRouting: process.env.EXPO_PUBLIC_STREET_ROUTING !== 'off',
   /** Open-Meteo needs no key. */
   openMeteoBaseUrl: process.env.EXPO_PUBLIC_OPEN_METEO_BASE_URL ?? 'https://api.open-meteo.com/v1',
   /**

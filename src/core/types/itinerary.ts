@@ -15,6 +15,12 @@ export interface RouteLeg {
   geometry?: LatLng[];
   /** Detour points used to stay out of flagged areas (straight-line estimates). */
   waypoints?: LatLng[];
+  /**
+   * Walking legs: the estimate's path including both end points (and any detour
+   * points). Street routing asks for a real route through exactly these points,
+   * and uses them as the cache key.
+   */
+  points?: LatLng[];
   provider: RouteProvider;
   /** Neighborhood ids the leg passes through, for "via Alfama" labels and caution badges. */
   viaNeighborhoodIds?: string[];

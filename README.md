@@ -51,6 +51,7 @@ src/
     scoring.ts           Preference profile (weights per category/tag) and card scoring
     deck.ts              Re-ranking with pigeonhole protection
     routing.ts           Leg estimates, transit/taxi for long hops, detours around flagged areas
+    streetRoutes.ts      Lays real street routes over the estimates (pure)
     scheduler.ts         Itinerary generator (priorities, hours, deadline, meal, NN + 2-opt)
   state/                 React context wiring core logic to the screens
   data/
@@ -103,9 +104,9 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 2. **Every like is accounted for.** A place is added only if the whole plan still works. Anything that can't be added goes on the **Didn't fit** list with a reason (not enough time, closed during your window, only reachable through a flagged area, or removed by you). Use "Swap in" or "Add back" to change the plan.
 3. **Rules it respects:** opening hours (it waits for a place to open or reorders around it), your end time or deadline minus buffer (with a final leg back to the return point), and the meal near the middle of the window.
 4. **Order:** nearest-neighbor from your start point, then 2-opt to remove backtracking. Walks through neighborhoods tagged *interesting* count slightly cheaper, so routes lean through them.
-5. **Getting around:** walking is straight-line x 1.3 at 4.5 km/h. If you allow transit, walks longer than your comfort distance (1.2 / 2 / 3 km for easy / moderate / lots) become "transit/taxi": 10 min overhead plus 18 km/h.
+5. **Getting around:** the plan is first built with estimates: walking is straight-line x 1.3 at 4.5 km/h (street routes then replace them, see [Street routes](#street-routes)). If you allow transit, walks longer than your comfort distance (1.2 / 2 / 3 km for easy / moderate / lots) become "transit/taxi": 10 min overhead plus 18 km/h.
 6. **Flagged areas:** with "Avoid flagged areas" on, walking legs detour around `avoid` areas, and around `avoid-after-dark` areas after the real sunset time from Open-Meteo (19:00 if offline). If there's no way around, it uses transit/taxi when allowed. If not, the place goes on Didn't fit with a clear message; it never routes through silently.
-7. **Map:** the plan opens with a map of the route (MapLibre on the free OpenFreeMap basemap, built from OpenStreetMap data), numbered stops, and neighborhoods shaded by caution color. Tap an area to read what it's like. Lines are straight between stops until a routing API is added. Edits redraw the map in place, without reloading it.
+7. **Map:** the plan opens with a map of the route (MapLibre on the free OpenFreeMap basemap, built from OpenStreetMap data), numbered stops, and neighborhoods shaded by caution color. Tap an area to read what it's like. Walks follow streets once their routes load (until then, and for transit hops, lines are straight). Edits redraw the map in place, without reloading it.
 8. **Caution on the route:** each walk lists the neighborhoods it passes through with their caution colors, and the plan warns if any are elevated.
 
 9. **Editing:** each stop has ↑ / ↓ (your order is then kept as-is, and anything that no longer fits moves to Didn't fit), **Swap** (replaces it with the best liked place that didn't fit, or else the best unswiped place nearby, in the same slot), and **Remove**. "Reset to suggested order" hands the order back to the optimizer. The timeline and map update after every edit.
@@ -113,6 +114,17 @@ Neighborhood files use the `.geo.json` extension: they are standard GeoJSON, but
 10. **Open in Google Maps:** a button under the map opens the route in Google Maps (walking, or transit if any leg needs it) with the stops in order. Google allows about 9 stops in between per link, so longer days get chained links ("Stops 1–10", "Stops 10–14"). Google doesn't know about flagged areas, so its route may differ.
 
 Tunable constants are `SCHEDULER` in `src/core/scheduler.ts` and `ROUTING` in `src/core/routing.ts`.
+
+## Street routes
+
+Walks follow real streets, using an [OSRM](https://project-osrm.org) server with a **foot profile**. The default is the free FOSSGIS server (`https://routing.openstreetmap.de/routed-foot`), which needs no key and has a fair-use policy.
+
+- **How it works:** the planner still builds the day instantly from estimates, so it works offline. Then the plan screen asks the routing server for each walk (3 at a time) and re-times the same day: real distance and walking time, the street path on the map, and the neighborhoods the street really passes through. The stop order is frozen to the estimate-based one, so stops don't reshuffle when routes arrive. If the real walking times mean a stop no longer fits, it moves to "Didn't fit" like any other (nothing is dropped silently).
+- **Flagged areas:** a street route that crosses an area you chose to avoid is not used. The leg keeps its estimated detour, with a note.
+- **Detours:** when a walk was detoured around a flagged area, the route is requested through the same detour points.
+- **Offline and failures:** routes are saved on the device (the newest 400), so a plan keeps its street geometry offline. If the server can't be reached, the plan keeps its estimates and says so, with a "Try again" link.
+- **Status line:** under the map: "Finding street routes… 2 of 5", "Walks follow streets (OpenStreetMap routing)", or the "not reachable" note. Walk rows say "via streets".
+- **Settings:** `EXPO_PUBLIC_OSRM_BASE_URL` points at your own OSRM (or a compatible service) with a foot profile. `EXPO_PUBLIC_STREET_ROUTING=off` turns it off. Transit/taxi hops always use estimates.
 
 ## Any city (live data)
 
@@ -127,9 +139,11 @@ The setup screen has a search box. Type a city and press **Search**, then pick a
 4. **Neighborhoods:** OSM area outlines near the center. The app prefers mapped neighborhoods (`place=suburb|quarter|neighbourhood`), and otherwise uses the finest administrative level with 3 to 40 areas. Their caution level is **"Caution unknown"** (gray), with the note "No cited safety source for this area yet". Nothing is flagged, and no level is inferred, because no advisory has been checked for these areas. Areas with 3 or more sights count as "interesting" for route choice.
 5. **Descriptions and photos:** Wikipedia intros and lead images for places that OSM links to Wikipedia or Wikidata. English is preferred (looked up through Wikidata); otherwise the article in the local language is used. Places with no article get a short generic line ("Museum in Porto. Listed on OpenStreetMap…").
 
+**Loading in two parts:** the city becomes usable as soon as the *quick part* is done: sights, airports and stations, time zone, and Wikipedia text and photos (about 30 to 60 seconds on a busy server, loaded in parallel). **Restaurants, cafés, bars and neighborhoods** then load in the background. You can set up your trip and swipe meanwhile ("Still loading restaurants, bars and neighborhoods…"), and the deck and map update when they arrive. Places keep their ids, so nothing you swiped changes. If a background part fails, the city stays usable, the load note says what is missing, and only that part is retried the next time you open the city.
+
 **Caching:** a loaded city is saved on the device and reused for 14 days. If a refresh fails, the older copy is used. Up to 5 cities are kept ("Your cities"); the oldest is dropped. Lisbon and Key West stay as curated examples and never use the network for places.
 
-**Busy servers:** the public Overpass servers are often slow. The app sends a small "sights" query first (the one a city needs), then an optional one for food, nightlife and stations. If a server times out, errors or sends an error page, it tries the next one (overpass-api.de, overpass.private.coffee, maps.mail.ru) and remembers which one worked. If all are busy you get a "try again in a few minutes" message, and any saved copy of the city still works.
+**Busy servers:** the public Overpass servers are often slow. The quick part asks for sights and for airports and stations at the same time (the sights are the only part a city can't do without); food and neighborhoods follow in the background. `npm run test:network -- overpassBench` times each query on each server, so slow ones can be tuned. If a server times out, errors or sends an error page, it tries the next one (overpass-api.de, overpass.private.coffee, maps.mail.ru) and remembers which one worked. If all are busy you get a "try again in a few minutes" message, and any saved copy of the city still works.
 
 **Fair use:** all the services are free and keyless, but the public Nominatim and Overpass servers have usage policies. For anything beyond personal use, point `EXPO_PUBLIC_NOMINATIM_URL` and `EXPO_PUBLIC_OVERPASS_URL` at your own instances or a paid provider.
 
@@ -174,8 +188,8 @@ Keys go in `.env` (git-ignored); see `.env.example`. None are required:
 
 | Variable | Used for | Without it |
 | --- | --- | --- |
-| `EXPO_PUBLIC_ORS_API_KEY` | OpenRouteService walking routes | Straight-line distance x 1.3 at 4.5 km/h |
-| `EXPO_PUBLIC_OSRM_BASE_URL` | OSRM foot-profile routing | Same fallback |
+| `EXPO_PUBLIC_OSRM_BASE_URL` | OSRM server with a foot profile for street routes (default: free FOSSGIS server) | Keyless default |
+| `EXPO_PUBLIC_STREET_ROUTING` | Set to `off` to skip street routes | On |
 | Open-Meteo | Weather (rain boosts indoor places) | Keyless |
 | `EXPO_PUBLIC_MAP_STYLE_URL` | Basemap style (default OpenFreeMap, keyless). Note that tile.openstreetmap.org blocks apps | Keyless default |
 | `EXPO_PUBLIC_NOMINATIM_URL`, `EXPO_PUBLIC_OVERPASS_URL` | City search and live places (defaults: the public OSM servers) | Keyless defaults |
@@ -190,7 +204,7 @@ Expo bundles `EXPO_PUBLIC_*` values into the app, so only use free or restricted
 - **Neighborhood polygons** are rough hand-drawn shapes, good enough for "which area is this in?" but not exact boundaries.
 - **Neighborhood statuses**: the cited pages were opened on 2026-12-09; "recommended" vs "fine" is a curator call based on how many sights an area has, since none of the sources rank areas.
 - **Seed cities have no photos.** Their cards use category emoji and colors.
-- **Travel times are estimates** (straight line x 1.3), and map lines are straight between stops, until a routing API key is added.
+- **Travel times** are estimates (straight line x 1.3) until street routes load; transit and taxi hops are always estimates. Street walking times come from the routing server's foot profile and don't allow for hills, crossings or crowds.
 - **Destination preset points** (airports, cruise terminals, stations) are approximate coordinates.
 - **Photos** exist only for live-city places with a Wikipedia lead image. The seed cities have none yet.
 

@@ -7,7 +7,7 @@
  *
  * Drawn layers:
  *  - every neighborhood, filled by caution color (stronger if the route passes through it)
- *  - the route: walking legs solid, transit/taxi legs dashed, detour waypoints included
+ *  - the route: walking legs solid (following streets when a street route is loaded), transit/taxi legs dashed
  *  - numbered stop markers, a start marker and (with a deadline) a return marker
  *
  * Offline: if MapLibre or the basemap can't load (no signal), the page draws
@@ -78,14 +78,14 @@ export function itineraryMapData(
   plan.stops.forEach((st, i) => {
     const a = byId.get(st.attractionId);
     if (!a) return;
-    legs.push({ path: [prev, ...(st.legIn.waypoints ?? []), a.location], mode: st.legIn.mode });
+    legs.push({ path: st.legIn.geometry ?? [prev, ...(st.legIn.waypoints ?? []), a.location], mode: st.legIn.mode });
     st.legIn.viaNeighborhoodIds?.forEach((id) => onRoute.add(id));
     if (a.neighborhoodId) onRoute.add(a.neighborhoodId);
     points.push({ label: String(i + 1), name: a.name, time: st.start, location: a.location, kind: 'stop' });
     prev = a.location;
   });
   if (plan.returnLeg && s.deadline) {
-    legs.push({ path: [prev, ...(plan.returnLeg.waypoints ?? []), s.deadline.returnPoint], mode: plan.returnLeg.mode });
+    legs.push({ path: plan.returnLeg.geometry ?? [prev, ...(plan.returnLeg.waypoints ?? []), s.deadline.returnPoint], mode: plan.returnLeg.mode });
     plan.returnLeg.viaNeighborhoodIds?.forEach((id) => onRoute.add(id));
     points.push({ label: '⚑', name: s.deadline.returnPointName, time: plan.endsAt, location: s.deadline.returnPoint, kind: 'return' });
   }

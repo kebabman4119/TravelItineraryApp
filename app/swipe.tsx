@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { SwipeCard } from '../src/components/SwipeCard';
 import { SwipeDeck, SwipeHint } from '../src/components/SwipeDeck';
@@ -59,6 +60,7 @@ export default function Swipe() {
         <Text style={[styles.progress, { color: colors.primary }]}>Ready! Keep swiping or build your day.</Text>
       )}
 
+      <EnrichmentNote />
       <View style={styles.deckArea}>
         {deck.length ? (
           <SwipeDeck

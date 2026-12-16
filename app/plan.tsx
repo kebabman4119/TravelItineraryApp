@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
+import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
@@ -22,6 +23,7 @@ import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg } fr
 import { config } from '../src/services/config';
 import { useTrip } from '../src/state/TripContext';
 import { useLiveClock } from '../src/state/useLiveClock';
+import { useStreetRoutes } from '../src/state/useStreetRoutes';
 
 const REASON_TEXT: Record<DidNotFit['reason'], string> = {
   'not-enough-time': 'Not enough time',
@@ -53,6 +55,7 @@ export default function Plan() {
   const clock = useLiveClock(data?.destination.timeZone);
   const live = useMemo(() => (plan ? liveStatus(plan, trip.doneIds, clock.now) : undefined), [plan, trip.doneIds, clock.now]);
   const net = useNetInfo();
+  const street = useStreetRoutes(plan, trip.streetLegs, trip.addStreetLegs);
 
   if (!settings || !plan || !data || !mapData || !live) {
     return (
@@ -94,6 +97,7 @@ export default function Plan() {
             : ''}
         {trip.usingCachedData ? ' Using the last saved copy of this city’s data.' : ''}
       </Text>
+      <EnrichmentNote />
       <LivePanel
         plan={plan}
         status={live}
@@ -120,6 +124,7 @@ export default function Plan() {
         <View style={{ marginTop: 14 }}>
           <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
           <Text style={styles.small}>Tap a number for the stop, or a shaded area to learn what the neighborhood is like.</Text>
+          <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
           <View style={styles.gmRow}>
             {googleMapsLinks(plan, byId).map((l) => (
               <Pressable
@@ -274,6 +279,40 @@ function Row({ time, title, dot }: { time: string; title: string; dot: string })
   );
 }
 
+function streetWalkCount(plan: { stops: { legIn: RouteLeg }[]; returnLeg?: RouteLeg }): { street: number; walks: number } {
+  const legs = [...plan.stops.map((s) => s.legIn), ...(plan.returnLeg ? [plan.returnLeg] : [])].filter((l) => l.mode === 'walk' && !l.blocked);
+  return { street: legs.filter((l) => l.provider === 'osrm').length, walks: legs.length };
+}
+
+function StreetRouteNote({
+  status,
+  streets,
+  onRetry,
+}: {
+  status: ReturnType<typeof useStreetRoutes>['status'];
+  streets: { street: number; walks: number };
+  onRetry: () => void;
+}) {
+  if (status.state === 'off' || !streets.walks) return null;
+  if (status.state === 'loading') {
+    return <Text style={styles.small}>🛣 Finding street routes… {status.done} of {status.total}. Times update when they arrive.</Text>;
+  }
+  if (status.state === 'unavailable' && streets.street < streets.walks) {
+    return (
+      <Pressable onPress={onRetry} accessibilityRole="button">
+        <Text style={styles.small}>
+          🛣 Street routing isn't reachable ({status.reason}), so walks are straight-line estimates. <Text style={styles.orderLink}>Try again</Text>
+        </Text>
+      </Pressable>
+    );
+  }
+  return (
+    <Text style={styles.small}>
+      🛣 {streets.street === streets.walks ? 'Walks follow streets' : `${streets.street} of ${streets.walks} walks follow streets; the rest are estimates`} (OpenStreetMap routing).
+    </Text>
+  );
+}
+
 function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProperties | undefined }) {
   const icon = leg.mode === 'walk' ? '🚶' : '🚕';
   const label = leg.mode === 'walk' ? 'Walk' : 'Transit/taxi';
@@ -284,6 +323,7 @@ function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProp
       <View style={{ flex: 1 }}>
         <Text style={styles.legText}>
           {icon} {label} {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
+          {leg.provider === 'osrm' ? ' · via streets' : ''}
         </Text>
         {via.length ? (
           <View style={styles.viaRow}>
