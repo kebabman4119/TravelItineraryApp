@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { Destination } from '../core/types';
-import { prepareLiveCity, searchCities, type CityResult } from '../data/sources';
+import { PREBUILT, prepareLiveCity, searchCities, type CityResult } from '../data/sources';
 import { colors } from './theme';
 
 interface Props {
@@ -67,6 +67,10 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
     }
   };
 
+  const savedIds = new Set(live.map((d) => d.id));
+  const ready = PREBUILT.filter((p) => !savedIds.has(p.city.id));
+  const q = query.trim().toLowerCase();
+  const matchingReady = q.length >= 2 ? ready.filter((p) => p.city.label.toLowerCase().includes(q)) : [];
   const matchingSeeds = query.trim().length >= 2 ? seeds.filter((d) => d.name.toLowerCase().includes(query.trim().toLowerCase())) : [];
 
   return (
@@ -98,6 +102,17 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {notice && !loading ? <Text style={styles.notice}>{notice}</Text> : null}
 
+      {!results && !loading && matchingReady.length ? (
+        <View style={styles.results}>
+          {matchingReady.map((p) => (
+            <Pressable key={p.city.id} style={styles.result} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
+              <Text style={styles.resultName}>{p.city.label}</Text>
+              <Text style={styles.resultMeta}>Ready now, works offline</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
       {results && !loading ? (
         <View style={styles.results}>
           {matchingSeeds.map((d) => (
@@ -109,7 +124,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
           {results.map((r) => (
             <Pressable key={r.id} style={styles.result} onPress={() => load(r)} accessibilityRole="button" accessibilityLabel={`Load ${r.label}`}>
               <Text style={styles.resultName}>{r.label}</Text>
-              <Text style={styles.resultMeta}>{r.placeType}{live.some((d) => d.id === r.id) ? ' · saved on this device' : ''}</Text>
+              <Text style={styles.resultMeta}>{r.placeType}{live.some((d) => d.id === r.id) ? ' · saved on this device' : PREBUILT.some((p) => p.city.id === r.id) ? ' · ready now, works offline' : ''}</Text>
             </Pressable>
           ))}
         </View>
@@ -119,6 +134,14 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
       {live.map((d) => (
         <CityCard key={d.id} d={d} selected={d.id === selectedId} onPress={() => onSelect(d.id)} tag="Live data" />
       ))}
+      {ready.length ? <Text style={styles.groupLabel}>Popular cities, ready offline</Text> : null}
+      <View style={styles.chips}>
+        {ready.map((p) => (
+          <Pressable key={p.city.id} style={styles.chip} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
+            <Text style={styles.chipText}>{p.city.name}</Text>
+          </Pressable>
+        ))}
+      </View>
       <Text style={styles.groupLabel}>Curated examples</Text>
       {seeds.map((d) => (
         <CityCard key={d.id} d={d} selected={d.id === selectedId} onPress={() => onSelect(d.id)} tag="Sample data" />
@@ -157,6 +180,9 @@ const styles = StyleSheet.create({
   result: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: '#fff' },
   resultName: { fontSize: 15, fontWeight: '600', color: colors.text },
   resultMeta: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap' },
+  chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8, marginBottom: 8 },
+  chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   groupLabel: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 14, marginBottom: 6 },
   city: { padding: 14, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10, borderWidth: 2, borderColor: 'transparent' },
   citySelected: { borderColor: colors.primary, backgroundColor: '#E8F4EF' },

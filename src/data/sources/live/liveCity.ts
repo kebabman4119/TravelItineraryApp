@@ -26,6 +26,7 @@ import {
   type OsmElement,
 } from './overpass';
 import { wikiSummaries } from './wikipedia';
+import { PREBUILT } from '../../prebuilt';
 
 export const LIVE_TUNING = {
   /** Reload a saved city after this many days. */
@@ -80,6 +81,14 @@ async function remember(bundle: LiveCityBundle, city: CityResult) {
   for (const old of index.splice(LIVE_TUNING.maxSavedCities)) await removeKey(keyCity(old.id));
   await saveJson(KEY_INDEX, index);
 }
+
+/** Ahead-of-time copy of a city shipped with the app, if there is one. */
+export function prebuiltFor(id: string): LiveCityBundle | undefined {
+  return PREBUILT.find((p) => p.city.id === id)?.load();
+}
+
+/** Shipped copies are trusted for this long; after that the app tries a live refresh first. */
+const PREBUILT_MAX_AGE_DAYS = 365;
 
 export function isFresh(fetchedAt: string, now = Date.now()): boolean {
   return now - Date.parse(fetchedAt) < LIVE_TUNING.maxAgeDays * 86_400_000;
@@ -140,7 +149,16 @@ export const waitForEnrichment = (id: string) => running.get(id) ?? Promise.reso
  * updates when they arrive. Throws a readable Error if the core part can't load.
  */
 export async function prepareLiveCity(city: CityResult, onProgress: Progress = () => {}, force = false): Promise<LiveCityBundle> {
-  const saved = await loadSavedCity(city.id);
+  let saved = await loadSavedCity(city.id);
+  const shipped = prebuiltFor(city.id);
+  if (!saved && shipped) {
+    // First time on this device: use the copy that came with the app, no servers needed.
+    if (!force && Date.now() - Date.parse(shipped.fetchedAt) < PREBUILT_MAX_AGE_DAYS * 86_400_000) {
+      await remember(shipped, city);
+      return shipped;
+    }
+    saved = shipped;
+  }
   if (saved && !force && isFresh(saved.fetchedAt)) {
     if (saved.pending?.length) startEnrichment(city);
     return saved;

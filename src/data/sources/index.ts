@@ -6,6 +6,7 @@ import { liveAttractionSource, liveDestinationCatalog, liveNeighborhoodSource } 
 
 export * from './types';
 export { seedDestinationCatalog } from './seedSource';
+export { PREBUILT } from '../prebuilt';
 export {
   isEnriching,
   LIVE_DISCLAIMER,
