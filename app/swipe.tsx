@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { GoogleMeterChip } from '../src/components/GoogleMeter';
 import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { SwipeCard } from '../src/components/SwipeCard';
@@ -61,6 +62,7 @@ export default function Swipe() {
       )}
 
       <EnrichmentNote />
+      <GoogleMeterChip />
       <View style={styles.deckArea}>
         {deck.length ? (
           <SwipeDeck

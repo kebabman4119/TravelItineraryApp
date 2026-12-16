@@ -199,6 +199,14 @@ When live loading is needed, the app tries three free servers and waits and retr
 - **Everywhere else:** "Caution unknown". More countries can be added as official open crime sources are verified (`src/data/sources/live/crime.ts`).
 - Nothing is ever based on who lives in an area.
 
+## Google Places photos (optional)
+
+Off by default. In the app open **Google photos** on the setup screen, paste an API key and press *Check and save key*. The key is stored only on your device (never in the code, `.env` or logs). The screen has a step-by-step guide for creating and restricting the key and setting a daily quota in Google Cloud.
+
+- **What it does:** fills in places that have no free photo (turn on "Prefer Google photos" to use it for every place). Each photo costs one search ("Text Search Pro", 5,000 free a month) and one photo request ("Place Details Photos", 1,000 free a month). Allowances and prices are constants in `src/core/googlePlaces.ts` (checked against Google's pricing page on 2026-12-15); edit them if Google changes them.
+- **Usage meter:** every request is counted per product per calendar month (Pacific time, like Google's billing) and shown as a bar with a warning at 80% of the free amount. The app stops calling Google at a limit you can change (default 85% of the free amount) and falls back to the free photos. Counts are per device; Google's Billing reports are the official numbers.
+- **Google's rules:** photos are never saved (memory for the session only; offline you see the free photos saved earlier), and each shows the author and a link to it on Google Maps.
+
 ## Add a new destination
 
 Any city can be searched in the app (see [Any city](#any-city-live-data)). To add a **curated** city, with hand-checked places and cited neighborhood safety guidance like Lisbon and Key West:

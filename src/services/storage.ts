@@ -18,6 +18,10 @@ export const StorageKeys = {
   progress: 'progress',
   /** Notes, expenses, people and reservations for one trip day (destination + date). */
   extras: (destinationId: string, date: string) => `extras:${destinationId}|${date}`,
+  /** Google Places key, settings and this month's usage counters. Only on this device. */
+  googleKey: 'google-places-key',
+  googleSettings: 'google-places-settings',
+  googleUsage: 'google-places-usage',
   /** Last good forecast per destination and date (works offline). */
   weather: (destinationId: string, date: string) => `weather:${destinationId}:${date}`,
   /** Last loaded destination data (attractions, neighborhoods) for offline use. */

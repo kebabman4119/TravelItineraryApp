@@ -4,6 +4,8 @@ import { openIntervals } from '../core/hours';
 import { walkingKm } from '../core/scoring';
 import { formatDuration, fromMinutes } from '../core/time';
 import type { Attraction, NeighborhoodFeature, TripSettings } from '../core/types';
+import { useGooglePhoto } from '../state/useGooglePhoto';
+import { useTrip } from '../state/TripContext';
 import { CautionBadge } from './CautionBadge';
 import { CATEGORY_STYLE, colors, COST_LABEL } from './theme';
 
@@ -29,11 +31,25 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   const km = walkingKm(settings.startPoint, a.location);
   const walkMin = (km / 4.5) * 60;
   const nb = neighborhood?.properties;
+  const trip = useTrip();
+  const g = useGooglePhoto(a, trip.data?.destination.name);
 
   return (
     <View style={styles.card}>
       <View style={[styles.art, { backgroundColor: primary.color }]}>
-        {a.photoUrl ? (
+        {g ? (
+          <>
+            <Image source={{ uri: g.uri }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
+            <Pressable
+              style={styles.creditBtn}
+              onPress={() => Linking.openURL(g.authorUri ?? g.mapsUri)}
+              accessibilityRole="link"
+              accessibilityLabel={`Photo by ${g.authorName} on ${g.credit}. Opens it on Google Maps.`}
+            >
+              <Text style={styles.credit}>Photo: {g.authorName} · {g.credit} ↗</Text>
+            </Pressable>
+          </>
+        ) : a.photoUrl ? (
           <>
             <Image source={{ uri: a.photoUrl }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
             {a.photoCredit ? (

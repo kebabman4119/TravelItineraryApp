@@ -7,6 +7,7 @@ import { Chip } from '../src/components/Chip';
 import { CityPicker } from '../src/components/CityPicker';
 import { Field, Row } from '../src/components/Field';
 import { PrimaryButton } from '../src/components/PrimaryButton';
+import { GoogleMeterChip } from '../src/components/GoogleMeter';
 import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { SampleDataBanner } from '../src/components/SampleDataBanner';
 import { Segmented } from '../src/components/Segmented';
@@ -163,6 +164,12 @@ export default function Setup() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <SampleDataBanner live={destination?.origin === 'osm'} />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <GoogleMeterChip />
+        <Pressable onPress={() => router.push('/google')} accessibilityRole="link" style={{ marginTop: 8, marginLeft: 8 }}>
+          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' }}>Google photos</Text>
+        </Pressable>
+      </View>
       <Text style={styles.title}>Where are you?</Text>
 
       <Field label="City">
