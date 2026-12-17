@@ -24,6 +24,26 @@ function mainRing(f: NeighborhoodFeature): Position[] {
 export const latestMonthUrl = () => `${BASE}/crime-last-updated`;
 export const crimeUrl = (category: string, poly: string, month: string) => `${BASE}/crimes-street/${category}?poly=${poly}&date=${month}`;
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** police.uk allows about 15 requests a second and answers 429 (with no CORS header, so browsers call it a CORS error) beyond that. */
+export const CRIME_PACING = { retryWaitMs: 700, gapMs: 120 };
+
+export async function getWithRetry(url: string): Promise<unknown[]> {
+  let wait = CRIME_PACING.retryWaitMs;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const rows = await fetchJson<unknown[]>(url, {}, 20_000);
+      await sleep(CRIME_PACING.gapMs); // stay well under the rate limit
+      return rows;
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await sleep(wait);
+      wait *= 2;
+    }
+  }
+}
+
 export interface CrimeResult {
   /** The months counted, e.g. "2025-09 and 2025-10". */
   period: string;
@@ -51,7 +71,7 @@ export async function loadCrime(areas: NeighborhoodFeature[]): Promise<CrimeResu
         let n = 0;
         for (const m of months)
           for (const c of POLICE_UK_CATEGORIES) {
-            const rows = await fetchJson<unknown[]>(crimeUrl(c, poly, m), {}, 20_000);
+            const rows = await getWithRetry(crimeUrl(c, poly, m));
             if (!Array.isArray(rows)) throw new Error('unexpected answer');
             n += rows.length;
           }
@@ -63,7 +83,7 @@ export async function loadCrime(areas: NeighborhoodFeature[]): Promise<CrimeResu
       }
     }
   };
-  await Promise.all(Array.from({ length: 4 }, worker));
+  await Promise.all(Array.from({ length: 2 }, worker));
   const rows: AreaCount[] = [...counts].map(([id, count]) => ({ id, count, areaKm2: areaKm.get(id)! }));
   const rated = rateAreas(rows);
   if (!rated) return undefined;

@@ -1,4 +1,4 @@
-import { applyCrime, crimeUrl, hasPoliceData, loadCrime } from '../src/data/sources/live/crime';
+import { applyCrime, CRIME_PACING, crimeUrl, hasPoliceData, loadCrime } from '../src/data/sources/live/crime';
 import { finishAreaText } from '../src/data/sources/live/liveCity';
 import { validateNeighborhoods } from '../src/data/validateSeed';
 import type { Attraction, Destination, NeighborhoodFeature } from '../src/core/types';
@@ -15,6 +15,9 @@ const square = (i: number): NeighborhoodFeature => {
     },
   };
 };
+
+CRIME_PACING.retryWaitMs = 1;
+CRIME_PACING.gapMs = 0;
 
 // Area 0 is the hot spot; the others are quiet.
 function fakePolice(failArea?: number) {
