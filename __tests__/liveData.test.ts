@@ -164,6 +164,10 @@ describe('Overpass neighborhoods', () => {
     expect(pickAreaIds([a(1, { admin_level: '8' }), a(2, { admin_level: '9' }), a(3, { admin_level: '9' }), a(4, { admin_level: '9' })])).toEqual([2, 3, 4]);
     expect(pickAreaIds([a(1, { place: 'suburb' }), a(2, { place: 'quarter' }), a(3, { place: 'neighbourhood' }), a(4, { admin_level: '10' })])).toEqual([1, 2, 3]);
     expect(pickAreaIds([a(1, { admin_level: '8' })])).toEqual([]);
+    // Outlying villages (middle far from the city center) don't count as the city's neighborhoods.
+    const at = (id: number, lat: number, tags: Record<string, string>) => ({ ...a(id, tags), center: { lat, lon: 0 } });
+    const near = { center: { lat: 0, lng: 0 }, radiusMeters: 3500 };
+    expect(pickAreaIds([at(1, 0.01, { admin_level: '10' }), at(2, 0.012, { admin_level: '10' }), at(3, 0.015, { admin_level: '10' }), at(4, 0.2, { admin_level: '8' }), at(5, 0.25, { admin_level: '8' }), at(6, 0.3, { admin_level: '8' }), at(7, 0.35, { admin_level: '8' })], near)).toEqual([1, 2, 3]);
     // Portugal: 5 housing estates tagged place=neighbourhood vs 19 parishes: the parishes win.
     const parishes = Array.from({ length: 19 }, (_, i) => a(100 + i, { admin_level: '8' }));
     const estates = Array.from({ length: 5 }, (_, i) => a(200 + i, { place: 'neighbourhood' }));

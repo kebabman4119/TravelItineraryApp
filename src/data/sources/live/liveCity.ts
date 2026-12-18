@@ -345,7 +345,7 @@ async function enrich(city: CityResult): Promise<void> {
     const r = await listP;
     if (r.err) notes.push(`Neighborhoods couldn't load: ${(r.err as Error).message}`);
     else {
-      const ids = pickAreaIds(r.ok);
+      const ids = pickAreaIds(r.ok, { center: city.center, radiusMeters: radius });
       if (!ids.length) {
         const levels = [...new Set(r.ok.map((e) => e.tags?.place ?? `admin_level ${e.tags?.admin_level}`))].join(', ');
         notes.push(`No usable neighborhood outlines on OpenStreetMap near the center (found ${r.ok.length}: ${levels || 'none'}).`);
