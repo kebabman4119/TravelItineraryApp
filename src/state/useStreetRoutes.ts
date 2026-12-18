@@ -40,6 +40,10 @@ export function useStreetRoutes(
   const legs: RouteLeg[] = plan ? [...plan.stops.map((s) => s.legIn), ...(plan.returnLeg ? [plan.returnLeg] : [])] : [];
   const needs = config.streetRouting ? legsNeedingStreetRoutes(legs, have) : [];
   const needsSig = needs.map((n) => n.key).join('|');
+  // The latest list of walks still missing a street route, for the follow-up pass below.
+  const needsRef = useRef(needs);
+  needsRef.current = needs;
+  const passes = useRef(0);
 
   useEffect(() => {
     if (!config.streetRouting) return;
@@ -81,6 +85,16 @@ export function useStreetRoutes(
     Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker)).then(() => {
       // Results are kept even if the screen moved on: they're cached for next time.
       flush();
+      // The plan re-times itself as routes arrive and can ask for a walk that wasn't in this batch
+      // (a different stop order, say). Take one more pass for anything still missing and not failed.
+      setTimeout(() => {
+        if (!mounted.current || passes.current >= 3) return;
+        const left = needsRef.current.filter((n) => !failed.current.has(n.key) && !inflight.current.has(n.key));
+        if (left.length) {
+          passes.current++;
+          setRetryTick((t) => t + 1);
+        }
+      }, 400);
       if (!mounted.current || inflight.current.size) return;
       const bad = todo.filter((n) => failed.current.has(n.key));
       setStatus(
@@ -96,6 +110,7 @@ export function useStreetRoutes(
 
   const retry = useCallback(() => {
     failed.current.clear();
+    passes.current = 0;
     setRetryTick((t) => t + 1);
   }, []);
   return { status, retry };

@@ -169,6 +169,12 @@ describe('Overpass neighborhoods', () => {
     const ward = (id: number) => ({ ...a(id, { boundary: 'political', political_division: 'ward' }), center: { lat: 0.01, lon: 0 } });
     expect(pickAreaIds([ward(1), ward(2), ward(3), ward(4)], { center: { lat: 0, lng: 0 }, radiusMeters: 3500 })).toEqual([1, 2, 3, 4]);
     expect(areasListQuery({ lat: 0, lng: 0 }, 3500)).toContain('"political_division"="ward"');
+    // A big city's 50 wards: the 40 nearest the center are kept.
+    const many = Array.from({ length: 50 }, (_, i) => ({ ...a(i + 1, { boundary: 'political', political_division: 'ward' }), center: { lat: 0.0005 * (i + 1), lon: 0 } }));
+    const picked = pickAreaIds(many, { center: { lat: 0, lng: 0 }, radiusMeters: 3500 });
+    expect(picked).toHaveLength(40);
+    expect(picked).toContain(1);
+    expect(picked).not.toContain(50);
     // Outlying villages (middle far from the city center) don't count as the city's neighborhoods.
     const at = (id: number, lat: number, tags: Record<string, string>) => ({ ...a(id, tags), center: { lat, lon: 0 } });
     const near = { center: { lat: 0, lng: 0 }, radiusMeters: 3500 };

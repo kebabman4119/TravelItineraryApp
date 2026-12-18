@@ -392,8 +392,11 @@ export function parsePresetPoints(elements: OsmElement[], destinationId: string,
 
 // ---------- Neighborhoods ----------
 
+/** Neighborhoods are looked for this many times farther out than places, then trimmed by distance. */
+export const AREA_REACH = 1.8;
+
 export function areasListQuery(center: LatLng, radiusMeters: number): string {
-  return `[out:json][timeout:25][bbox:${boxAround(center, radiusMeters)}];
+  return `[out:json][timeout:25][bbox:${boxAround(center, radiusMeters * AREA_REACH)}];
 (
   rel["boundary"="administrative"]["admin_level"~"^(7|8|9|10|11)$"]["name"];
   rel["place"~"^(borough|suburb|quarter|neighbourhood)$"]["name"];
@@ -415,9 +418,9 @@ out geom;`; // not "out tags geom": the tags-only verbosity drops the members, a
  */
 export function pickAreaIds(all: OsmElement[], near?: { center: LatLng; radiusMeters: number }): number[] {
   // Areas whose middle is well outside the search circle are outlying villages, not the city's neighborhoods.
-  const list = near
-    ? all.filter((e) => !e.center || haversineMeters(near.center, { lat: e.center.lat, lng: e.center.lon }) <= near.radiusMeters * 1.3)
-    : all;
+  // The circle is generous because a city's "center" point can sit a kilometer or two from its real middle.
+  const dist = (e: OsmElement) => (near && e.center ? haversineMeters(near.center, { lat: e.center.lat, lng: e.center.lon }) : 0);
+  const list = near ? all.filter((e) => dist(e) <= near.radiusMeters * AREA_REACH) : all;
   const groups = new Map<string, OsmElement[]>();
   for (const e of list) {
     const key = e.tags?.place ? 'place' : e.tags?.political_division === 'ward' ? 'ward' : `admin${e.tags?.admin_level ?? ''}`;
@@ -428,8 +431,9 @@ export function pickAreaIds(all: OsmElement[], near?: { center: LatLng; radiusMe
   // tagged place=neighbourhood. Ties go to explicit place tags, then finer levels.
   let best: OsmElement[] = [];
   for (const key of ['place', 'ward', 'admin11', 'admin10', 'admin9', 'admin8', 'admin7']) {
-    const g = groups.get(key) ?? [];
-    if (g.length >= 3 && g.length <= 40 && g.length > best.length) best = g;
+    // Too many in a set (a big city's wards): keep the 40 nearest the center.
+    const g = [...(groups.get(key) ?? [])].sort((a, b) => dist(a) - dist(b)).slice(0, 40);
+    if (g.length >= 3 && g.length > best.length) best = g;
   }
   return best.map((e) => e.id);
 }
