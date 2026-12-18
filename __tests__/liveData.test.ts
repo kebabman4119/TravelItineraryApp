@@ -5,6 +5,7 @@ import { parseSearch, searchUrl, type CityResult } from '../src/data/sources/liv
 import {
   assembleRings,
   areasGeometryQuery,
+  areasListQuery,
   boxAround,
   classify,
   foodQuery,
@@ -164,6 +165,10 @@ describe('Overpass neighborhoods', () => {
     expect(pickAreaIds([a(1, { admin_level: '8' }), a(2, { admin_level: '9' }), a(3, { admin_level: '9' }), a(4, { admin_level: '9' })])).toEqual([2, 3, 4]);
     expect(pickAreaIds([a(1, { place: 'suburb' }), a(2, { place: 'quarter' }), a(3, { place: 'neighbourhood' }), a(4, { admin_level: '10' })])).toEqual([1, 2, 3]);
     expect(pickAreaIds([a(1, { admin_level: '8' })])).toEqual([]);
+    // Electoral wards (central Bristol) are used when nothing else is mapped near the center.
+    const ward = (id: number) => ({ ...a(id, { boundary: 'political', political_division: 'ward' }), center: { lat: 0.01, lon: 0 } });
+    expect(pickAreaIds([ward(1), ward(2), ward(3), ward(4)], { center: { lat: 0, lng: 0 }, radiusMeters: 3500 })).toEqual([1, 2, 3, 4]);
+    expect(areasListQuery({ lat: 0, lng: 0 }, 3500)).toContain('"political_division"="ward"');
     // Outlying villages (middle far from the city center) don't count as the city's neighborhoods.
     const at = (id: number, lat: number, tags: Record<string, string>) => ({ ...a(id, tags), center: { lat, lon: 0 } });
     const near = { center: { lat: 0, lng: 0 }, radiusMeters: 3500 };

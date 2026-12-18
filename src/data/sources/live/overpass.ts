@@ -397,8 +397,9 @@ export function areasListQuery(center: LatLng, radiusMeters: number): string {
 (
   rel["boundary"="administrative"]["admin_level"~"^(7|8|9|10|11)$"]["name"];
   rel["place"~"^(borough|suburb|quarter|neighbourhood)$"]["name"];
+  rel["boundary"="political"]["political_division"="ward"]["name"];
 );
-out tags center;`; // "center" lets us drop areas far from the middle of the city
+out tags center;`; // wards: central Bristol, for one, is mapped as electoral wards rather than admin levels // "center" lets us drop areas far from the middle of the city
 }
 
 export function areasGeometryQuery(ids: number[]): string {
@@ -419,14 +420,14 @@ export function pickAreaIds(all: OsmElement[], near?: { center: LatLng; radiusMe
     : all;
   const groups = new Map<string, OsmElement[]>();
   for (const e of list) {
-    const key = e.tags?.place ? 'place' : `admin${e.tags?.admin_level ?? ''}`;
+    const key = e.tags?.place ? 'place' : e.tags?.political_division === 'ward' ? 'ward' : `admin${e.tags?.admin_level ?? ''}`;
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
   // The set with the most areas (3-40) reads best as "the neighborhoods": in
   // Portugal that's the parishes (level 8), not the handful of housing estates
   // tagged place=neighbourhood. Ties go to explicit place tags, then finer levels.
   let best: OsmElement[] = [];
-  for (const key of ['place', 'admin11', 'admin10', 'admin9', 'admin8', 'admin7']) {
+  for (const key of ['place', 'ward', 'admin11', 'admin10', 'admin9', 'admin8', 'admin7']) {
     const g = groups.get(key) ?? [];
     if (g.length >= 3 && g.length <= 40 && g.length > best.length) best = g;
   }
