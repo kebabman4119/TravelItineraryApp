@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { AdvisoryNote } from '../src/components/AdvisoryNote';
+import { customPoint, CUSTOM_RETURN_ID, CUSTOM_START_ID } from '../src/core/address';
+import type { PresetPoint } from '../src/core/types';
 import { Chip } from '../src/components/Chip';
 import { CityPicker } from '../src/components/CityPicker';
 import { Field, Row } from '../src/components/Field';
@@ -13,6 +15,7 @@ import { SampleDataBanner } from '../src/components/SampleDataBanner';
 import { Segmented } from '../src/components/Segmented';
 import { Stepper } from '../src/components/Stepper';
 import { colors, space } from '../src/components/theme';
+import { AddressSearch } from '../src/components/AddressSearch';
 import { Button, Centered, Screen, focusRing } from '../src/components/ui';
 import { likedIds } from '../src/core/scoring';
 import { addDays, formatDuration, fromMinutes, nowInZone, roundUpTo, toMinutes, windowMinutes } from '../src/core/time';
@@ -47,6 +50,9 @@ export default function Setup() {
   const [destId, setDestId] = useState<string>();
   const [pickerOpen, setPickerOpen] = useState(true);
   const [startPointId, setStartPointId] = useState<string>();
+  // Addresses the user searched for; shown as extra chips next to the preset places.
+  const [customStart, setCustomStart] = useState<PresetPoint>();
+  const [customReturn, setCustomReturn] = useState<PresetPoint>();
   const [dayOffset, setDayOffset] = useState(0);
   const [startTime, setStartTime] = useState('10:00');
   const [endTime, setEndTime] = useState('14:00');
@@ -108,7 +114,13 @@ export default function Setup() {
       const diff = saved.date === local.date ? 0 : saved.date === addDays(local.date, 1) ? 1 : -1;
       if (diff >= 0) {
         const byName = (name?: string) => destination.presetPoints.find((p) => p.name === name) ?? center;
-        setStartPointId(byName(saved.startPointName)?.id);
+        const wasPreset = destination.presetPoints.some((p) => p.name === saved.startPointName);
+        if (wasPreset) setStartPointId(byName(saved.startPointName)?.id);
+        else {
+          // The saved start was an address the user searched for: bring it back as a chip.
+          setCustomStart(customPoint(CUSTOM_START_ID, { name: saved.startPointName, location: saved.startPoint }));
+          setStartPointId(CUSTOM_START_ID);
+        }
         setDayOffset(diff);
         setStartTime(saved.startTime);
         setEndTime(saved.endTime);
@@ -126,6 +138,8 @@ export default function Setup() {
         return;
       }
     }
+    setCustomStart(undefined);
+    setCustomReturn(undefined);
     setStartPointId(center?.id);
     setReturnPointId(center?.id);
     // Default to "now" there; in the middle of the night, suggest 09:00 instead
@@ -153,8 +167,10 @@ export default function Setup() {
     };
   }, [destinationId]);
 
-  const startPoint = destination?.presetPoints.find((p) => p.id === startPointId);
-  const returnPoint = destination?.presetPoints.find((p) => p.id === returnPointId);
+  const startChoices = destination ? [...destination.presetPoints, ...(customStart ? [customStart] : [])] : [];
+  const returnChoices = destination ? [...destination.presetPoints, ...(customReturn ? [customReturn] : [])] : [];
+  const startPoint = startChoices.find((p) => p.id === startPointId);
+  const returnPoint = returnChoices.find((p) => p.id === returnPointId);
   const deadline: HardDeadline | undefined =
     useDeadline && returnPoint
       ? {
@@ -292,10 +308,19 @@ export default function Setup() {
         <>
           <Field label="Starting from">
             <Row>
-              {destination.presetPoints.map((p) => (
-                <Chip key={p.id} label={p.name} selected={p.id === startPointId} onPress={() => setStartPointId(p.id)} />
+              {startChoices.map((p) => (
+                <Chip key={p.id} label={p.id === CUSTOM_START_ID ? `📍 ${p.name}` : p.name} selected={p.id === startPointId} onPress={() => setStartPointId(p.id)} />
               ))}
             </Row>
+            <AddressSearch
+              bbox={destination.bbox}
+              cityName={destination.name}
+              label="Or start from your own address"
+              onPick={(a) => {
+                setCustomStart(customPoint(CUSTOM_START_ID, a));
+                setStartPointId(CUSTOM_START_ID);
+              }}
+            />
           </Field>
 
           <Field label="When" hint={`Local time in ${destination.name} (now ${local?.time}).`}>
@@ -343,10 +368,19 @@ export default function Setup() {
                 </Row>
                 <Text style={styles.subLabel}>Be back at</Text>
                 <Row>
-                  {destination.presetPoints.map((p) => (
-                    <Chip key={p.id} label={p.name} selected={p.id === returnPointId} onPress={() => setReturnPointId(p.id)} />
+                  {returnChoices.map((p) => (
+                    <Chip key={p.id} label={p.id === CUSTOM_RETURN_ID ? `📍 ${p.name}` : p.name} selected={p.id === returnPointId} onPress={() => setReturnPointId(p.id)} />
                   ))}
                 </Row>
+                <AddressSearch
+                  bbox={destination.bbox}
+                  cityName={destination.name}
+                  label="Or be back at your own address"
+                  onPick={(a) => {
+                    setCustomReturn(customPoint(CUSTOM_RETURN_ID, a));
+                    setReturnPointId(CUSTOM_RETURN_ID);
+                  }}
+                />
                 <View style={styles.timeRow}>
                   <Text style={styles.timeLabel}>By</Text>
                   <Stepper
