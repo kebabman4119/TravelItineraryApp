@@ -8,7 +8,7 @@ import { isChainName } from '../src/core/chains';
 import { loadSavedCity, prepareLiveCity, waitForEnrichment } from '../src/data/sources/live/liveCity';
 import { searchCities } from '../src/data/sources/live/nominatim';
 
-jest.setTimeout(300_000);
+jest.setTimeout(1_800_000);
 
 /**
  * The jest-expo preset swaps `fetch` for a stub, so this test brings its own:

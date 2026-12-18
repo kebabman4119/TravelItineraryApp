@@ -405,3 +405,19 @@ describe('loading a live city', () => {
     expect(b.attractions.length).toBeGreaterThan(5);
   });
 });
+
+describe('pickAreaIds sensible sets', () => {
+  const at = (id: number, dLat: number, t: Record<string, string>): OsmElement => ({ type: 'relation', id, tags: t, center: { lat: 45 + dLat, lon: 5 } });
+  const near = { center: { lat: 45, lng: 5 }, radiusMeters: 4000 };
+  it('skips tiny city blocks and outlying districts when a better set exists', () => {
+    const blocks = [1, 2, 3, 4, 5].map((i) => at(i, i * 0.0001, { admin_level: '10' })); // within ~50 m
+    const wards = [10, 11, 12].map((i, k) => at(i, 0.01 * (k + 1), { admin_level: '8' })); // 1-3 km
+    expect(pickAreaIds([...blocks, ...wards], near)).toEqual([10, 11, 12]);
+    const outlying = [20, 21, 22, 23].map((i, k) => at(i, 0.04 + k * 0.001, { admin_level: '9' })); // ~4.4 km
+    expect(pickAreaIds([...outlying, ...wards], near)).toEqual([10, 11, 12]);
+  });
+  it('falls back to the biggest set when none is sensible', () => {
+    const blocks = [1, 2, 3, 4].map((i) => at(i, i * 0.0001, { admin_level: '10' }));
+    expect(pickAreaIds(blocks, near)).toEqual([1, 2, 3, 4]);
+  });
+});

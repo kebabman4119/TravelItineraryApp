@@ -429,11 +429,20 @@ export function pickAreaIds(all: OsmElement[], near?: { center: LatLng; radiusMe
   // The set with the most areas (3-40) reads best as "the neighborhoods": in
   // Portugal that's the parishes (level 8), not the handful of housing estates
   // tagged place=neighbourhood. Ties go to explicit place tags, then finer levels.
-  let best: OsmElement[] = [];
+  const sets: OsmElement[][] = [];
   for (const key of ['place', 'ward', 'admin11', 'admin10', 'admin9', 'admin8', 'admin7']) {
     // Too many in a set (a big city's wards): keep the 40 nearest the center.
     const g = [...(groups.get(key) ?? [])].sort((a, b) => dist(a) - dist(b)).slice(0, 40);
-    if (g.length >= 3 && g.length > best.length) best = g;
+    if (g.length >= 3) sets.push(g);
+  }
+  // A set that only reaches a sliver around the center (city blocks) or that starts far from it
+  // (outlying former municipalities) is a poor "neighborhoods" layer; prefer any set that is neither.
+  const sensible = (g: OsmElement[]) =>
+    !near || (dist(g[0]) <= near.radiusMeters * 0.6 && dist(g[g.length - 1]) >= near.radiusMeters * 0.35);
+  let best: OsmElement[] = [];
+  for (const pool of [sets.filter(sensible), sets]) {
+    for (const g of pool) if (g.length > best.length) best = g;
+    if (best.length) break;
   }
   return best.map((e) => e.id);
 }
