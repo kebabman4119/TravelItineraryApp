@@ -42,11 +42,29 @@ export function thin(path: LatLng[], max = 120): LatLng[] {
 }
 
 /** One street route through the points, or throws a readable Error. */
+export const STREET_RETRY = { waitsMs: [900, 2500] };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The free routing server sometimes answers "busy" (429/5xx) or times out when several
+ * requests arrive together. Those are retried after a short wait; "no route" is a real
+ * answer and is not retried.
+ */
 export async function fetchStreetRoute(points: LatLng[]): Promise<StreetLeg> {
-  const json = await fetchJson(routeUrl(points), {}, 12_000);
-  const leg = parseOsrmRoute(json);
-  if (!leg) throw new Error(`no walking route found (${(json as OsrmResponse)?.code ?? 'no answer'})`);
-  return { ...leg, geometry: thin(leg.geometry) };
+  for (let attempt = 0; ; attempt++) {
+    let json: unknown;
+    try {
+      json = await fetchJson(routeUrl(points), {}, 12_000);
+    } catch (e) {
+      const wait = STREET_RETRY.waitsMs[attempt];
+      if (wait === undefined) throw e;
+      await sleep(wait);
+      continue;
+    }
+    const leg = parseOsrmRoute(json);
+    if (!leg) throw new Error(`no walking route found (${(json as OsrmResponse)?.code ?? 'no answer'})`);
+    return { ...leg, geometry: thin(leg.geometry) };
+  }
 }
 
 const MAX_SAVED = 400;

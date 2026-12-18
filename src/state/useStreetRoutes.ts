@@ -15,9 +15,10 @@ export type StreetRouteStatus =
   | { state: 'off' }
   | { state: 'idle' }
   | { state: 'loading'; done: number; total: number }
+  | { state: 'partial'; failed: number; reason: string }
   | { state: 'unavailable'; reason: string };
 
-const CONCURRENCY = 3;
+const CONCURRENCY = 2;
 
 export function useStreetRoutes(
   plan: Itinerary | undefined,
@@ -47,6 +48,8 @@ export function useStreetRoutes(
       const reasons = [...failed.current.values()];
       if (needs.length && reasons.length && needs.every((n) => failed.current.has(n.key))) {
         setStatus({ state: 'unavailable', reason: reasons[0] });
+      } else if (needs.length && reasons.length) {
+        setStatus({ state: 'partial', failed: needs.filter((n) => failed.current.has(n.key)).length, reason: reasons[0] });
       } else if (!inflight.current.size) setStatus({ state: 'idle' });
       return;
     }
@@ -80,7 +83,13 @@ export function useStreetRoutes(
       flush();
       if (!mounted.current || inflight.current.size) return;
       const bad = todo.filter((n) => failed.current.has(n.key));
-      setStatus(bad.length === total ? { state: 'unavailable', reason: failed.current.get(bad[0].key)! } : { state: 'idle' });
+      setStatus(
+        bad.length === total
+          ? { state: 'unavailable', reason: failed.current.get(bad[0].key)! }
+          : bad.length
+            ? { state: 'partial', failed: bad.length, reason: failed.current.get(bad[0].key)! }
+            : { state: 'idle' },
+      );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsSig, retryTick]);

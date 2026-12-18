@@ -389,6 +389,16 @@ function StreetRouteNote({
       </Pressable>
     );
   }
+  if (status.state === 'partial' && streets.street < streets.walks) {
+    return (
+      <Pressable onPress={onRetry} accessibilityRole="button">
+        <Text style={styles.small}>
+          {streets.street} of {streets.walks} walks follow streets. {status.failed} couldn't be routed ({status.reason}), so those are straight-line estimates.{' '}
+          <Text style={styles.orderLink}>Try again</Text>
+        </Text>
+      </Pressable>
+    );
+  }
   return (
     <Text style={styles.small}>
       {streets.street === streets.walks ? 'Walks follow streets' : `${streets.street} of ${streets.walks} walks follow streets; the rest are estimates`} (OpenStreetMap routing).

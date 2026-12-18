@@ -4,7 +4,7 @@ import { applySwipe, createProfile } from '../src/core/scoring';
 import { applyStreetRoute, legsNeedingStreetRoutes, streetKey, type StreetLeg } from '../src/core/streetRoutes';
 import { itineraryMapData } from '../src/core/mapHtml';
 import type { Attraction, AreaGeometry, LatLng, NeighborhoodFeature, TripSettings } from '../src/core/types';
-import { fetchStreetRoute, parseOsrmRoute, routeUrl, thin } from '../src/services/streetRoutes';
+import { fetchStreetRoute, STREET_RETRY, parseOsrmRoute, routeUrl, thin } from '../src/services/streetRoutes';
 
 const A: LatLng = { lat: 0, lng: 0 };
 const B: LatLng = { lat: 0, lng: 0.01 }; // about 1.1 km east
@@ -147,3 +147,28 @@ describe('planning with street routes', () => {
 });
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+
+describe('retrying a busy routing server', () => {
+  const good = { code: 'Ok', routes: [{ distance: 100, duration: 120, geometry: { coordinates: [[0, 0], [0.001, 0.001]] } }] };
+  const resp = (status: number, body: unknown) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+  const A = { lat: 1, lng: 1 };
+  const B = { lat: 1.001, lng: 1.001 };
+  beforeEach(() => { STREET_RETRY.waitsMs = [1, 1]; });
+
+  it('retries 429 and 5xx, then succeeds', async () => {
+    let n = 0;
+    global.fetch = jest.fn(async () => (++n < 3 ? resp(n === 1 ? 429 : 503, {}) : resp(200, good))) as never;
+    expect((await fetchStreetRoute([A, B])).durationMinutes).toBe(2);
+    expect(n).toBe(3);
+  });
+  it('gives up after the retries with a readable error', async () => {
+    global.fetch = jest.fn(async () => resp(429, {})) as never;
+    await expect(fetchStreetRoute([A, B])).rejects.toThrow(/busy or down \(HTTP 429\)/);
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+  it('does not retry a real "no route" answer', async () => {
+    global.fetch = jest.fn(async () => resp(200, { code: 'NoRoute' })) as never;
+    await expect(fetchStreetRoute([A, B])).rejects.toThrow(/NoRoute/);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
