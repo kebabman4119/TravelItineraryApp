@@ -27,7 +27,7 @@ export const crimeUrl = (category: string, poly: string, month: string) => `${BA
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** police.uk allows about 15 requests a second and answers 429 (with no CORS header, so browsers call it a CORS error) beyond that. */
-export const CRIME_PACING = { retryWaitMs: 700, gapMs: 120 };
+export const CRIME_PACING = { retryWaitMs: 1500, gapMs: 300 };
 
 export async function getWithRetry(url: string): Promise<unknown[]> {
   let wait = CRIME_PACING.retryWaitMs;
