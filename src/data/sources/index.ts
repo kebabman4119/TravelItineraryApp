@@ -1,11 +1,11 @@
 import type { Attraction, Destination, NeighborhoodCollection } from '../../core/types';
 import { seedAttractionSource, seedDestinationCatalog, seedNeighborhoodSource } from './seedSource';
 import type { AttractionSource, DestinationCatalog, NeighborhoodSource } from './types';
-import { wikivoyageAttractionSource } from './wikivoyageSource';
 import { liveAttractionSource, liveDestinationCatalog, liveNeighborhoodSource } from './live';
 
-export * from './types';
 import { withPhotos } from './photos';
+
+export * from './types';
 export { seedDestinationCatalog } from './seedSource';
 export { isFindingPhotos, subscribePhotoUpdates, waitForPhotos } from './photos';
 export { PREBUILT } from '../prebuilt';
@@ -38,7 +38,6 @@ export const destinationCatalog: DestinationCatalog = {
 const ATTRACTION_SOURCES: AttractionSource[] = [
   seedAttractionSource,
   liveAttractionSource,
-  wikivoyageAttractionSource,
 ];
 const NEIGHBORHOOD_SOURCES: NeighborhoodSource[] = [seedNeighborhoodSource, liveNeighborhoodSource];
 

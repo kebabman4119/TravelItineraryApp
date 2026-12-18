@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useState } from 'react';
 
 import type { CautionLevel, NeighborhoodProperties } from '../core/types';
+import { focusRing } from './ui';
 
 export const CAUTION_STYLE: Record<CautionLevel, { label: string; bg: string; fg: string; dot: string }> = {
   low: { label: 'Low caution', bg: '#E7F5EC', fg: '#145A32', dot: '#1E9E5A' },
@@ -29,8 +30,9 @@ export function CautionBadge({ neighborhood, compact }: { neighborhood: Neighbor
     <Pressable
       onPress={() => setOpen((o) => !o)}
       accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
       accessibilityLabel={`${s.label} in ${neighborhood.name}. ${neighborhood.cautionReason}`}
-      style={[styles.box, { backgroundColor: s.bg }]}
+      style={(state) => [styles.box, { backgroundColor: s.bg }, focusRing(state)]}
     >
       <View style={styles.row}>
         <View style={[styles.dot, { backgroundColor: s.dot }]} />
@@ -38,10 +40,10 @@ export function CautionBadge({ neighborhood, compact }: { neighborhood: Neighbor
           {s.label}
           {avoid ? ' · flagged to avoid' : afterDark ? ' · avoid after dark' : ''}
         </Text>
-        {!compact ? <Text style={[styles.more, { color: s.fg }]}>{open ? 'less' : 'why?'}</Text> : null}
+        <Text style={[styles.more, { color: s.fg }]}>{open ? 'less' : compact ? 'details' : 'why?'}</Text>
       </View>
-      {!compact ? <Text style={[styles.reason, { color: s.fg }]}>{neighborhood.cautionReason}</Text> : null}
-      {open && !compact ? (
+      {!compact || open ? <Text style={[styles.reason, { color: s.fg }]}>{neighborhood.cautionReason}</Text> : null}
+      {open ? (
         <View style={styles.detail}>
           {source ? (
             <Text style={[styles.small, { color: s.fg }]}>
@@ -58,12 +60,12 @@ export function CautionBadge({ neighborhood, compact }: { neighborhood: Neighbor
 }
 
 const styles = StyleSheet.create({
-  box: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 8 },
+  box: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 10, marginTop: 8, minHeight: 44, justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
   label: { fontSize: 12, fontWeight: '700', flex: 1 },
   more: { fontSize: 12, textDecorationLine: 'underline' },
   reason: { fontSize: 12, marginTop: 2 },
   detail: { marginTop: 4 },
-  small: { fontSize: 11, marginTop: 2 },
+  small: { fontSize: 12, marginTop: 2 },
 });

@@ -1,4 +1,5 @@
-import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { openIntervals } from '../core/hours';
 import { walkingKm } from '../core/scoring';
@@ -33,15 +34,19 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   const nb = neighborhood?.properties;
   const trip = useTrip();
   const g = useGooglePhoto(a, trip.data?.destination.name);
+  const { height } = useWindowDimensions();
+  const [more, setMore] = useState(false);
+  const artHeight = height < 720 ? 104 : 150;
 
   return (
     <View style={styles.card}>
-      <View style={[styles.art, { backgroundColor: primary.color }]}>
+      <View style={[styles.art, { height: artHeight, backgroundColor: primary.color }]}>
         {g ? (
           <>
             <Image source={{ uri: g.uri }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
             <Pressable
               style={styles.creditBtn}
+              hitSlop={8}
               onPress={() => Linking.openURL(g.authorUri ?? g.mapsUri)}
               accessibilityRole="link"
               accessibilityLabel={`Photo by ${g.authorName} on ${g.credit}. Opens it on Google Maps.`}
@@ -55,6 +60,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
             {a.photoCredit ? (
               <Pressable
                 style={styles.creditBtn}
+                hitSlop={8}
                 disabled={!a.photoPage}
                 onPress={() => a.photoPage && Linking.openURL(a.photoPage)}
                 accessibilityRole={a.photoPage ? 'link' : 'text'}
@@ -81,7 +87,15 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
           {a.name}
         </Text>
         <Text style={styles.categories}>{a.categories.map((c) => CATEGORY_STYLE[c].label).join(' · ')}</Text>
-        <Text style={styles.desc}>{a.description}</Text>
+        {nb ? <CautionBadge neighborhood={nb} /> : null}
+        <Text style={styles.desc} numberOfLines={more ? undefined : 3}>
+          {a.description}
+        </Text>
+        {a.description.length > 110 ? (
+          <Pressable onPress={() => setMore((m) => !m)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+            <Text style={styles.more}>{more ? 'Show less' : 'More'}</Text>
+          </Pressable>
+        ) : null}
 
         <View style={styles.facts}>
           <Fact label="Visit" value={`~${formatDuration(a.visitMinutes.typical)}`} />
@@ -94,7 +108,6 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
             📍 {nb.name}: {nb.character}
           </Text>
         ) : null}
-        {nb ? <CautionBadge neighborhood={nb} /> : null}
       </View>
     </View>
   );
@@ -120,7 +133,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   photo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   creditBtn: { position: 'absolute', right: 6, bottom: 4 },
-  credit: { fontSize: 9, color: '#fff', backgroundColor: 'rgba(0,0,0,.45)', paddingHorizontal: 4, borderRadius: 3 },
+  credit: { fontSize: 11, color: '#fff', backgroundColor: 'rgba(0,0,0,.65)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 3 },
   card: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -134,12 +147,13 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  art: { height: 150, alignItems: 'center', justifyContent: 'center' },
-  emoji: { fontSize: 64 },
+  art: { alignItems: 'center', justifyContent: 'center' },
+  emoji: { fontSize: 56 },
+  more: { color: colors.link, fontSize: 13, fontWeight: '700', marginTop: 2 },
   badges: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', flexWrap: 'wrap' },
   badge: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
   badgeText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  body: { padding: 16, flex: 1 },
+  body: { padding: 16, flex: 1, overflow: 'hidden' },
   name: { fontSize: 22, fontWeight: '800', color: colors.text },
   categories: { marginTop: 2, color: colors.primary, fontWeight: '600' },
   desc: { marginTop: 8, fontSize: 15, lineHeight: 21, color: colors.text },

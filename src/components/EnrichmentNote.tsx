@@ -9,11 +9,11 @@ export function EnrichmentNote() {
   if (!cityEnriching) return null;
   return (
     <Text style={styles.note} accessibilityLiveRegion="polite">
-      ⏳ Still loading restaurants, bars and neighborhoods for {data?.destination.name ?? 'this city'}. They appear here as soon as they arrive.
+      Still loading restaurants, bars and neighborhoods for {data?.destination.name ?? 'this city'}. They appear here as soon as they arrive.
     </Text>
   );
 }
 
 const styles = StyleSheet.create({
-  note: { color: colors.muted, backgroundColor: colors.surface, borderRadius: 8, padding: 8, fontSize: 12, marginTop: 8 },
+  note: { color: colors.muted, backgroundColor: colors.surface, borderRadius: 8, padding: 8, fontSize: 13, marginTop: 8 },
 });

@@ -1,4 +1,4 @@
-import { buildMapHtml, CAUTION_COLORS, itineraryMapData, MAPLIBRE_JS, MAP_MESSAGE_TYPE } from '../src/core/mapHtml';
+import { buildMapHtml, CAUTION_COLORS, itineraryMapData, MAPLIBRE_JS, MAP_MESSAGE_TYPE, MAP_READY_TYPE } from '../src/core/mapHtml';
 import { buildItinerary } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
 import type { TripSettings } from '../src/core/types';
@@ -71,6 +71,13 @@ describe('itineraryMapData', () => {
 });
 
 describe('buildMapHtml', () => {
+  it('lets one finger scroll the page (two fingers move the map) and tells the app when it is ready', () => {
+    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), { tileUrl: 'https://example.org/{z}/{x}/{y}.png' });
+    expect(html).toContain('cooperativeGestures: true');
+    expect(html).toContain(MAP_READY_TYPE);
+    expect(html).toContain('signalReady()');
+  });
+
   it('is a full page that loads MapLibre with a style URL basemap', () => {
     const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), {
       styleUrl: 'https://tiles.openfreemap.org/styles/liberty',

@@ -7,7 +7,7 @@ import { currentUsage, meter, worstState, type MeterRow } from '../core/googlePl
 import { getGoogleState, subscribeGoogle } from '../services/googlePlaces';
 import { colors } from './theme';
 
-const TONE = { ok: colors.primary, warn: '#C77700', stopped: colors.nope } as const;
+const TONE = { ok: colors.primary, warn: colors.warn, stopped: colors.dangerText } as const;
 
 export function useMeter() {
   const s = useSyncExternalStore(subscribeGoogle, getGoogleState);
@@ -51,7 +51,7 @@ export function GoogleMeterChip() {
   return (
     <Pressable onPress={() => router.push('/google')} accessibilityRole="button" accessibilityLabel="Google Places usage" style={[styles.chip, { borderColor: TONE[worst] }]}>
       <Text style={[styles.chipText, { color: TONE[worst] }]}>
-        {state.problem ? '⚠ Google photos paused' : worst === 'stopped' ? '⛔ Google photos stopped (limit reached)' : worst === 'warn' ? '⚠ Google usage high' : '📷 Google usage'}
+        {state.problem ? 'Google photos paused' : worst === 'stopped' ? 'Google photos stopped (limit reached)' : worst === 'warn' ? 'Google usage high' : 'Google usage'}
         {' · '}{Math.round(top.share * 100)}% of free
       </Text>
     </Pressable>
@@ -66,6 +66,6 @@ const styles = StyleSheet.create({
   fill: { height: 12, borderRadius: 6 },
   capMark: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.text, opacity: 0.6 },
   small: { fontSize: 12, color: colors.muted, marginTop: 3 },
-  chip: { alignSelf: 'flex-start', borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, marginTop: 8 },
+  chip: { alignSelf: 'flex-start', borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 12, minHeight: 36, justifyContent: 'center', marginTop: 8, marginRight: 8 },
   chipText: { fontSize: 12, fontWeight: '700' },
 });

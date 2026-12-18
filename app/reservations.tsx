@@ -1,8 +1,9 @@
 /** Reservations pinned to the day: a time, a length, a confirmation code. The plan shows which stops they overlap. */
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '../src/components/theme';
+import { colors, space } from '../src/components/theme';
+import { Button, Centered, IconButton, Pill, Screen, TextField } from '../src/components/ui';
 import { buildTimeline, isValidTime, normalizeTime } from '../src/core/tripExtras';
 import { formatDuration } from '../src/core/time';
 import { useExtras } from '../src/state/ExtrasContext';
@@ -18,7 +19,7 @@ export default function Reservations() {
   const [notes, setNotes] = useState('');
   const [attractionId, setAttractionId] = useState<string>();
   const [error, setError] = useState<string>();
-  const plan = useMemo(() => trip.buildPlan(), [trip.buildPlan]);
+  const plan = trip.plan;
 
   const timeline = useMemo(() => (plan ? buildTimeline(plan, extras.reservations) : []), [plan, extras.reservations]);
   const name = (id: string) => trip.byId.get(id)?.name ?? id;
@@ -40,40 +41,35 @@ export default function Reservations() {
     setTitle(''); setTime(''); setCode(''); setNotes(''); setAttractionId(undefined);
   };
 
+  if (!trip.ready) return <Centered><ActivityIndicator /></Centered>;
   if (!trip.settings) {
-    return <View style={styles.center}><Text style={styles.sub}>Set up a trip first, then add reservations.</Text></View>;
+    return <Centered><Text style={styles.sub}>Set up a trip first, then add reservations.</Text></Centered>;
   }
   const mine = timeline.filter((e) => e.kind === 'reservation');
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Reservations</Text>
+    <Screen>
       <Text style={styles.sub}>Times are local to {trip.data?.destination.name ?? 'the city'}. Your plan keeps its stops; any overlap is shown so you can decide.</Text>
 
-      <TextInput value={title} onChangeText={setTitle} placeholder="What is it? (dinner, tour, tickets…)" placeholderTextColor={colors.muted} accessibilityLabel="Reservation name" style={styles.input} />
+      <TextField value={title} onChangeText={setTitle} placeholder="What is it? (dinner, tour, tickets…)" accessibilityLabel="Reservation name" />
       <View style={styles.row}>
-        <TextInput value={time} onChangeText={setTime} placeholder="Time 19:30" placeholderTextColor={colors.muted} keyboardType="numbers-and-punctuation" accessibilityLabel="Reservation time" style={[styles.input, { flex: 1 }]} />
-        <TextInput value={minutes} onChangeText={setMinutes} placeholder="Minutes" placeholderTextColor={colors.muted} keyboardType="number-pad" accessibilityLabel="Length in minutes" style={[styles.input, { width: 100, marginLeft: 8 }]} />
+        <TextField value={time} onChangeText={setTime} placeholder="Time 19:30" keyboardType="numbers-and-punctuation" accessibilityLabel="Reservation time" style={{ flex: 1 }} />
+        <TextField value={minutes} onChangeText={setMinutes} placeholder="Minutes" keyboardType="number-pad" accessibilityLabel="Length in minutes" style={{ width: 110, marginLeft: space.sm }} />
       </View>
-      <TextInput value={code} onChangeText={setCode} placeholder="Confirmation code (optional)" placeholderTextColor={colors.muted} autoCapitalize="characters" accessibilityLabel="Confirmation code" style={styles.input} />
-      <TextInput value={notes} onChangeText={setNotes} placeholder="Notes (optional)" placeholderTextColor={colors.muted} accessibilityLabel="Notes" style={styles.input} />
+      <TextField value={code} onChangeText={setCode} placeholder="Confirmation code (optional)" autoCapitalize="characters" accessibilityLabel="Confirmation code" />
+      <TextField value={notes} onChangeText={setNotes} placeholder="Notes (optional)" accessibilityLabel="Notes" />
       {plan?.stops.length ? (
         <>
           <Text style={styles.label}>It's at a stop in your plan (optional)</Text>
           <View style={styles.wrap}>
-            {plan.stops.map((st) => {
-              const on = attractionId === st.attractionId;
-              return (
-                <Pressable key={st.attractionId} onPress={() => setAttractionId(on ? undefined : st.attractionId)} style={[styles.pill, on && styles.pillOn]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-                  <Text style={[styles.pillText, on && { color: '#fff' }]}>{name(st.attractionId)}</Text>
-                </Pressable>
-              );
-            })}
+            {plan.stops.map((st) => (
+              <Pill key={st.attractionId} label={name(st.attractionId)} on={attractionId === st.attractionId} onPress={() => setAttractionId(attractionId === st.attractionId ? undefined : st.attractionId)} />
+            ))}
           </View>
         </>
       ) : null}
       {error ? <Text style={styles.err}>{error}</Text> : null}
-      <Pressable onPress={add} style={styles.btn} accessibilityRole="button"><Text style={styles.btnText}>Add reservation</Text></Pressable>
+      <Button title="Add reservation" onPress={add} style={{ marginTop: space.xs }} />
 
       <Text style={styles.h}>On your day ({mine.length})</Text>
       {mine.length === 0 ? <Text style={styles.sub}>No reservations yet.</Text> : null}
@@ -90,35 +86,22 @@ export default function Reservations() {
               {e.reservation.notes ? <Text style={styles.sub}>{e.reservation.notes}</Text> : null}
               {e.conflictsWith.length ? <Text style={styles.warn}>Overlaps with {e.conflictsWith.map(name).join(', ')}. Move a stop or change the time.</Text> : null}
             </View>
-            <Pressable onPress={() => removeReservation(e.reservation.id)} accessibilityRole="button" accessibilityLabel={`Delete reservation ${e.reservation.title}`}>
-              <Text style={styles.x}>✕</Text>
-            </Pressable>
+            <IconButton label={`Delete reservation ${e.reservation.title}`} glyph="✕" onPress={() => removeReservation(e.reservation.id)} />
           </View>
         ) : null,
       )}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, paddingBottom: 48 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  title: { fontSize: 24, fontWeight: '800', color: colors.text },
-  h: { fontSize: 16, fontWeight: '700', color: colors.text, marginTop: 20, marginBottom: 8 },
-  label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 4, marginBottom: 6 },
-  sub: { color: colors.muted, fontSize: 13, marginTop: 2, marginBottom: 8 },
+  h: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 24, marginBottom: space.sm },
+  label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: space.xs, marginBottom: 6 },
+  sub: { color: colors.muted, fontSize: 13, marginTop: 2, marginBottom: space.sm },
   row: { flexDirection: 'row' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: '#fff', marginBottom: 8 },
-  btn: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 6 },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  pill: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8, marginBottom: 8, backgroundColor: '#fff' },
-  pillOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  pillText: { color: colors.text, fontSize: 14 },
   err: { color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, fontSize: 13, marginBottom: 6 },
-  card: { flexDirection: 'row', alignItems: 'flex-start', padding: 12, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10 },
+  card: { flexDirection: 'row', alignItems: 'flex-start', padding: space.md, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   warn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 6, padding: 6, fontSize: 12, marginTop: 4 },
-  x: { color: colors.muted, fontSize: 16, paddingHorizontal: 10, paddingVertical: 4 },
 });

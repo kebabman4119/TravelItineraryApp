@@ -3,10 +3,11 @@
  * used, and set when the app should stop calling Google. The key stays on this device.
  */
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { MeterBars, useMeter } from '../src/components/GoogleMeter';
-import { colors } from '../src/components/theme';
+import { colors, space } from '../src/components/theme';
+import { Button, CommitField, Screen, TextField, focusRing } from '../src/components/ui';
 import { capFor, DEFAULT_CAP_SHARE, GOOGLE_SKUS, GOOGLE_SKU_IDS, KEY_STEPS, type GoogleSku } from '../src/core/googlePlaces';
 import { checkGoogleKey, setGoogleKey, setGoogleSettings } from '../src/services/googlePlaces';
 
@@ -40,8 +41,7 @@ export default function GoogleSettings() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Google Places photos</Text>
+    <Screen>
       <Text style={styles.sub}>
         Optional. Without a key the app uses free photos (Wikipedia and Wikimedia Commons). With a key, Google fills in places that have none. It never goes past the limit you set below.
       </Text>
@@ -64,25 +64,19 @@ export default function GoogleSettings() {
       {state.key ? (
         <View style={styles.row}>
           <Text style={[styles.sub, { flex: 1, marginTop: 0 }]}>Saved on this device (••••{state.key.slice(-4)}).</Text>
-          <Pressable onPress={() => { void setGoogleKey(undefined); setMsg(undefined); }} style={styles.danger} accessibilityRole="button">
-            <Text style={styles.dangerText}>Remove key</Text>
-          </Pressable>
+          <Button title="Remove key" small variant="danger" onPress={() => { void setGoogleKey(undefined); setMsg(undefined); }} />
         </View>
       ) : null}
-      <TextInput
+      <TextField
         value={draft}
         onChangeText={setDraft}
         placeholder={state.key ? 'Paste a new key to replace it' : 'Paste your Google API key'}
-        placeholderTextColor={colors.muted}
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry
         accessibilityLabel="Google API key"
-        style={styles.input}
       />
-      <Pressable onPress={save} disabled={busy || !draft.trim()} style={[styles.btn, (busy || !draft.trim()) && { opacity: 0.5 }]} accessibilityRole="button">
-        <Text style={styles.btnText}>{busy ? 'Checking…' : 'Check and save key'}</Text>
-      </Pressable>
+      <Button title={busy ? 'Checking…' : 'Check and save key'} onPress={save} disabled={busy || !draft.trim()} />
       {msg ? <Text style={msg.ok ? styles.ok : styles.err}>{msg.text}</Text> : null}
       <Text style={styles.small}>The check uses a search that Google lists as free. The key is never put in the code or in any log.</Text>
 
@@ -93,14 +87,13 @@ export default function GoogleSettings() {
       {GOOGLE_SKU_IDS.map((sku) => (
         <View key={sku} style={styles.row}>
           <Text style={[styles.label, { flex: 1 }]}>{GOOGLE_SKUS[sku].label}</Text>
-          <TextInput
-            defaultValue={state.settings.caps[sku] !== undefined ? String(state.settings.caps[sku]) : ''}
-            onEndEditing={(e) => setCap(sku, e.nativeEvent.text)}
+          <CommitField
+            value={state.settings.caps[sku] !== undefined ? String(state.settings.caps[sku]) : ''}
+            onCommit={(text) => setCap(sku, text)}
             placeholder={String(capFor(sku, { preferGoogle: false, caps: {} }))}
-            placeholderTextColor={colors.muted}
             keyboardType="number-pad"
             accessibilityLabel={`Monthly limit for ${GOOGLE_SKUS[sku].label}`}
-            style={[styles.input, { width: 90, marginBottom: 0, textAlign: 'right' }]}
+            style={{ width: 96, marginBottom: 0, textAlign: 'right' }}
           />
         </View>
       ))}
@@ -121,37 +114,29 @@ export default function GoogleSettings() {
         Google doesn’t allow saving its photos, so they are kept in memory for the session only; offline, the free photos saved earlier show instead. Every Google photo shows its author and a link to it on Google Maps.
       </Text>
 
-      <Pressable onPress={() => setSteps((v) => !v)} accessibilityRole="button"><Text style={styles.h}>{steps ? '▾' : '▸'} How to get a key (7 steps)</Text></Pressable>
+      <Pressable onPress={() => setSteps((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: steps }} style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}><Text style={[styles.h, { marginVertical: 0 }]}>{steps ? '▾' : '▸'} How to get a key (7 steps)</Text></Pressable>
       {steps
         ? KEY_STEPS.map((t, i) => (
             <Text key={i} style={styles.step}>{i + 1}. {t}</Text>
           ))
         : null}
       {steps ? (
-        <Pressable onPress={() => Linking.openURL('https://console.cloud.google.com/apis/library/places.googleapis.com')} accessibilityRole="link">
+        <Pressable onPress={() => Linking.openURL('https://console.cloud.google.com/apis/library/places.googleapis.com')} accessibilityRole="link" style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
           <Text style={styles.link}>Open Google Cloud console ↗</Text>
         </Pressable>
       ) : null}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, paddingBottom: 48 },
-  title: { fontSize: 24, fontWeight: '800', color: colors.text },
-  h: { fontSize: 16, fontWeight: '700', color: colors.text, marginTop: 22, marginBottom: 8 },
+  h: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 24, marginBottom: space.sm },
   sub: { color: colors.muted, fontSize: 13, marginTop: 4 },
   small: { color: colors.muted, fontSize: 12, marginTop: 4 },
   label: { fontSize: 14, fontWeight: '600', color: colors.text },
-  row: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: '#fff', marginBottom: 8 },
-  btn: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  danger: { borderWidth: 1.5, borderColor: colors.nope, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  dangerText: { color: colors.nope, fontWeight: '700', fontSize: 13 },
-  ok: { color: colors.primary, backgroundColor: '#EAF6EF', borderRadius: 8, padding: 8, marginTop: 8, fontSize: 13 },
+  row: { flexDirection: 'row', alignItems: 'center', marginBottom: space.sm },
+  ok: { color: colors.successText, backgroundColor: colors.successBg, borderRadius: 8, padding: 8, marginTop: 8, fontSize: 13 },
   err: { color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, marginTop: 8, fontSize: 13 },
   step: { color: colors.text, fontSize: 14, marginBottom: 8, lineHeight: 20 },
-  link: { color: '#1C5FB8', textDecorationLine: 'underline', fontSize: 14, marginTop: 4 },
+  link: { color: colors.link, textDecorationLine: 'underline', fontSize: 14 },
 });

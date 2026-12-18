@@ -33,11 +33,13 @@ export function tripKey(s: { destinationId: string; date: string; startTime: str
   return `${s.destinationId}|${s.date}|${s.startTime}`;
 }
 
-export async function saveJson<T>(key: string, value: T): Promise<void> {
+/** Resolves true when the value was stored. On failure (storage full or unavailable) the app keeps working in memory. */
+export async function saveJson<T>(key: string, value: T): Promise<boolean> {
   try {
     await AsyncStorage.setItem(PREFIX + key, JSON.stringify(value));
+    return true;
   } catch {
-    // Storage full or unavailable: the app keeps working in memory.
+    return false;
   }
 }
 

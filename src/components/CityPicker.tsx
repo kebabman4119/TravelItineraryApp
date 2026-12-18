@@ -9,6 +9,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import type { Destination } from '../core/types';
 import { PREBUILT, prepareLiveCity, searchCities, type CityResult } from '../data/sources';
 import { colors } from './theme';
+import { focusRing } from './ui';
 
 interface Props {
   destinations: Destination[];
@@ -27,6 +28,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const lastSearch = useRef(0);
+  const [cooling, setCooling] = useState(false);
 
   const seeds = destinations.filter((d) => d.origin !== 'osm');
   const live = destinations.filter((d) => d.origin === 'osm');
@@ -34,8 +36,10 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
   const search = async () => {
     const q = query.trim();
     // Nominatim allows at most one request per second.
-    if (q.length < 2 || searching || Date.now() - lastSearch.current < 1100) return;
+    if (q.length < 2 || searching || loading || Date.now() - lastSearch.current < 1100) return;
     lastSearch.current = Date.now();
+    setCooling(true);
+    setTimeout(() => setCooling(false), 1100);
     setSearching(true);
     setError(undefined);
     try {
@@ -51,6 +55,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
   };
 
   const load = async (city: CityResult, force = false) => {
+    if (loading) return;
     setLoading(city.id);
     setError(undefined);
     setProgress('Starting…');
@@ -87,7 +92,13 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
           accessibilityLabel="City name"
           style={styles.input}
         />
-        <Pressable onPress={search} style={[styles.searchBtn, (searching || query.trim().length < 2) && { opacity: 0.5 }]} accessibilityRole="button">
+        <Pressable
+          onPress={search}
+          disabled={searching || cooling || !!loading || query.trim().length < 2}
+          style={(state) => [styles.searchBtn, (searching || cooling || !!loading || query.trim().length < 2) && { opacity: 0.5 }, focusRing(state)]}
+          accessibilityRole="button"
+          accessibilityLabel="Search for a city"
+        >
           {searching ? <ActivityIndicator color="#fff" /> : <Text style={styles.searchText}>Search</Text>}
         </Pressable>
       </View>
@@ -105,7 +116,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
       {!results && !loading && matchingReady.length ? (
         <View style={styles.results}>
           {matchingReady.map((p) => (
-            <Pressable key={p.city.id} style={styles.result} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
+            <Pressable key={p.city.id} disabled={!!loading} style={(state) => [styles.result, focusRing(state)]} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
               <Text style={styles.resultName}>{p.city.label}</Text>
               <Text style={styles.resultMeta}>Ready now, works offline</Text>
             </Pressable>
@@ -116,13 +127,13 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
       {results && !loading ? (
         <View style={styles.results}>
           {matchingSeeds.map((d) => (
-            <Pressable key={d.id} style={styles.result} onPress={() => { setResults(undefined); onSelect(d.id); }} accessibilityRole="button">
+            <Pressable key={d.id} style={(state) => [styles.result, focusRing(state)]} onPress={() => { setResults(undefined); onSelect(d.id); }} accessibilityRole="button">
               <Text style={styles.resultName}>{d.name}, {d.country}</Text>
               <Text style={styles.resultMeta}>Curated sample city</Text>
             </Pressable>
           ))}
           {results.map((r) => (
-            <Pressable key={r.id} style={styles.result} onPress={() => load(r)} accessibilityRole="button" accessibilityLabel={`Load ${r.label}`}>
+            <Pressable key={r.id} disabled={!!loading} style={(state) => [styles.result, focusRing(state)]} onPress={() => load(r)} accessibilityRole="button" accessibilityLabel={`Load ${r.label}`}>
               <Text style={styles.resultName}>{r.label}</Text>
               <Text style={styles.resultMeta}>{r.placeType}{live.some((d) => d.id === r.id) ? ' · saved on this device' : PREBUILT.some((p) => p.city.id === r.id) ? ' · ready now, works offline' : ''}</Text>
             </Pressable>
@@ -137,7 +148,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
       {ready.length ? <Text style={styles.groupLabel}>Popular cities, ready offline</Text> : null}
       <View style={styles.chips}>
         {ready.map((p) => (
-          <Pressable key={p.city.id} style={styles.chip} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
+          <Pressable key={p.city.id} disabled={!!loading} style={(state) => [styles.chip, !!loading && { opacity: 0.5 }, focusRing(state)]} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
             <Text style={styles.chipText}>{p.city.name}</Text>
           </Pressable>
         ))}
@@ -154,7 +165,7 @@ function CityCard({ d, selected, onPress, tag }: { d: Destination; selected: boo
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.city, selected && styles.citySelected]}
+      style={(state) => [styles.city, selected && styles.citySelected, focusRing(state)]}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
     >
@@ -168,10 +179,10 @@ function CityCard({ d, selected, onPress, tag }: { d: Destination; selected: boo
 
 const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: '#fff' },
-  searchBtn: { marginLeft: 8, backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 11, minWidth: 84, alignItems: 'center' },
+  input: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: '#fff' },
+  searchBtn: { marginLeft: 8, backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', minWidth: 84, alignItems: 'center' },
   searchText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  small: { color: colors.muted, fontSize: 11, marginTop: 4 },
+  small: { color: colors.muted, fontSize: 12, marginTop: 4 },
   progress: { flexDirection: 'row', alignItems: 'center', marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: colors.surface },
   progressText: { marginLeft: 8, color: colors.text, fontSize: 13, flex: 1 },
   error: { marginTop: 8, color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, fontSize: 13 },
@@ -181,12 +192,12 @@ const styles = StyleSheet.create({
   resultName: { fontSize: 15, fontWeight: '600', color: colors.text },
   resultMeta: { fontSize: 12, color: colors.muted, marginTop: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
-  chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8, marginBottom: 8 },
+  chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', marginRight: 8, marginBottom: 8 },
   chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   groupLabel: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 14, marginBottom: 6 },
   city: { padding: 14, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10, borderWidth: 2, borderColor: 'transparent' },
-  citySelected: { borderColor: colors.primary, backgroundColor: '#E8F4EF' },
+  citySelected: { borderColor: colors.primary, backgroundColor: colors.selectedBg },
   cityName: { fontSize: 17, fontWeight: '700', color: colors.text },
-  tag: { fontSize: 11, fontWeight: '700', color: colors.muted },
+  tag: { fontSize: 12, fontWeight: '700', color: colors.muted },
   citySummary: { marginTop: 3, color: colors.muted, fontSize: 13 },
 });

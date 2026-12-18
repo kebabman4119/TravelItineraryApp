@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { colors } from './theme';
+import { focusRing } from './ui';
 
 interface Props {
   label: string;
@@ -16,7 +17,7 @@ export function Chip({ label, selected, onPress, disabled }: Props) {
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ selected, disabled }}
-      style={[styles.chip, selected && styles.selected, disabled && styles.disabled]}
+      style={(state) => [styles.chip, selected && styles.selected, disabled && styles.disabled, focusRing(state)]}
     >
       <Text style={[styles.text, selected && styles.selectedText]}>{label}</Text>
     </Pressable>
@@ -27,6 +28,8 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
+    minHeight: 40,
+    justifyContent: 'center',
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.border,

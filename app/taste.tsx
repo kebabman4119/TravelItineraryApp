@@ -1,10 +1,11 @@
 /** Step 2 (optional): quick taste setup with 3-5 interest chips. */
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '../src/components/Chip';
 import { PrimaryButton } from '../src/components/PrimaryButton';
+import { Screen } from '../src/components/ui';
 import { CATEGORY_STYLE, colors } from '../src/components/theme';
 import { CATEGORIES, type Category } from '../src/core/types';
 import { useTrip } from '../src/state/TripContext';
@@ -24,9 +25,9 @@ export default function Taste() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <Screen>
       <Text style={styles.title}>What are you into?</Text>
-      <Text style={styles.hint}>Pick 3 to 5 so the first cards fit you. This step is optional.</Text>
+      <Text style={styles.hint}>Pick 3 to 5 so the first cards fit you. You can skip this.</Text>
       <View style={styles.chips}>
         {CATEGORIES.map((c) => (
           <Chip
@@ -38,19 +39,17 @@ export default function Taste() {
           />
         ))}
       </View>
-      <Text style={styles.count}>
-        {picked.length}/{MAX} selected
+      <Text style={styles.count} accessibilityLiveRegion="polite">
+        {picked.length}/{MAX} selected{picked.length > 0 && picked.length < 3 ? `. Pick ${3 - picked.length} more for better first cards.` : ''}
       </Text>
-      <PrimaryButton title="Start swiping" onPress={() => go(picked)} />
+      <PrimaryButton title="Start swiping" onPress={() => go(picked)} disabled={picked.length === 0} />
       <View style={{ height: 10 }} />
       <PrimaryButton title="Skip" variant="outline" onPress={() => go([])} />
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, maxWidth: 640, width: '100%', alignSelf: 'center' },
   title: { fontSize: 26, fontWeight: '800', color: colors.text },
   hint: { color: colors.muted, marginTop: 4, marginBottom: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },

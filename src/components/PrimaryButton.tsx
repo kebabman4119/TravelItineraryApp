@@ -1,7 +1,6 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Button } from './ui';
 
-import { colors } from './theme';
-
+/** Full-width action button. Thin wrapper over the shared Button. */
 export function PrimaryButton({
   title,
   onPress,
@@ -13,22 +12,5 @@ export function PrimaryButton({
   disabled?: boolean;
   variant?: 'solid' | 'outline';
 }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      style={[styles.btn, variant === 'outline' && styles.outline, disabled && styles.disabled]}
-    >
-      <Text style={[styles.text, variant === 'outline' && styles.outlineText]}>{title}</Text>
-    </Pressable>
-  );
+  return <Button title={title} onPress={onPress} disabled={disabled} variant={variant} />;
 }
-
-const styles = StyleSheet.create({
-  btn: { backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
-  outline: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.primary },
-  disabled: { opacity: 0.4 },
-  text: { color: colors.primaryText, fontSize: 16, fontWeight: '700' },
-  outlineText: { color: colors.primary },
-});

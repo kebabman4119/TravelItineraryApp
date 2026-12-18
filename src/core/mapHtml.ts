@@ -144,6 +144,8 @@ export interface MapSource {
 }
 
 export const MAP_MESSAGE_TYPE = 'map-data';
+/** Posted by the map page to the app once it has drawn something (basemap or offline drawing). */
+export const MAP_READY_TYPE = 'map-ready';
 
 export function buildMapHtml(data: MapData, source: MapSource | string): string {
   const src: MapSource = typeof source === 'string' ? { tileUrl: source } : source;
@@ -177,7 +179,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   .ap-desc { margin-bottom: 6px; }
   .ap-hl { color: #5E6B78; margin-bottom: 6px; }
   .ap-caution { border-left: 3px solid; padding-left: 6px; margin-bottom: 4px; }
-  .ap-note { color: #8A96A3; font-size: 10px; }
+  .ap-note { color: #5E6B78; font-size: 12px; }
 </style>
 </head><body>
 <div id="map"></div>
@@ -191,6 +193,14 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   var STYLE_URL = ${safeJson(src.styleUrl ?? '')};
   var TILES = ${safeJson(src.tileUrl ?? '')};
   var MSG = ${safeJson(MAP_MESSAGE_TYPE)};
+  var READY = ${safeJson(MAP_READY_TYPE)};
+  function signalReady() {
+    var m = JSON.stringify({ type: READY });
+    try {
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(m);
+      else if (window.parent && window.parent !== window) window.parent.postMessage(m, '*');
+    } catch (_) {}
+  }
   var SVGNS = 'http://www.w3.org/2000/svg';
   var mode = 'loading'; // 'gl' once MapLibre is drawing, 'offline' for the saved-data drawing
   var map = null, glReady = false, markers = [];
@@ -306,6 +316,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     mode = 'offline';
     document.getElementById('map').style.display = 'none';
     drawOffline(DATA);
+    signalReady();
   }
 
   // ---- Updates from the app: redraw in place, no page reload. ----
@@ -333,7 +344,9 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
           attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors' } },
         layers: [{ id: 'osm', type: 'raster', source: 'osm' }]
       },
-      attributionControl: { compact: true }
+      attributionControl: { compact: true },
+      // One finger scrolls the plan; two fingers (or Ctrl + scroll) move the map.
+      cooperativeGestures: true
     });
   } catch (e) { goOffline(); return; }
   mode = 'gl';
@@ -408,6 +421,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
       fit(false);
     }
     glReady = true;
+    signalReady();
     var empty = { type: 'FeatureCollection', features: [] };
     map.addSource('areas', { type: 'geojson', data: empty });
     map.addLayer({ id: 'areas-fill', type: 'fill', source: 'areas', paint: {

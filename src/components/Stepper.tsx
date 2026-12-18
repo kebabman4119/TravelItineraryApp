@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from './theme';
+import { focusRing } from './ui';
 
 interface Props {
   value: string;
@@ -18,7 +19,7 @@ export function Stepper({ value, onMinus, onPlus, minusDisabled, plusDisabled, l
       <Pressable
         onPress={onMinus}
         disabled={minusDisabled}
-        style={[styles.btn, minusDisabled && styles.disabled]}
+        style={(state) => [styles.btn, minusDisabled && styles.disabled, focusRing(state)]}
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label ?? ''}`}
       >
@@ -30,7 +31,7 @@ export function Stepper({ value, onMinus, onPlus, minusDisabled, plusDisabled, l
       <Pressable
         onPress={onPlus}
         disabled={plusDisabled}
-        style={[styles.btn, plusDisabled && styles.disabled]}
+        style={(state) => [styles.btn, plusDisabled && styles.disabled, focusRing(state)]}
         accessibilityRole="button"
         accessibilityLabel={`Increase ${label ?? ''}`}
       >
@@ -43,9 +44,9 @@ export function Stepper({ value, onMinus, onPlus, minusDisabled, plusDisabled, l
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   btn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',

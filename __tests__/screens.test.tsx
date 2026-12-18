@@ -1,0 +1,167 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
+import { router } from 'expo-router';
+
+import Budget from '../app/budget';
+import Setup from '../app/index';
+import { loadDestinationData } from '../src/data/sources';
+import { ExtrasProvider, useExtras } from '../src/state/ExtrasContext';
+import { TripProvider, useTrip } from '../src/state/TripContext';
+
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() } }));
+jest.mock('../src/data/sources', () => {
+  const actual = jest.requireActual('../src/data/sources');
+  return { ...actual, loadDestinationData: jest.fn(actual.loadDestinationData) };
+});
+jest.mock('@react-native-community/netinfo', () => ({ useNetInfo: () => ({ isConnected: true }) }));
+jest.mock('react-native-webview', () => ({ WebView: () => null }));
+jest.mock('../src/services/advisory', () => ({ loadAdvisory: jest.fn(() => new Promise(() => undefined)) }));
+
+const realLoad = jest.requireActual('../src/data/sources').loadDestinationData as typeof loadDestinationData;
+
+let extrasNow: ReturnType<typeof useExtras>;
+let tripNow: ReturnType<typeof useTrip>;
+function Spy() {
+  extrasNow = useExtras();
+  tripNow = useTrip();
+  return null;
+}
+
+const wrap = (ui: React.ReactNode) => (
+  <TripProvider>
+    <ExtrasProvider>
+      <Spy />
+      {ui}
+    </ExtrasProvider>
+  </TripProvider>
+);
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  jest.clearAllMocks();
+  (loadDestinationData as jest.Mock).mockImplementation(realLoad);
+  (global as { fetch: unknown }).fetch = jest.fn(() => Promise.reject(new Error('offline')));
+});
+
+async function startLisbon() {
+  await act(async () =>
+    tripNow.startTrip({
+      destinationId: 'lisbon',
+      startPoint: { lat: 38.711, lng: -9.139 },
+      startPointName: 'City center',
+      date: '2027-03-02',
+      startTime: '10:00',
+      endTime: '16:00',
+      groupSize: 2,
+      walking: 'moderate',
+      budget: 'medium',
+      transport: 'walk',
+      avoidFlaggedAreas: true,
+      interests: [],
+    }),
+  );
+}
+
+describe('Budget screen', () => {
+  it('saves the total budget and shows it as real text, not a placeholder', async () => {
+    await render(wrap(<Budget />));
+    await screen.findByText('Total budget', { exact: false }).catch(() => undefined);
+    await startLisbon();
+    const field = await screen.findByLabelText('Total budget');
+    await fireEvent.changeText(field, '150');
+    await fireEvent(field, 'blur', { nativeEvent: {} });
+    expect(extrasNow.extras.budgetCents).toBe(15000);
+    expect(screen.getByLabelText('Total budget').props.value).toBe('150.00');
+  });
+
+  it('renames a person when leaving the field', async () => {
+    await render(wrap(<Budget />));
+    await startLisbon();
+    const first = extrasNow.extras.people[0];
+    const field = await screen.findByLabelText(`Name of ${first.name}`);
+    await fireEvent.changeText(field, 'Sam');
+    await fireEvent(field, 'blur', { nativeEvent: {} });
+    expect(extrasNow.extras.people[0].name).toBe('Sam');
+  });
+
+  it('says to set up a trip when there is none', async () => {
+    await render(wrap(<Budget />));
+    expect(await screen.findByText('Set up a trip first, then come back to track spending.')).toBeTruthy();
+  });
+});
+
+describe('Setup screen', () => {
+  it('shows an error and a retry when the city cannot be loaded, instead of loading forever', async () => {
+    const user = userEvent.setup();
+    await render(wrap(<Setup />));
+    await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    (loadDestinationData as jest.Mock).mockRejectedValue(new Error('no signal'));
+    await user.press(await screen.findByText('Next: your interests'));
+    expect(await screen.findByText(/Couldn't load Lisbon: no signal/)).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByText('Try again')).toBeTruthy();
+  });
+
+  it('offers to continue a saved trip and asks before throwing away likes', async () => {
+    const user = userEvent.setup();
+    await render(wrap(<Setup />));
+    await startLisbon();
+    for (const c of tripNow.deck.slice(0, 5)) await act(async () => tripNow.swipe(c.attraction, 'like'));
+    await user.press(await screen.findByLabelText('Continue your day in Lisbon'));
+    expect(router.push).toHaveBeenCalledWith('/plan');
+
+    // The saved trip is for another date, so starting from this form is a different day.
+    await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    await user.press(await screen.findByText('Next: your interests'));
+    expect(await screen.findByText(/clears your 5 liked places/)).toBeTruthy();
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(tripNow.profile.swipes).toHaveLength(5);
+    await user.press(screen.getByText('Yes, start over'));
+    expect(router.push).toHaveBeenLastCalledWith('/taste');
+    expect(tripNow.profile.swipes).toHaveLength(0);
+  });
+});
+
+describe('Plan screen', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Plan = require('../app/plan').default;
+
+  it('says there is no trip yet instead of showing an unexplained button', async () => {
+    await render(wrap(<Plan />));
+    expect(await screen.findByText(/No trip yet/)).toBeTruthy();
+  });
+
+  it('confirms Remove in a toast with Undo, and Undo puts the stop back', async () => {
+    const user = userEvent.setup();
+    await render(wrap(<Plan />));
+    await startLisbon();
+    for (const c of tripNow.deck.slice(0, 5)) await act(async () => tripNow.swipe(c.attraction, 'like'));
+    const first = tripNow.plan!.stops[0].attractionId;
+    const name = tripNow.byId.get(first)!.name;
+
+    await user.press(await screen.findByLabelText(`Remove ${name}`));
+    expect(await screen.findByText(new RegExp(`Removed ${name.replace(/[()]/g, '.')}`))).toBeTruthy();
+    expect(tripNow.plan!.stops.map((s) => s.attractionId)).not.toContain(first);
+
+    await user.press(screen.getByText('Undo'));
+    expect(tripNow.plan!.stops.map((s) => s.attractionId)).toContain(first);
+  });
+});
+
+describe('Caution badge', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { CautionBadge } = require('../src/components/CautionBadge');
+  const props = {
+    id: 'x', name: 'Alfama', character: '', cautionLevel: 'elevated', cautionReason: 'Pickpockets on trams.',
+    visitorStatus: 'caution', statusSources: [{ publisher: 'Gov', title: 'Advice', url: 'https://x', accessed: '2026-12-01' }],
+  };
+
+  it('opens to show the reason and source even in the compact version used on the plan', async () => {
+    const user = userEvent.setup();
+    await render(<CautionBadge neighborhood={props} compact />);
+    expect(screen.queryByText('Pickpockets on trams.')).toBeNull();
+    await user.press(screen.getByRole('button'));
+    expect(screen.getByText('Pickpockets on trams.')).toBeTruthy();
+    expect(screen.getByText(/Source: Gov/)).toBeTruthy();
+  });
+});

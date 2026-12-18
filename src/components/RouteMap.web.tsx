@@ -5,21 +5,36 @@
 import { createElement, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { buildMapHtml, MAP_MESSAGE_TYPE, type MapData, type MapSource } from '../core/mapHtml';
+import { buildMapHtml, MAP_MESSAGE_TYPE, MAP_READY_TYPE, type MapData, type MapSource } from '../core/mapHtml';
 
 export function RouteMap({ data, source, height = 320 }: { data: MapData; source: MapSource; height?: number }) {
   const [html] = useState(() => buildMapHtml(data, source));
   const frame = useRef<HTMLIFrameElement | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const latest = useRef(data);
   latest.current = data;
   const post = () => frame.current?.contentWindow?.postMessage({ type: MAP_MESSAGE_TYPE, data: latest.current }, '*');
 
   useEffect(post, [data]);
 
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      try {
+        const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (m?.type === MAP_READY_TYPE) setLoaded(true);
+      } catch {
+        /* not ours */
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+
   return (
     <View style={[styles.box, { height }]}>
       {/* Behind the transparent map page, so it shows while the page and tiles load. */}
-      <Text style={styles.loading}>Loading map…</Text>
+      {loaded ? null : <Text style={styles.loading}>Loading map…</Text>}
       {createElement('iframe', {
         ref: frame,
         srcDoc: html,
@@ -33,6 +48,6 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
 }
 
 const styles = StyleSheet.create({
-  loading: { position: 'absolute', left: 0, right: 0, top: '45%', textAlign: 'center', color: '#5E6B78', fontSize: 13 },
+  loading: { position: 'absolute', left: 0, right: 0, top: '45%', textAlign: 'center', color: '#5E6B78', fontSize: 14 },
   box: { borderRadius: 14, overflow: 'hidden', backgroundColor: '#F3F5F7' },
 });
