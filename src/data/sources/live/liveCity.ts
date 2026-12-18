@@ -28,6 +28,7 @@ import {
 import { wikiSummaries } from './wikipedia';
 import { applyCrime, hasPoliceData, loadCrime } from './crime';
 import { PREBUILT } from '../../prebuilt';
+import { chooseCenter, parseWikidataCoord, wikidataCoordUrl } from '../../../core/cityCenter';
 
 export const LIVE_TUNING = {
   /** Reload a saved city after this many days. */
@@ -191,7 +192,19 @@ export function startEnrichment(city: CityResult, again = false): void {
   emit(city.id);
 }
 
-async function fetchCore(city: CityResult, onProgress: Progress): Promise<LiveCityBundle> {
+/** The search result with its center moved to the Wikidata coordinates when those are trustworthy. Never throws. */
+export async function withBetterCenter(city: CityResult): Promise<CityResult> {
+  if (!city.wikidata) return city;
+  try {
+    const json = await fetchJson(wikidataCoordUrl(city.wikidata), {}, 8_000);
+    return { ...city, center: chooseCenter(city.center, city.bbox, parseWikidataCoord(json)) };
+  } catch {
+    return city;
+  }
+}
+
+async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<LiveCityBundle> {
+  const city = await withBetterCenter(rawCity);
   const id = city.id;
   const radius = config.liveRadiusMeters;
   const notes: string[] = [];
@@ -303,10 +316,12 @@ export function assignAreas(attractions: Attraction[], areas: NeighborhoodFeatur
 }
 
 /** Restaurants and neighborhoods, merged into the saved city. Never removes places the user may already have swiped. */
-async function enrich(city: CityResult): Promise<void> {
-  const id = city.id;
+async function enrich(rawCity: CityResult): Promise<void> {
+  const id = rawCity.id;
   const saved = await loadSavedCity(id);
   if (!saved?.pending?.length) return;
+  // Use the refined center that fetchCore saved, not the search result's.
+  const city: CityResult = { ...rawCity, center: saved.destination.center ?? rawCity.center };
   const radius = config.liveRadiusMeters;
   const todo = new Set(saved.pending);
   const notes: string[] = [];

@@ -23,6 +23,8 @@ export interface CityResult {
   placeType: string;
   /** "en:Porto" style Wikipedia tag, if Nominatim has one. */
   wikipedia?: string;
+  /** Wikidata item, e.g. "Q23436"; its coordinates are usually the city's real center. */
+  wikidata?: string;
 }
 
 export function searchUrl(query: string): string {
@@ -82,6 +84,7 @@ export function parseSearch(json: unknown): CityResult[] {
       bbox,
       placeType: r.addresstype ?? r.type ?? 'place',
       wikipedia: r.extratags?.wikipedia,
+      wikidata: /^Q\d+$/.test(r.extratags?.wikidata ?? '') ? r.extratags?.wikidata : undefined,
     });
   }
   return out;
