@@ -7,7 +7,7 @@ import { loadAdvisory, type AdvisoryResult } from '../services/advisory';
 import { colors } from './theme';
 
 const TONE = {
-  none: { bg: '#EAF6EF', fg: '#0B5A3E' },
+  none: { bg: colors.successBg, fg: colors.successText },
   parts: { bg: colors.warnBg, fg: colors.warnText },
   'essential-only': { bg: colors.dangerBg, fg: colors.dangerText },
   'avoid-all': { bg: colors.dangerBg, fg: colors.dangerText },
@@ -56,6 +56,6 @@ const styles = StyleSheet.create({
   box: { borderRadius: 10, padding: 10, marginTop: 10 },
   title: { fontSize: 13, fontWeight: '800', color: colors.text },
   text: { fontSize: 13, marginTop: 3, color: colors.text },
-  link: { color: '#1C5FB8', fontSize: 12, marginTop: 4, textDecorationLine: 'underline' },
-  small: { fontSize: 11, color: colors.muted, marginTop: 4 },
+  link: { color: colors.link, fontSize: 13, marginTop: 4, paddingVertical: 8, textDecorationLine: 'underline' },
+  small: { fontSize: 12, color: colors.muted, marginTop: 4 },
 });

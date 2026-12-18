@@ -28,8 +28,6 @@ interface TripState {
   data?: DestinationData;
   profile: PreferenceProfile;
   rain: RainForecast;
-  /** Attractions open and reachable during the trip, before ranking. */
-  eligible: Attraction[];
   /** Remaining cards, best first, re-ranked after every swipe. */
   deck: RankedCard[];
   byId: Map<string, Attraction>;
@@ -38,11 +36,10 @@ interface TripState {
   setInterests: (interests: Category[]) => void;
   swipe: (attraction: Attraction, decision: SwipeDecision) => void;
   undo: () => void;
-  resetSwipes: () => void;
   /** Sunset from Open-Meteo, or the 19:00 fallback. */
   sunsetMinutes: number;
-  /** Built on demand from the current likes and edits. */
-  buildPlan: () => Itinerary | undefined;
+  /** The day plan for the current likes and edits, built once here and shared by every screen. */
+  plan: Itinerary | undefined;
   pinnedIds: string[];
   removedIds: string[];
   swapIn: (attractionId: string) => void;
@@ -55,6 +52,8 @@ interface TripState {
   /** Replace a stop with the next-best option. Returns the replacement's name, if any. */
   swapStop: (plan: Itinerary, attractionId: string) => string | undefined;
   resetOrder: () => void;
+  /** Undo the last plan edit (remove, swap, move, skip, add back). Returns false if there is nothing to undo. */
+  undoEdit: () => boolean;
   /** Street walking routes fetched so far, by streetKey. They replace the straight-line estimates. */
   streetLegs: ReadonlyMap<string, StreetLeg>;
   addStreetLegs: (entries: [string, StreetLeg][]) => void;
@@ -65,6 +64,8 @@ interface TripState {
   skipStops: (plan: Itinerary, attractionIds: string[]) => void;
   /** When the plan and data were last saved on the device (ISO), for "works offline". */
   savedAt?: string;
+  /** True if the last attempt to save the plan on this device failed. */
+  saveFailed: boolean;
   /** True if destination data came from the device cache because loading failed. */
   usingCachedData: boolean;
   /** A searched city is still loading restaurants and neighborhoods in the background. */
@@ -121,9 +122,27 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [doneIds, setDoneIds] = useState<string[]>([]);
   const [streetLegs, setStreetLegs] = useState<ReadonlyMap<string, StreetLeg>>(new Map());
   const [savedAt, setSavedAt] = useState<string>();
+  const [saveFailed, setSaveFailed] = useState(false);
   const [usingCachedData, setUsingCachedData] = useState(false);
   const [cityEnriching, setCityEnriching] = useState(false);
   const loadSeq = useRef(0);
+  // The plan edits as of the last render, and the one before the latest edit, for Undo.
+  const editsNow = useRef<{ pinnedIds: string[]; removedIds: string[]; manualOrder?: string[] }>({ pinnedIds: [], removedIds: [] });
+  const editsBefore = useRef<typeof editsNow.current | undefined>(undefined);
+
+  editsNow.current = { pinnedIds, removedIds, manualOrder };
+  const rememberEdits = useCallback(() => {
+    editsBefore.current = editsNow.current;
+  }, []);
+  const undoEdit = useCallback(() => {
+    const e = editsBefore.current;
+    if (!e) return false;
+    editsBefore.current = undefined;
+    setPinnedIds(e.pinnedIds);
+    setRemovedIds(e.removedIds);
+    setManualOrder(e.manualOrder);
+    return true;
+  }, []);
 
   const byId = useMemo(() => new Map((data?.attractions ?? []).map((a) => [a.id, a])), [data]);
 
@@ -219,10 +238,15 @@ export function TripProvider({ children }: { children: ReactNode }) {
 
   const startTrip = useCallback(
     async (s: TripSettings) => {
-      // A new trip (new city or times) starts a fresh deck.
+      // Same trip (city, date, start time): keep likes, edits and ticked-off stops.
+      // A different trip starts a fresh deck.
+      if (settings && tripKey(settings) === tripKey(s)) {
+        await load({ ...s, interests: settings.interests }, profile.swipes, true);
+        return;
+      }
       await load(s, []);
     },
-    [load],
+    [load, settings, profile.swipes],
   );
 
   const setInterests = useCallback(
@@ -241,7 +265,6 @@ export function TripProvider({ children }: { children: ReactNode }) {
     () => setProfile((p) => (p.swipes.length ? undoLastSwipe(p, settings?.interests ?? [], byId) : p)),
     [settings, byId],
   );
-  const resetSwipes = useCallback(() => setProfile(createProfile(settings?.interests ?? [])), [settings]);
 
   const eligible = useMemo(
     () => {
@@ -266,7 +289,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
   );
 
   const sunsetMinutes = rain.sunsetMinutes ?? DEFAULT_SUNSET_MINUTES;
-  const buildPlan = useCallback(() => {
+  const plan = useMemo<Itinerary | undefined>(() => {
     if (!settings || !data) return undefined;
     const input = {
       settings,
@@ -279,35 +302,54 @@ export function TripProvider({ children }: { children: ReactNode }) {
       removedIds,
       manualOrder,
     };
-    let plan = buildItinerary(input);
-    if (streetLegs.size && plan.stops.length) {
+    const first = buildItinerary(input);
+    if (streetLegs.size && first.stops.length) {
       // Re-time the same day with real street routes. The order is frozen to the
       // estimate-based one, so the stops don't reshuffle when the routes arrive;
       // anything that no longer fits with the real walking times goes to "Didn't fit".
-      plan = buildItinerary({ ...input, manualOrder: manualOrder ?? plan.stops.map((st) => st.attractionId), streetLegs });
+      return buildItinerary({ ...input, manualOrder: manualOrder ?? first.stops.map((st) => st.attractionId), streetLegs });
     }
-    saveJson(StorageKeys.itinerary, plan).then(() => setSavedAt(new Date().toISOString()));
-    return plan;
+    return first;
   }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds, manualOrder, streetLegs]);
 
+  // Save the plan for offline use; "saved" is only claimed when storage accepted it.
+  useEffect(() => {
+    if (!plan) return;
+    let alive = true;
+    saveJson(StorageKeys.itinerary, plan).then((ok) => {
+      if (!alive) return;
+      setSaveFailed(!ok);
+      if (ok) setSavedAt(new Date().toISOString());
+    });
+    return () => {
+      alive = false;
+    };
+  }, [plan]);
+
   const swapIn = useCallback((id: string) => {
+    rememberEdits();
     setRemovedIds((r) => r.filter((x) => x !== id));
     setPinnedIds((p) => [id, ...p.filter((x) => x !== id)]);
-  }, []);
+  }, [rememberEdits]);
   const removeStop = useCallback((id: string) => {
+    rememberEdits();
     setPinnedIds((p) => p.filter((x) => x !== id));
     setRemovedIds((r) => (r.includes(id) ? r : [...r, id]));
-  }, []);
-  const restoreStop = useCallback((id: string) => setRemovedIds((r) => r.filter((x) => x !== id)), []);
+  }, [rememberEdits]);
+  const restoreStop = useCallback((id: string) => {
+    rememberEdits();
+    setRemovedIds((r) => r.filter((x) => x !== id));
+  }, [rememberEdits]);
 
   const moveStop = useCallback((plan: Itinerary, id: string, dir: -1 | 1) => {
     const order = plan.stops.map((st) => st.attractionId);
     const i = order.indexOf(id);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= order.length) return;
+    rememberEdits();
     [order[i], order[j]] = [order[j], order[i]];
     setManualOrder(order);
-  }, []);
+  }, [rememberEdits]);
 
   const swapStop = useCallback(
     (plan: Itinerary, id: string) => {
@@ -319,6 +361,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
         rainExpected: rain.rainExpected,
         sunsetMinutes,
       });
+      rememberEdits();
       setRemovedIds((r) => [...r.filter((x) => x !== next), ...(r.includes(id) ? [] : [id])]);
       if (next) {
         setPinnedIds((p) => [next, ...p.filter((x) => x !== next && x !== id)]);
@@ -327,29 +370,32 @@ export function TripProvider({ children }: { children: ReactNode }) {
       }
       return next ? data.attractions.find((a) => a.id === next)?.name : undefined;
     },
-    [data, profile, rain, sunsetMinutes],
+    [data, profile, rain, sunsetMinutes, rememberEdits],
   );
-  const resetOrder = useCallback(() => setManualOrder(undefined), []);
+  const resetOrder = useCallback(() => {
+    rememberEdits();
+    setManualOrder(undefined);
+  }, [rememberEdits]);
 
   const toggleDone = useCallback(
     (id: string) => setDoneIds((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id])),
     [],
   );
   const skipStops = useCallback((plan: Itinerary, ids: string[]) => {
+    rememberEdits();
     const skip = new Set(ids);
     setPinnedIds((p) => p.filter((x) => !skip.has(x)));
     setRemovedIds((r) => [...r.filter((x) => !skip.has(x)), ...ids]);
     // Lock the order so the stops already visited stay first.
     setManualOrder(plan.stops.map((st) => st.attractionId).filter((x) => !skip.has(x)));
-  }, []);
+  }, [rememberEdits]);
 
-  const value: TripState = {
+  const value = useMemo<TripState>(() => ({
     ready,
     settings,
     data,
     profile,
     rain,
-    eligible,
     deck,
     byId,
     neighborhoodOf,
@@ -357,9 +403,8 @@ export function TripProvider({ children }: { children: ReactNode }) {
     setInterests,
     swipe,
     undo,
-    resetSwipes,
     sunsetMinutes,
-    buildPlan,
+    plan,
     pinnedIds,
     removedIds,
     swapIn,
@@ -369,15 +414,17 @@ export function TripProvider({ children }: { children: ReactNode }) {
     moveStop,
     swapStop,
     resetOrder,
+    undoEdit,
     streetLegs,
     addStreetLegs,
     doneIds,
     toggleDone,
     skipStops,
     savedAt,
+    saveFailed,
     usingCachedData,
     cityEnriching,
-  };
+  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, resetOrder, undoEdit, streetLegs, addStreetLegs, doneIds, toggleDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching]);
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }
 

@@ -1,6 +1,8 @@
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { Text, View } from 'react-native';
 
+import { colors } from '../src/components/theme';
+
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { StatusBar } from 'expo-status-bar';
 
@@ -11,8 +13,8 @@ import { TripProvider } from '../src/state/TripContext';
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }} accessibilityRole="alert">
-      <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 8 }}>Something went wrong</Text>
-      <Text style={{ color: '#5E6B78', textAlign: 'center', marginBottom: 16 }}>
+      <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 8, color: colors.text }}>Something went wrong</Text>
+      <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: 16 }}>
         Your saved trip and cities are safe on this device. {error?.message ?? ''}
       </Text>
       <PrimaryButton title="Try again" onPress={retry} />
@@ -29,7 +31,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ title: 'Plan your free time' }} />
         <Stack.Screen name="taste" options={{ title: 'Your interests' }} />
         <Stack.Screen name="swipe" options={{ title: 'Swipe' }} />
-        <Stack.Screen name="plan" options={{ title: 'Your day' }} />
+        <Stack.Screen name="plan" options={{ title: 'Itinerary' }} />
         <Stack.Screen name="google" options={{ title: 'Google Places photos' }} />
         <Stack.Screen name="budget" options={{ title: 'Budget and expenses' }} />
         <Stack.Screen name="reservations" options={{ title: 'Reservations' }} />

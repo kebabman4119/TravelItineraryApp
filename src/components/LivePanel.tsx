@@ -11,7 +11,7 @@ import type { LiveClock } from '../state/useLiveClock';
 import { colors } from './theme';
 
 const TONE = {
-  ok: { bg: '#E6F4EC', fg: '#0B5E3B' },
+  ok: { bg: colors.successBg, fg: colors.successText },
   tight: { bg: colors.warnBg, fg: colors.warnText },
   late: { bg: colors.dangerBg, fg: colors.dangerText },
 };
@@ -44,7 +44,7 @@ export function LivePanel(props: {
   }
 
   return (
-    <View style={[styles.card, { backgroundColor: tone.bg }]} accessibilityLiveRegion="polite">
+    <View style={[styles.card, { backgroundColor: tone.bg }]}>
       <View style={styles.row}>
         <Text style={[styles.head, { color: tone.fg }]}>
           {status.phase === 'finished' ? 'Done' : 'Live'} · {clock.now.time}
@@ -65,7 +65,7 @@ export function LivePanel(props: {
           Be back at {d.returnPointName} by {leaveBy} ({d.bufferMinutes} min buffer) · {countdownText(status.minutesToEnd)} left
         </Text>
       ) : null}
-      <Text style={[styles.status, { color: tone.fg }]}>{status.message}</Text>
+      <Text style={[styles.status, { color: tone.fg }]} accessibilityLiveRegion="polite">{status.message}</Text>
       {status.suggestSkip.length ? (
         <Pressable
           style={[styles.btn, { backgroundColor: tone.fg }]}
@@ -109,9 +109,9 @@ const styles = StyleSheet.create({
   body: { fontSize: 13, color: colors.text, marginTop: 4 },
   status: { fontSize: 14, fontWeight: '600', marginTop: 8 },
   hint: { fontSize: 12, marginTop: 6, opacity: 0.8 },
-  btn: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 12, marginTop: 10, alignSelf: 'flex-start' },
+  btn: { backgroundColor: colors.primary, borderRadius: 10, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, marginTop: 10, alignSelf: 'flex-start' },
   btnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   simRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 },
-  simBtn: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, marginRight: 6, marginBottom: 4 },
-  simText: { fontSize: 12, fontWeight: '600', color: colors.text },
+  simBtn: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', marginRight: 6, marginBottom: 4 },
+  simText: { fontSize: 13, fontWeight: '600', color: colors.text },
 });

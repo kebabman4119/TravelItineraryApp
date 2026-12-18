@@ -1,18 +1,20 @@
 /** Step 1: trip setup. Where, when, deadline, group and pace. */
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { Chip } from '../src/components/Chip';
 import { CityPicker } from '../src/components/CityPicker';
 import { Field, Row } from '../src/components/Field';
-import { PrimaryButton } from '../src/components/PrimaryButton';
 import { GoogleMeterChip } from '../src/components/GoogleMeter';
-import { AdvisoryNote } from '../src/components/AdvisoryNote';
+import { PrimaryButton } from '../src/components/PrimaryButton';
 import { SampleDataBanner } from '../src/components/SampleDataBanner';
 import { Segmented } from '../src/components/Segmented';
 import { Stepper } from '../src/components/Stepper';
-import { colors } from '../src/components/theme';
+import { colors, space } from '../src/components/theme';
+import { Button, Centered, Screen, focusRing } from '../src/components/ui';
+import { likedIds } from '../src/core/scoring';
 import { addDays, formatDuration, fromMinutes, nowInZone, roundUpTo, toMinutes, windowMinutes } from '../src/core/time';
 import {
   DEFAULT_DEADLINE_BUFFER_MINUTES,
@@ -24,6 +26,7 @@ import {
   type WalkingAbility,
 } from '../src/core/types';
 import { destinationCatalog, loadDestinationData, subscribeLiveUpdates } from '../src/data/sources';
+import { tripKey } from '../src/services/storage';
 import { useTrip } from '../src/state/TripContext';
 
 const DEADLINE_KINDS: { value: HardDeadline['kind']; label: string }[] = [
@@ -34,12 +37,15 @@ const DEADLINE_KINDS: { value: HardDeadline['kind']; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
-const step = (t: string, by: number) => fromMinutes(toMinutes(t) + by);
+const LAST_START = 22 * 60 + 45; // leaves room for a one-hour window ending 23:45
+const LAST_END = 23 * 60 + 45;
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 export default function Setup() {
   const trip = useTrip();
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [destId, setDestId] = useState<string>();
+  const [pickerOpen, setPickerOpen] = useState(true);
   const [startPointId, setStartPointId] = useState<string>();
   const [dayOffset, setDayOffset] = useState(0);
   const [startTime, setStartTime] = useState('10:00');
@@ -55,6 +61,10 @@ export default function Setup() {
   const [transport, setTransport] = useState<TransportMode>('walk');
   const [avoidFlagged, setAvoidFlagged] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [flaggedCount, setFlaggedCount] = useState(0);
+  const restored = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -73,6 +83,7 @@ export default function Setup() {
     const s = trip.settings;
     if (!trip.ready || !s) return;
     setDestId(s.destinationId);
+    setPickerOpen(false);
     setGroupSize(s.groupSize);
     setWalking(s.walking);
     setBudget(s.budget);
@@ -83,12 +94,38 @@ export default function Setup() {
 
   const destination = destinations.find((d) => d.id === destId);
   const local = useMemo(() => (destination ? nowInZone(destination.timeZone) : undefined), [destination?.id]);
+  const nowMinutes = local ? toMinutes(local.time) : 0;
+  // Today: the start can't be earlier than the current quarter hour.
+  const earliestStart = dayOffset === 0 ? Math.min(Math.floor(nowMinutes / 15) * 15, LAST_START) : 0;
 
-
-  // When the city changes, default start point and times to "now" there.
+  // When the city changes, default start point and times to "now" there (or to the saved trip's, once).
   useEffect(() => {
     if (!destination || !local) return;
     const center = destination.presetPoints.find((p) => p.kind === 'city-center') ?? destination.presetPoints[0];
+    const saved = trip.settings;
+    if (saved && saved.destinationId === destination.id && !restored.current) {
+      restored.current = true;
+      const diff = saved.date === local.date ? 0 : saved.date === addDays(local.date, 1) ? 1 : -1;
+      if (diff >= 0) {
+        const byName = (name?: string) => destination.presetPoints.find((p) => p.name === name) ?? center;
+        setStartPointId(byName(saved.startPointName)?.id);
+        setDayOffset(diff);
+        setStartTime(saved.startTime);
+        setEndTime(saved.endTime);
+        const d = saved.deadline;
+        setUseDeadline(!!d);
+        if (d) {
+          setDeadlineKind(d.kind);
+          setReturnPointId(byName(d.returnPointName)?.id);
+          setDeadlineAt(d.at);
+          setBuffer(d.bufferMinutes);
+        } else {
+          setReturnPointId(center?.id);
+          setDeadlineAt(fromMinutes(Math.min(toMinutes(saved.startTime) + 6 * 60, LAST_END)));
+        }
+        return;
+      }
+    }
     setStartPointId(center?.id);
     setReturnPointId(center?.id);
     // Default to "now" there; in the middle of the night, suggest 09:00 instead
@@ -98,24 +135,25 @@ export default function Setup() {
     const tooEarly = nowMin < 7 * 60;
     const start = tooLate || tooEarly ? 9 * 60 : roundUpTo(nowMin, 15);
     setStartTime(fromMinutes(start));
-    setEndTime(fromMinutes(Math.min(start + 4 * 60, 23 * 60 + 45)));
-    setDeadlineAt(fromMinutes(Math.min(start + 6 * 60, 23 * 60 + 45)));
+    setEndTime(fromMinutes(Math.min(start + 4 * 60, LAST_END)));
+    setDeadlineAt(fromMinutes(Math.min(start + 6 * 60, LAST_END)));
     setDayOffset(tooLate ? 1 : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destination?.id]);
 
-  const startPoint = destination?.presetPoints.find((p) => p.id === startPointId);
-  const [flaggedCount, setFlaggedCount] = useState(0);
+  const destinationId = destination?.id;
   useEffect(() => {
-    if (!destination) return;
-    loadDestinationData(destination.id)
-      .then((d) =>
-        setFlaggedCount(
-          d.neighborhoods.features.filter((f) => f.properties.visitorStatus.startsWith('avoid')).length,
-        ),
-      )
-      .catch(() => setFlaggedCount(0));
-  }, [destination]);
+    if (!destinationId) return;
+    let alive = true;
+    loadDestinationData(destinationId)
+      .then((d) => alive && setFlaggedCount(d.neighborhoods.features.filter((f) => f.properties.visitorStatus.startsWith('avoid')).length))
+      .catch(() => alive && setFlaggedCount(0));
+    return () => {
+      alive = false;
+    };
+  }, [destinationId]);
+
+  const startPoint = destination?.presetPoints.find((p) => p.id === startPointId);
   const returnPoint = destination?.presetPoints.find((p) => p.id === returnPointId);
   const deadline: HardDeadline | undefined =
     useDeadline && returnPoint
@@ -130,14 +168,45 @@ export default function Setup() {
   const available = windowMinutes({ startTime, endTime, deadline });
   const valid = !!destination && !!startPoint && available >= 60;
 
+  // Time steppers stay inside the day: no wrapping past midnight, end after start, deadline after the buffer.
+  const moveStart = (by: number) => {
+    const next = clamp(toMinutes(startTime) + by, earliestStart, LAST_START);
+    setStartTime(fromMinutes(next));
+    if (toMinutes(endTime) < next + 60) setEndTime(fromMinutes(Math.min(next + 60, LAST_END)));
+    if (toMinutes(deadlineAt) < next + 60 + buffer) setDeadlineAt(fromMinutes(Math.min(next + 60 + buffer, LAST_END)));
+  };
+  const moveEnd = (by: number) => setEndTime(fromMinutes(clamp(toMinutes(endTime) + by, toMinutes(startTime) + 60, LAST_END)));
+  const moveDeadline = (by: number) =>
+    setDeadlineAt(fromMinutes(clamp(toMinutes(deadlineAt) + by, Math.min(toMinutes(startTime) + 60 + buffer, LAST_END), LAST_END)));
+  const chooseDay = (offset: number) => {
+    setDayOffset(offset);
+    if (offset === 0 && toMinutes(startTime) < Math.min(Math.floor(nowMinutes / 15) * 15, LAST_START)) {
+      const next = Math.min(Math.floor(nowMinutes / 15) * 15, LAST_START);
+      setStartTime(fromMinutes(next));
+      if (toMinutes(endTime) < next + 60) setEndTime(fromMinutes(Math.min(next + 60, LAST_END)));
+      if (toMinutes(deadlineAt) < next + 60 + buffer) setDeadlineAt(fromMinutes(Math.min(next + 60 + buffer, LAST_END)));
+    }
+  };
+
+  const date = local ? addDays(local.date, dayOffset) : '';
+  const sameTrip = !!(trip.settings && destination && tripKey(trip.settings) === tripKey({ destinationId: destination.id, date, startTime }));
+  const likes = likedIds(trip.profile).length;
+  const wouldClear = !!trip.settings && !sameTrip && (likes > 0 || trip.doneIds.length > 0 || trip.pinnedIds.length > 0 || trip.removedIds.length > 0);
+  useEffect(() => setConfirmClear(false), [destId, date, startTime]);
+
   const submit = async () => {
     if (!destination || !startPoint || !local) return;
+    if (wouldClear && !confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
     setBusy(true);
+    setLoadError(undefined);
     const settings: TripSettings = {
       destinationId: destination.id,
       startPoint: startPoint.location,
       startPointName: startPoint.name,
-      date: addDays(local.date, dayOffset),
+      date,
       startTime,
       endTime,
       deadline,
@@ -148,40 +217,75 @@ export default function Setup() {
       avoidFlaggedAreas: avoidFlagged,
       interests: trip.settings?.destinationId === destination.id ? trip.settings.interests : [],
     };
-    await trip.startTrip(settings);
-    setBusy(false);
-    router.push('/taste');
+    try {
+      await trip.startTrip(settings);
+      router.push(sameTrip && likes > 0 ? '/swipe' : '/taste');
+    } catch (e) {
+      setLoadError(`Couldn't load ${destination.name}: ${(e as Error).message || 'unknown error'}. Check your connection and try again.`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (!trip.ready) {
     return (
-      <View style={styles.center}>
+      <Centered>
         <ActivityIndicator />
-      </View>
+      </Centered>
     );
   }
 
+  const resumeTarget = likes > 0 ? '/plan' : '/swipe';
+
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <Screen>
       <SampleDataBanner live={destination?.origin === 'osm'} />
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <GoogleMeterChip />
-        <Pressable onPress={() => router.push('/google')} accessibilityRole="link" style={{ marginTop: 8, marginLeft: 8 }}>
-          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' }}>Google photos</Text>
+
+      {trip.settings && trip.data ? (
+        <Pressable
+          onPress={() => router.push(resumeTarget)}
+          accessibilityRole="button"
+          accessibilityLabel={`Continue your day in ${trip.data.destination.name}`}
+          style={(state) => [styles.resume, focusRing(state)]}
+        >
+          <Text style={styles.resumeTitle}>Continue your day in {trip.data.destination.name}</Text>
+          <Text style={styles.resumeSub}>
+            {likes} liked · {trip.settings.date} · {trip.settings.startTime}–{trip.settings.endTime}
+          </Text>
         </Pressable>
-      </View>
-      <Text style={styles.title}>Where are you?</Text>
+      ) : null}
+
+      <Text style={styles.title}>{trip.settings ? 'Plan a different day' : 'Where are you?'}</Text>
 
       <Field label="City">
-        <CityPicker
-          destinations={destinations}
-          selectedId={destId}
-          onSelect={setDestId}
-          onLoaded={(d) => {
-            setDestinations((list) => [...list.filter((x) => x.id !== d.id), d]);
-            setDestId(d.id);
-          }}
-        />
+        {destination && !pickerOpen ? (
+          <View style={styles.cityRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cityName}>
+                {destination.name}
+                {destination.country ? `, ${destination.country}` : ''}
+              </Text>
+              <Text style={styles.citySummary} numberOfLines={2}>
+                {destination.summary}
+              </Text>
+            </View>
+            <Button title="Change" small variant="outline" onPress={() => setPickerOpen(true)} />
+          </View>
+        ) : (
+          <CityPicker
+            destinations={destinations}
+            selectedId={destId}
+            onSelect={(id) => {
+              setDestId(id);
+              setPickerOpen(false);
+            }}
+            onLoaded={(d) => {
+              setDestinations((list) => [...list.filter((x) => x.id !== d.id), d]);
+              setDestId(d.id);
+              setPickerOpen(false);
+            }}
+          />
+        )}
       </Field>
 
       {destination ? (
@@ -196,16 +300,18 @@ export default function Setup() {
 
           <Field label="When" hint={`Local time in ${destination.name} (now ${local?.time}).`}>
             <Row>
-              <Chip label="Today" selected={dayOffset === 0} onPress={() => setDayOffset(0)} />
-              <Chip label="Tomorrow" selected={dayOffset === 1} onPress={() => setDayOffset(1)} />
+              <Chip label="Today" selected={dayOffset === 0} onPress={() => chooseDay(0)} />
+              <Chip label="Tomorrow" selected={dayOffset === 1} onPress={() => chooseDay(1)} />
             </Row>
             <View style={styles.timeRow}>
               <Text style={styles.timeLabel}>Start</Text>
               <Stepper
                 label="start time"
                 value={startTime}
-                onMinus={() => setStartTime(step(startTime, -15))}
-                onPlus={() => setStartTime(step(startTime, 15))}
+                onMinus={() => moveStart(-15)}
+                onPlus={() => moveStart(15)}
+                minusDisabled={toMinutes(startTime) <= earliestStart}
+                plusDisabled={toMinutes(startTime) >= LAST_START}
               />
             </View>
             {!useDeadline ? (
@@ -214,8 +320,10 @@ export default function Setup() {
                 <Stepper
                   label="end time"
                   value={endTime}
-                  onMinus={() => setEndTime(step(endTime, -15))}
-                  onPlus={() => setEndTime(step(endTime, 15))}
+                  onMinus={() => moveEnd(-15)}
+                  onPlus={() => moveEnd(15)}
+                  minusDisabled={toMinutes(endTime) <= toMinutes(startTime) + 60}
+                  plusDisabled={toMinutes(endTime) >= LAST_END}
                 />
               </View>
             ) : null}
@@ -224,7 +332,7 @@ export default function Setup() {
           <Field label="Something you can't miss?" hint="A flight, ship, train or meeting. Your day will end back there in time.">
             <View style={styles.switchRow}>
               <Text style={styles.switchLabel}>Hard deadline</Text>
-              <Switch value={useDeadline} onValueChange={setUseDeadline} />
+              <Switch value={useDeadline} onValueChange={setUseDeadline} accessibilityLabel="Hard deadline" />
             </View>
             {useDeadline ? (
               <View style={styles.deadlineBox}>
@@ -244,8 +352,10 @@ export default function Setup() {
                   <Stepper
                     label="deadline"
                     value={deadlineAt}
-                    onMinus={() => setDeadlineAt(step(deadlineAt, -15))}
-                    onPlus={() => setDeadlineAt(step(deadlineAt, 15))}
+                    onMinus={() => moveDeadline(-15)}
+                    onPlus={() => moveDeadline(15)}
+                    minusDisabled={toMinutes(deadlineAt) <= toMinutes(startTime) + 60 + buffer}
+                    plusDisabled={toMinutes(deadlineAt) >= LAST_END}
                   />
                 </View>
                 <View style={styles.timeRow}>
@@ -256,6 +366,7 @@ export default function Setup() {
                     onMinus={() => setBuffer(Math.max(0, buffer - 15))}
                     onPlus={() => setBuffer(Math.min(240, buffer + 15))}
                     minusDisabled={buffer <= 0}
+                    plusDisabled={buffer >= 240}
                   />
                 </View>
               </View>
@@ -274,6 +385,7 @@ export default function Setup() {
               onMinus={() => setGroupSize(Math.max(1, groupSize - 1))}
               onPlus={() => setGroupSize(Math.min(20, groupSize + 1))}
               minusDisabled={groupSize <= 1}
+              plusDisabled={groupSize >= 20}
             />
           </Field>
 
@@ -321,30 +433,57 @@ export default function Setup() {
             }
           >
             <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>
+              <Text style={[styles.switchLabel, { flex: 1, paddingRight: space.md }]}>
                 {flaggedCount ? `${flaggedCount} flagged area${flaggedCount > 1 ? 's' : ''} in ${destination.name}` : `No areas flagged in ${destination.name} right now`}
               </Text>
-              <Switch value={avoidFlagged} onValueChange={setAvoidFlagged} />
+              <Switch value={avoidFlagged} onValueChange={setAvoidFlagged} accessibilityLabel="Avoid flagged areas" />
             </View>
           </Field>
 
           <AdvisoryNote country={destination.country} />
           <View style={{ height: 14 }} />
 
-          <PrimaryButton title={busy ? 'Loading…' : 'Next: your interests'} onPress={submit} disabled={!valid || busy} />
+          {loadError ? (
+            <Text style={styles.error} accessibilityRole="alert">
+              {loadError}
+            </Text>
+          ) : null}
+          {confirmClear ? (
+            <Text style={styles.warn}>
+              Starting a different day clears your {likes} liked place{likes === 1 ? '' : 's'} and any edits. Tap again to continue.
+            </Text>
+          ) : null}
+          <PrimaryButton
+            title={busy ? 'Loading…' : confirmClear ? 'Yes, start over' : loadError ? 'Try again' : 'Next: your interests'}
+            onPress={submit}
+            disabled={!valid || busy}
+          />
         </>
       ) : null}
-    </ScrollView>
+
+      <View style={styles.footer}>
+        <Text style={styles.footerLabel}>Optional</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+          <GoogleMeterChip />
+          <Pressable
+            onPress={() => router.push('/google')}
+            accessibilityRole="link"
+            style={(state) => [{ minHeight: 44, justifyContent: 'center', marginTop: space.xs }, focusRing(state)]}
+          >
+            <Text style={styles.link}>Google Places photos</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, paddingBottom: 48, maxWidth: 640, width: '100%', alignSelf: 'center' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 26, fontWeight: '800', marginBottom: 16, color: colors.text },
-  city: { padding: 14, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10, borderWidth: 2, borderColor: 'transparent' },
-  citySelected: { borderColor: colors.primary, backgroundColor: '#E8F4EF' },
+  title: { fontSize: 28, fontWeight: '800', marginBottom: space.lg, color: colors.text },
+  resume: { backgroundColor: colors.primary, borderRadius: 14, padding: space.lg, marginBottom: space.lg },
+  resumeTitle: { color: colors.primaryText, fontSize: 17, fontWeight: '800' },
+  resumeSub: { color: colors.primaryText, fontSize: 13, marginTop: 2, opacity: 0.9 },
+  cityRow: { flexDirection: 'row', alignItems: 'center', padding: space.md, borderRadius: 12, backgroundColor: colors.selectedBg, borderWidth: 2, borderColor: colors.primary },
   cityName: { fontSize: 17, fontWeight: '700', color: colors.text },
   citySummary: { marginTop: 3, color: colors.muted, fontSize: 13 },
   timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
@@ -354,5 +493,10 @@ const styles = StyleSheet.create({
   deadlineBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: colors.surface },
   subLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 6, marginBottom: 6 },
   available: { marginTop: 12, color: colors.primary, fontWeight: '600' },
-  availableBad: { color: colors.nope },
+  availableBad: { color: colors.dangerText },
+  error: { color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: space.md, marginBottom: space.md, fontSize: 14 },
+  warn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 8, padding: space.md, marginBottom: space.md, fontSize: 14 },
+  footer: { marginTop: space.xl, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  footerLabel: { fontSize: 12, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  link: { color: colors.link, fontSize: 14, fontWeight: '600', textDecorationLine: 'underline' },
 });

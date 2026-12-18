@@ -57,8 +57,8 @@ export async function loadSavedStreetRoutes(): Promise<Map<string, StreetLeg>> {
 }
 
 /** Keeps the newest MAX_SAVED routes. */
-export function saveStreetRoutes(routes: ReadonlyMap<string, StreetLeg>): Promise<void> {
-  return saveJson(StorageKeys.streetRoutes, [...routes].slice(-MAX_SAVED));
+export async function saveStreetRoutes(routes: ReadonlyMap<string, StreetLeg>): Promise<void> {
+  await saveJson(StorageKeys.streetRoutes, [...routes].slice(-MAX_SAVED));
 }
 
 export { streetKey };

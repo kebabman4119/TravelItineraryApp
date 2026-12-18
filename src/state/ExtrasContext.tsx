@@ -22,12 +22,10 @@ interface ExtrasState {
   renamePerson: (id: string, name: string) => void;
   removePerson: (id: string) => boolean;
   addExpense: (e: Omit<Expense, 'id'>) => void;
-  updateExpense: (e: Expense) => void;
   removeExpense: (id: string) => void;
   setBudget: (cents?: number) => void;
   setCurrency: (currency: string) => void;
   addReservation: (r: Omit<Reservation, 'id'>) => void;
-  updateReservation: (r: Reservation) => void;
   removeReservation: (id: string) => void;
 }
 
@@ -101,12 +99,10 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         return true;
       },
       addExpense: (x) => update((e) => ({ ...e, expenses: [...e.expenses, { ...x, id: newId('x') }] })),
-      updateExpense: (x) => update((e) => ({ ...e, expenses: e.expenses.map((o) => (o.id === x.id ? x : o)) })),
       removeExpense: (id) => update((e) => ({ ...e, expenses: e.expenses.filter((x) => x.id !== id) })),
       setBudget: (cents) => update((e) => ({ ...e, budgetCents: cents })),
       setCurrency: (currency) => update((e) => ({ ...e, currency: currency.trim().slice(0, 4) })),
       addReservation: (r) => update((e) => ({ ...e, reservations: [...e.reservations, { ...r, id: newId('r') }] })),
-      updateReservation: (r) => update((e) => ({ ...e, reservations: e.reservations.map((o) => (o.id === r.id ? r : o)) })),
       removeReservation: (id) => update((e) => ({ ...e, reservations: e.reservations.filter((r) => r.id !== id) })),
     }),
     [extras, ready, update],

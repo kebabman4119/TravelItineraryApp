@@ -6,8 +6,8 @@
  */
 import { useNetInfo } from '@react-native-community/netinfo';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
 import { AdvisoryNote } from '../src/components/AdvisoryNote';
@@ -15,15 +15,15 @@ import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
-import { CATEGORY_STYLE, colors } from '../src/components/theme';
+import { CATEGORY_STYLE, colors, space } from '../src/components/theme';
+import { Centered, ChipButton, Screen, Toast, focusRing } from '../src/components/ui';
 import { googleMapsLinks } from '../src/core/googleMaps';
 import { liveStatus } from '../src/core/live';
 import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
-import { formatMoney } from '../src/core/tripExtras';
 import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg } from '../src/core/types';
 import { StopNotes } from '../src/components/StopNotes';
-import { buildTimeline, noteIsEmpty } from '../src/core/tripExtras';
+import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
 import { config } from '../src/services/config';
 import { shareTrip } from '../src/services/shareTrip';
 import { useExtras } from '../src/state/ExtrasContext';
@@ -51,9 +51,10 @@ const WARNING_STYLE: Partial<Record<ItineraryWarning['code'], 'bad' | 'warn' | '
 
 export default function Plan() {
   const trip = useTrip();
-  const { settings, byId, data, buildPlan } = trip;
-  const plan = useMemo(() => buildPlan(), [buildPlan]);
-  const [toast, setToast] = useState<string>();
+  const { settings, byId, data, plan } = trip;
+  const [toast, setToastState] = useState<{ text: string; undo?: boolean }>();
+  const setToast = (text: string, undo = true) => setToastState({ text, undo });
+  const dismissToast = useCallback(() => setToastState(undefined), []);
   const mapData = useMemo(
     () => (plan && data ? itineraryMapData(plan, byId, data.neighborhoods.features, data.neighborhoods.metadata.sampleData) : undefined),
     [plan, data, byId],
@@ -66,11 +67,20 @@ export default function Plan() {
   const [openNotes, setOpenNotes] = useState<string[]>([]);
   const [includeMoney, setIncludeMoney] = useState(false);
 
+  if (!trip.ready || (settings && !data)) {
+    return (
+      <Centered>
+        <ActivityIndicator />
+        <Text style={[styles.small, { marginTop: space.md }]}>{settings ? 'Loading your day…' : 'Loading…'}</Text>
+      </Centered>
+    );
+  }
   if (!settings || !plan || !data || !mapData || !live) {
     return (
-      <View style={styles.center}>
+      <Centered>
+        <Text style={[styles.sub, { marginBottom: space.lg, textAlign: 'center' }]}>No trip yet. Set one up to see your day.</Text>
         <PrimaryButton title="Set up a trip" onPress={() => router.replace('/')} />
-      </View>
+      </Centered>
     );
   }
 
@@ -87,7 +97,7 @@ export default function Plan() {
   const spent = ex.extras.expenses.reduce((n, e) => n + e.amountCents, 0);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <Screen overlay={<Toast message={toast?.text} actionLabel={toast?.undo ? 'Undo' : undefined} onAction={() => trip.undoEdit()} onDismiss={dismissToast} />}>
       <Text style={styles.title}>Your day in {data.destination.name}</Text>
       <Text style={styles.sub}>
         {settings.startTime}–{plan.endsAt} · {plan.stops.length} stop{plan.stops.length === 1 ? '' : 's'}
@@ -95,23 +105,28 @@ export default function Plan() {
           ? ` · back at ${deadline.returnPointName} by ${fromMinutes(toMinutes(deadline.at) - deadline.bufferMinutes)} (${deadline.bufferMinutes} min before your ${deadline.kind})`
           : ''}
       </Text>
-      <Text style={styles.small}>
-        {walkSummary(plan)} · {plan.slackMinutes} min to spare · sunset {fromMinutes(plan.sunsetMinutes)} · times are estimates
-      </Text>
+      <View style={styles.stats}>
+        <Stat label="Walking" value={walkSummary(plan)} />
+        <Stat label="To spare" value={`${plan.slackMinutes} min`} />
+        <Stat label="Sunset" value={fromMinutes(plan.sunsetMinutes)} />
+      </View>
+      <Text style={styles.small}>Times are estimates.</Text>
       {trip.manualOrder ? (
         <View style={styles.orderBar}>
           <Text style={styles.orderText}>Using your order.</Text>
-          <Pressable onPress={trip.resetOrder} accessibilityRole="button">
+          <Pressable onPress={trip.resetOrder} accessibilityRole="button" style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
             <Text style={styles.orderLink}>Reset to suggested order</Text>
           </Pressable>
         </View>
       ) : null}
-      <Text style={[styles.small, net.isConnected === false && styles.offline]}>
+      <Text style={[styles.small, (net.isConnected === false || trip.saveFailed) && styles.offline]}>
         {net.isConnected === false
-          ? '📴 Offline. Your plan, attraction details, weather and map data are saved on this device.'
-          : trip.savedAt
-            ? '✓ Saved on this device for offline use'
-            : ''}
+          ? 'Offline. Your plan, attraction details, weather and map data are saved on this device.'
+          : trip.saveFailed
+            ? 'Couldn’t save this plan for offline use (device storage may be full).'
+            : trip.savedAt
+              ? 'Saved on this device for offline use'
+              : ''}
         {trip.usingCachedData ? ' Using the last saved copy of this city’s data.' : ''}
       </Text>
       <EnrichmentNote />
@@ -125,12 +140,6 @@ export default function Plan() {
           setToast(`Skipped ${ids.map((id) => byId.get(id)?.name ?? id).join(' and ')}. Find them under "Didn't fit" to add back.`);
         }}
       />
-      {toast ? (
-        <Pressable onPress={() => setToast(undefined)} style={styles.toast}>
-          <Text style={styles.toastText}>{toast}</Text>
-        </Pressable>
-      ) : null}
-
       {plan.warnings.map((w, i) => (
         <View key={i} style={[styles.warning, styles[WARNING_STYLE[w.code] ?? 'info']]}>
           <Text style={styles.warningText}>{w.message}</Text>
@@ -140,7 +149,7 @@ export default function Plan() {
       {plan.stops.length ? (
         <View style={{ marginTop: 14 }}>
           <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
-          <Text style={styles.small}>Tap a number for the stop, or a shaded area to learn what the neighborhood is like.</Text>
+          <Text style={styles.small}>Tap a number for the stop, or a shaded area to learn what the neighborhood is like. Use two fingers to move the map.</Text>
           <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
           <View style={styles.gmRow}>
             {googleMapsLinks(plan, byId).map((l) => (
@@ -149,7 +158,7 @@ export default function Plan() {
                 onPress={() => Linking.openURL(l.url)}
                 accessibilityRole="link"
                 accessibilityLabel={`Open in Google Maps: ${l.label}`}
-                style={styles.gmBtn}
+                style={(state) => [styles.gmBtn, focusRing(state)]}
               >
                 <Text style={styles.gmText}>Open in Google Maps{l.label === 'Whole route' ? '' : ` (${l.label})`} ↗</Text>
               </Pressable>
@@ -162,26 +171,27 @@ export default function Plan() {
       ) : null}
 
       <View style={styles.actions}>
-        <SmallButton title={`💶 Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
-        <SmallButton title={`📌 Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
+        <SmallButton title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
+        <SmallButton title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
         <SmallButton
-          title={Platform.OS === 'web' ? '⬇ Save a shareable page' : '↗ Share plan'}
+          title={Platform.OS === 'web' ? 'Save a shareable page' : 'Share plan'}
           onPress={async () => {
             const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras, includeMoney });
-            setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason);
+            setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason, false);
           }}
         />
       </View>
       {ex.extras.expenses.length ? (
-        <Pressable onPress={() => setIncludeMoney((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: includeMoney }}>
-          <Text style={styles.small}>{includeMoney ? '☑' : '☐'} Include who owes whom when sharing</Text>
+        <Pressable onPress={() => setIncludeMoney((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: includeMoney }} style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
+          <Text style={styles.checkText}>{includeMoney ? '☑' : '☐'} Include who owes whom when sharing</Text>
         </Pressable>
       ) : null}
 
       <View style={styles.timeline}>
         <Row time={settings.startTime} title={`Start at ${settings.startPointName}`} dot={colors.text} />
         {plan.stops.map((st, idx) => {
-          const a = byId.get(st.attractionId)!;
+          const a = byId.get(st.attractionId);
+          if (!a) return null;
           const area = nb(a.neighborhoodId);
           const cat = CATEGORY_STYLE[a.categories[0]];
           const isDone = trip.doneIds.includes(st.attractionId);
@@ -204,30 +214,30 @@ export default function Plan() {
                   <Text style={styles.stopMeta}>
                     {st.waitMinutes > 0 ? `Wait ${formatDuration(st.waitMinutes)} (opens ${st.start}) · ` : ''}
                     Stay {formatDuration(st.visitMinutes)} · leave {st.depart}
-                    {st.isMealStop ? ' · 🍽 meal stop' : ''}
+                    {st.isMealStop ? ' · meal stop' : ''}
                     {st.suggested ? ' · suggested' : ''}
                   </Text>
                   {area ? <CautionBadge neighborhood={area} compact /> : null}
                   {!openNotes.includes(st.attractionId) && !noteIsEmpty(ex.noteFor(st.attractionId)) ? (
                     <Text style={styles.noteLine} numberOfLines={2}>
-                      📝 {ex.noteFor(st.attractionId).text.trim() || `${ex.noteFor(st.attractionId).links.length} link(s), ${ex.noteFor(st.attractionId).checklist.length} checklist item(s)`}
+                      Note: {ex.noteFor(st.attractionId).text.trim() || `${ex.noteFor(st.attractionId).links.length} link(s), ${ex.noteFor(st.attractionId).checklist.length} checklist item(s)`}
                     </Text>
                   ) : null}
                   {openNotes.includes(st.attractionId) ? <StopNotes attractionId={st.attractionId} name={a.name} /> : null}
                   <View style={styles.editRow}>
-                    <EditButton
+                    <ChipButton
                       label={openNotes.includes(st.attractionId) ? 'Hide notes' : noteIsEmpty(ex.noteFor(st.attractionId)) ? 'Notes' : 'Notes ✎'}
                       a11y={`Notes, links and checklist for ${a.name}`}
                       onPress={() => setOpenNotes((cur) => (cur.includes(st.attractionId) ? cur.filter((i) => i !== st.attractionId) : [...cur, st.attractionId]))}
                     />
                     {live.phase !== 'not-trip-day' ? (
-                      <EditButton
+                      <ChipButton
                         label={isDone ? 'Undo done' : 'Done ✓'}
                         a11y={isDone ? `Mark ${a.name} not done` : `Mark ${a.name} done`}
                         onPress={() => trip.toggleDone(st.attractionId)}
                       />
                     ) : null}
-                    <EditButton
+                    <ChipButton
                       label="↑"
                       a11y={`Move ${a.name} earlier`}
                       disabled={idx === 0}
@@ -236,7 +246,7 @@ export default function Plan() {
                         setToast(`Moved ${a.name} earlier. Your order is kept; anything that no longer fits moves to "Didn't fit".`);
                       }}
                     />
-                    <EditButton
+                    <ChipButton
                       label="↓"
                       a11y={`Move ${a.name} later`}
                       disabled={idx === plan.stops.length - 1}
@@ -245,7 +255,7 @@ export default function Plan() {
                         setToast(`Moved ${a.name} later. Your order is kept; anything that no longer fits moves to "Didn't fit".`);
                       }}
                     />
-                    <EditButton
+                    <ChipButton
                       label="Swap"
                       a11y={`Swap ${a.name} for the next-best option`}
                       onPress={() => {
@@ -253,7 +263,7 @@ export default function Plan() {
                         setToast(name ? `Swapped ${a.name} for ${name}.` : `Nothing else fits, so ${a.name} was removed.`);
                       }}
                     />
-                    <EditButton
+                    <ChipButton
                       label="Remove"
                       a11y={`Remove ${a.name}`}
                       danger
@@ -286,7 +296,8 @@ export default function Plan() {
             Everything you liked is either in your plan or listed here. Swap one in and the lowest-ranked stop makes room.
           </Text>
           {plan.didNotFit.map((d) => {
-            const a = byId.get(d.attractionId)!;
+            const a = byId.get(d.attractionId);
+            if (!a) return null;
             return (
               <View key={d.attractionId} style={styles.dnf}>
                 <View style={{ flex: 1 }}>
@@ -313,7 +324,16 @@ export default function Plan() {
       <AdvisoryNote country={data.destination.country} />
       <View style={{ height: 12 }} />
       <PrimaryButton title="Keep swiping" variant="outline" onPress={() => router.back()} />
-    </ScrollView>
+    </Screen>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+    </View>
   );
 }
 
@@ -322,9 +342,9 @@ function ReservationRow({ entry, nameOf }: { entry: Extract<ReturnType<typeof bu
   return (
     <View style={styles.resRow} accessibilityLabel={`Reservation ${r.title} at ${r.time}`}>
       <Text style={styles.time}>{r.time}</Text>
-      <View style={[styles.dotSmall, { backgroundColor: '#7A4EB3' }]} />
+      <View style={[styles.dotSmall, { backgroundColor: colors.reservation }]} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.stopName}>📌 {r.title}</Text>
+        <Text style={styles.stopName}>{r.title}</Text>
         <Text style={styles.stopMeta}>{formatDuration(r.durationMinutes)}{r.confirmation ? ` · ${r.confirmation}` : ''}</Text>
         {entry.conflictsWith.length ? <Text style={styles.resWarn}>Overlaps with {entry.conflictsWith.map(nameOf).join(', ')}</Text> : null}
       </View>
@@ -358,26 +378,25 @@ function StreetRouteNote({
 }) {
   if (status.state === 'off' || !streets.walks) return null;
   if (status.state === 'loading') {
-    return <Text style={styles.small}>🛣 Finding street routes… {status.done} of {status.total}. Times update when they arrive.</Text>;
+    return <Text style={styles.small}>Finding street routes… {status.done} of {status.total}. Times update when they arrive.</Text>;
   }
   if (status.state === 'unavailable' && streets.street < streets.walks) {
     return (
       <Pressable onPress={onRetry} accessibilityRole="button">
         <Text style={styles.small}>
-          🛣 Street routing isn't reachable ({status.reason}), so walks are straight-line estimates. <Text style={styles.orderLink}>Try again</Text>
+          Street routing isn't reachable ({status.reason}), so walks are straight-line estimates. <Text style={styles.orderLink}>Try again</Text>
         </Text>
       </Pressable>
     );
   }
   return (
     <Text style={styles.small}>
-      🛣 {streets.street === streets.walks ? 'Walks follow streets' : `${streets.street} of ${streets.walks} walks follow streets; the rest are estimates`} (OpenStreetMap routing).
+      {streets.street === streets.walks ? 'Walks follow streets' : `${streets.street} of ${streets.walks} walks follow streets; the rest are estimates`} (OpenStreetMap routing).
     </Text>
   );
 }
 
 function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProperties | undefined }) {
-  const icon = leg.mode === 'walk' ? '🚶' : '🚕';
   const label = leg.mode === 'walk' ? 'Walk' : 'Transit/taxi';
   const via = (leg.viaNeighborhoodIds ?? []).map((id) => nb(id)).filter((p): p is NeighborhoodProperties => !!p);
   return (
@@ -385,7 +404,7 @@ function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProp
       <View style={styles.legLine} />
       <View style={{ flex: 1 }}>
         <Text style={styles.legText}>
-          {icon} {label} {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
+          {label} {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
           {leg.provider === 'osrm' ? ' · via streets' : ''}
         </Text>
         {via.length ? (
@@ -414,42 +433,30 @@ function walkSummary(plan: { stops: { legIn: RouteLeg }[]; returnLeg?: RouteLeg 
   const km = walk.reduce((s, l) => s + l.distanceMeters, 0) / 1000;
   const min = walk.reduce((s, l) => s + l.durationMinutes, 0);
   const rides = legs.length - walk.length;
-  return `Walking ${km.toFixed(1)} km (${formatDuration(min)})${rides ? ` + ${rides} transit/taxi hop${rides > 1 ? 's' : ''}` : ''}`;
-}
-
-function EditButton(props: { label: string; a11y: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
-  return (
-    <Pressable
-      onPress={props.onPress}
-      disabled={props.disabled}
-      accessibilityRole="button"
-      accessibilityLabel={props.a11y}
-      style={[styles.editBtn, props.disabled && { opacity: 0.3 }]}
-    >
-      <Text style={[styles.editText, props.danger && { color: colors.nope }]}>{props.label}</Text>
-    </Pressable>
-  );
+  return `${km.toFixed(1)} km · ${formatDuration(min)}${rides ? ` + ${rides} ride${rides > 1 ? 's' : ''}` : ''}`;
 }
 
 function SmallButton({ title, onPress }: { title: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={styles.smallBtn} accessibilityRole="button">
+    <Pressable onPress={onPress} style={(state) => [styles.smallBtn, focusRing(state)]} accessibilityRole="button">
       <Text style={styles.smallBtnText}>{title}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, gap: space.sm },
+  checkText: { color: colors.text, fontSize: 13 },
+  stats: { flexDirection: 'row', marginTop: space.md, backgroundColor: colors.surface, borderRadius: 12, paddingVertical: space.sm },
+  stat: { flex: 1, paddingHorizontal: space.md },
+  statLabel: { fontSize: 12, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  statValue: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 2 },
   noteLine: { marginTop: 4, color: colors.muted, fontSize: 13 },
-  resRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8, backgroundColor: '#F4EEFA', borderRadius: 10, marginVertical: 4, paddingRight: 8 },
+  resRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8, backgroundColor: colors.reservationBg, borderRadius: 10, marginVertical: 4, paddingRight: 8 },
   resWarn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 6, padding: 4, fontSize: 12, marginTop: 4, alignSelf: 'flex-start' },
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   title: { fontSize: 24, fontWeight: '800', color: colors.text },
   sub: { color: colors.text, marginTop: 4 },
-  small: { color: colors.muted, fontSize: 12, marginTop: 4 },
+  small: { color: colors.muted, fontSize: 13, marginTop: 4 },
   warning: { borderRadius: 10, padding: 10, marginTop: 10 },
   bad: { backgroundColor: colors.dangerBg },
   warn: { backgroundColor: colors.warnBg },
@@ -470,23 +477,21 @@ const styles = StyleSheet.create({
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
   offline: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 8, padding: 6 },
-  current: { backgroundColor: '#E6F4EC', borderRadius: 10, marginLeft: -6, paddingLeft: 6 },
+  current: { backgroundColor: colors.successBg, borderRadius: 10, marginLeft: -6, paddingLeft: 6 },
   nowTag: { fontSize: 11, fontWeight: '800', color: colors.primary },
   gmRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
-  gmBtn: { backgroundColor: '#1A73E8', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginRight: 8, marginBottom: 6 },
+  gmBtn: { backgroundColor: colors.mapsBlue, borderRadius: 10, minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginRight: 8, marginBottom: 6 },
   gmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  toast: { marginTop: 10, backgroundColor: '#16202A', borderRadius: 10, padding: 10 },
-  toastText: { color: '#fff', fontSize: 13 },
   leg: { flexDirection: 'row', paddingLeft: 50 },
   legLine: { width: 2, backgroundColor: colors.border, marginLeft: 15, marginRight: 17, minHeight: 34 },
   legText: { color: colors.text, fontSize: 13, paddingVertical: 4 },
-  legSub: { color: colors.muted, fontSize: 12 },
+  legSub: { color: colors.muted, fontSize: 13 },
   viaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 },
   viaChip: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginRight: 4, marginBottom: 2 },
   viaDot: { width: 6, height: 6, borderRadius: 3, marginRight: 4 },
   section: { marginTop: 20 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
   dnf: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  smallBtn: { borderWidth: 1.5, borderColor: colors.primary, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  smallBtn: { borderWidth: 1.5, borderColor: colors.primary, borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
   smallBtnText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
 });

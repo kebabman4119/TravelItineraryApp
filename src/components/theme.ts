@@ -10,12 +10,39 @@ export const colors = {
   primaryText: '#FFFFFF',
   like: '#1E9E5A',
   nope: '#D64545',
-  star: '#E0A100',
+  /** Must-do star. Darker than a typical amber so it passes 3:1 on white. */
+  star: '#A87400',
+  warn: '#9A5B00',
   warnBg: '#FFF4CC',
   warnText: '#5C4700',
   dangerBg: '#FDE7E7',
   dangerText: '#8A1F1F',
+  link: '#1C5FB8',
+  mapsBlue: '#1A5FC0',
+  successBg: '#E6F4EC',
+  successText: '#0B5E3B',
+  selectedBg: '#E8F4EF',
+  reservation: '#6B3FA0',
+  reservationBg: '#F4EEFA',
+  ink: '#16202A',
 };
+
+/** Type scale. Nothing in the app is smaller than `micro`. */
+export const type = {
+  display: { fontSize: 28, fontWeight: '800' as const },
+  title: { fontSize: 22, fontWeight: '800' as const },
+  heading: { fontSize: 17, fontWeight: '700' as const },
+  body: { fontSize: 15 },
+  caption: { fontSize: 13 },
+  micro: { fontSize: 12 },
+};
+
+/** Spacing rhythm: 4 / 8 / 12 / 16 / 24 / 32. */
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
+
+/** Smallest comfortable touch target, in points. */
+export const TOUCH = 44;
+
 
 /** Card art until a photo source is added: one emoji and color per primary category. */
 export const CATEGORY_STYLE: Record<Category, { label: string; emoji: string; color: string }> = {

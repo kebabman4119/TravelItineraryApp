@@ -84,9 +84,9 @@ export function SwipeDeck({ cards, renderCard, onSwipe, command }: Props) {
         {...responder.panHandlers}
       >
         {renderCard(top)}
-        <Animated.Text style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity }]}>LIKE</Animated.Text>
-        <Animated.Text style={[styles.stamp, styles.nopeStamp, { opacity: nopeOpacity }]}>NOPE</Animated.Text>
-        <Animated.Text style={[styles.stamp, styles.starStamp, { opacity: starOpacity }]}>MUST DO</Animated.Text>
+        <Animated.Text style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity }]}>Interested</Animated.Text>
+        <Animated.Text style={[styles.stamp, styles.nopeStamp, { opacity: nopeOpacity }]}>Skip</Animated.Text>
+        <Animated.Text style={[styles.stamp, styles.starStamp, { opacity: starOpacity }]}>Must-do</Animated.Text>
       </Animated.View>
     </View>
   );
@@ -98,21 +98,25 @@ const styles = StyleSheet.create({
   behind: { transform: [{ scale: 0.96 }, { translateY: 10 }], opacity: 0.9 },
   stamp: {
     position: 'absolute',
-    top: 24,
-    fontSize: 30,
-    fontWeight: '900',
-    borderWidth: 4,
-    borderRadius: 8,
-    paddingHorizontal: 10,
+    top: 20,
+    fontSize: 20,
+    fontWeight: '800',
+    borderWidth: 2,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
     overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.92)',
   },
-  likeStamp: { left: 20, color: colors.like, borderColor: colors.like, transform: [{ rotate: '-15deg' }] },
-  nopeStamp: { right: 20, color: colors.nope, borderColor: colors.nope, transform: [{ rotate: '15deg' }] },
-  starStamp: { alignSelf: 'center', left: '30%', color: colors.star, borderColor: colors.star },
+  likeStamp: { left: 16, color: colors.primary, borderColor: colors.primary },
+  nopeStamp: { right: 16, color: colors.nope, borderColor: colors.nope },
+  starStamp: { alignSelf: 'center', left: '32%', color: colors.star, borderColor: colors.star },
 });
 
 export const SwipeHint = () => (
   <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12 }}>
-    Drag right to like, left to skip, up for a must-do
+    {Platform.OS === 'web'
+      ? 'Drag the card, use the buttons, or press the arrow keys (← skip, → interested, ↑ must-do, Backspace undo)'
+      : 'Drag right to like, left to skip, up for a must-do'}
   </Text>
 );

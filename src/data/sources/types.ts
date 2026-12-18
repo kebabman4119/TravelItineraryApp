@@ -22,10 +22,3 @@ export interface DestinationCatalog {
   listDestinations(): Promise<Destination[]>;
   getDestination(id: string): Promise<Destination | undefined>;
 }
-
-export class SourceNotImplementedError extends Error {
-  constructor(sourceId: string) {
-    super(`Data source "${sourceId}" is not implemented yet (planned after the MVP).`);
-    this.name = 'SourceNotImplementedError';
-  }
-}

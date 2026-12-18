@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { buildMapHtml, type MapData, type MapSource } from '../core/mapHtml';
+import { buildMapHtml, MAP_READY_TYPE, type MapData, type MapSource } from '../core/mapHtml';
 
 export function RouteMap({ data, source, height = 320 }: { data: MapData; source: MapSource; height?: number }) {
   const [html] = useState(() => buildMapHtml(data, source));
+  const [loaded, setLoaded] = useState(false);
   // WebView's typings don't declare `ref`, but the component forwards it to the native view.
   const web = useRef<{ injectJavaScript: (js: string) => void } | null>(null);
   const latest = useRef(data);
@@ -23,7 +24,7 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
   return (
     <View style={[styles.box, { height }]}>
       {/* Behind the transparent map page, so it shows while the page and tiles load. */}
-      <Text style={styles.loading}>Loading map…</Text>
+      {loaded ? null : <Text style={styles.loading}>Loading map…</Text>}
       <WebView
         {...({ ref: web } as object)}
         originWhitelist={['*']}
@@ -34,6 +35,13 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
         cacheEnabled
         cacheMode="LOAD_CACHE_ELSE_NETWORK"
         onLoadEnd={push}
+        onMessage={(e) => {
+          try {
+            if (JSON.parse(e.nativeEvent.data)?.type === MAP_READY_TYPE) setLoaded(true);
+          } catch {
+            /* not ours */
+          }
+        }}
         setSupportMultipleWindows={false}
       />
     </View>
@@ -41,7 +49,7 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
 }
 
 const styles = StyleSheet.create({
-  loading: { position: 'absolute', left: 0, right: 0, top: '45%', textAlign: 'center', color: '#5E6B78', fontSize: 13 },
+  loading: { position: 'absolute', left: 0, right: 0, top: '45%', textAlign: 'center', color: '#5E6B78', fontSize: 14 },
   box: { borderRadius: 14, overflow: 'hidden', backgroundColor: '#F3F5F7' },
   web: { flex: 1, backgroundColor: 'transparent' },
 });

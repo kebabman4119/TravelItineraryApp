@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { LIVE_DISCLAIMER } from '../data/sources';
+import { colors } from './theme';
 
 /**
  * Data notice: curated seed cities are SAMPLE DATA TO VERIFY; live cities come
@@ -8,7 +9,7 @@ import { LIVE_DISCLAIMER } from '../data/sources';
  */
 export function SampleDataBanner({ live }: { live?: boolean }) {
   return (
-    <View style={styles.banner} accessibilityRole="alert">
+    <View style={styles.banner}>
       <Text style={styles.text}>
         {live ? LIVE_DISCLAIMER : 'Sample data to verify: places, hours and prices are approximate.'}
       </Text>
@@ -17,6 +18,6 @@ export function SampleDataBanner({ live }: { live?: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  banner: { backgroundColor: '#FFF4CC', padding: 10, borderRadius: 8, marginBottom: 12 },
-  text: { color: '#5C4700', fontSize: 13 },
+  banner: { backgroundColor: colors.warnBg, padding: 10, borderRadius: 8, marginBottom: 12 },
+  text: { color: colors.warnText, fontSize: 13 },
 });
