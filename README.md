@@ -207,6 +207,14 @@ Off by default. In the app open **Google photos** on the setup screen, paste an 
 - **Usage meter:** every request is counted per product per calendar month (Pacific time, like Google's billing) and shown as a bar with a warning at 80% of the free amount. The app stops calling Google at a limit you can change (default 85% of the free amount) and falls back to the free photos. Counts are per device; Google's Billing reports are the official numbers.
 - **Google's rules:** photos are never saved (memory for the session only; offline you see the free photos saved earlier), and each shows the author and a link to it on Google Maps.
 
+## Local places, not just tourist sights
+
+No settings to fiddle with; this is built in.
+
+- **Chains are left out** of restaurants, cafés and bars (Caffè Nero, Starbucks, McDonald's and so on): anything with an OpenStreetMap brand that has a Wikidata id, a brand matching its name, or a name on the list in `src/core/chains.ts`. Cities saved or shipped before this filter get the name-list part applied when they are read.
+- **A Wikipedia link counts for less** when picking which places to keep (it used to dominate, so only famous sights survived), and the deck gives lesser-known places a small bonus (`WEIGHTS.localLean` in `src/core/scoring.ts`).
+- **More local finds** are searched for: independent bookshops, vintage, antiques, craft and record shops, and street art (murals, graffiti, sculptures). Prebuilt cities were downloaded before this change; run `PREBUILD_FORCE=1 npm run prebuild:cities` to refresh them.
+
 ## Add a new destination
 
 Any city can be searched in the app (see [Any city](#any-city-live-data)). To add a **curated** city, with hand-checked places and cited neighborhood safety guidance like Lisbon and Key West:

@@ -21,6 +21,8 @@ import type {
 } from './types';
 
 export const WEIGHTS = {
+  /** Bonus for places that aren't famous landmarks. Tunable; there is deliberately no setting for it. */
+  localLean: 0.8,
   /** Head start for each interest chip picked in taste setup. */
   interestChip: 2,
   like: 1,
@@ -147,7 +149,11 @@ export function scoreAttraction(profile: PreferenceProfile, a: Attraction, ctx: 
   const excess = Math.max(0, km - WALK_RANGE_KM[ctx.walking]);
   const distance = -excess * DISTANCE_PENALTY[ctx.transport];
 
-  return { preference, tags, weather, budget, distance, total: preference + tags + weather + budget + distance };
+  // Built-in lean toward local places: famous ones (Wikipedia/Wikidata link, tagged 'notable') get no
+  // bonus, lesser-known places get a small one, so the deck isn't only the big tourist sights.
+  const localBoost = a.tags.includes('notable') ? 0 : WEIGHTS.localLean;
+
+  return { preference, tags, weather, budget, distance, localBoost, total: preference + tags + weather + budget + distance + localBoost };
 }
 
 /**

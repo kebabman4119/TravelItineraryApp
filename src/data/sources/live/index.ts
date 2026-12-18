@@ -1,6 +1,7 @@
 /** Live "any city" sources: Nominatim search + Overpass/Wikipedia city data, saved on the device. */
 import type { AttractionSource, DestinationCatalog, NeighborhoodSource } from '../types';
 import { loadSavedCity, prepareLiveCity, savedLiveCities, startEnrichment } from './liveCity';
+import { isChainName, isFoodOrDrink } from '../../../core/chains';
 import type { Destination } from '../../../core/types';
 
 export { searchCities, type CityResult } from './nominatim';
@@ -48,7 +49,8 @@ export const liveAttractionSource: AttractionSource = {
   id: 'osm-live',
   supports: isLive,
   async getAttractions(d) {
-    return (await bundleFor(d.id)).attractions;
+    // Saved and shipped cities were loaded before the chain filter existed: apply the name list here too.
+    return (await bundleFor(d.id)).attractions.filter((a) => !(isFoodOrDrink(a.categories) && isChainName(a.name)));
   },
 };
 

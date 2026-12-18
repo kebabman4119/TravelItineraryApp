@@ -6,6 +6,7 @@
  * The query builders and parsers are pure and unit-tested; only `runOverpass`
  * touches the network.
  */
+import { isChain, isFoodOrDrink } from '../../../core/chains';
 import { commonsPhoto } from '../../../core/photos';
 import { haversineMeters } from '../../../core/geo';
 import { parseOsmOpeningHours } from '../../../core/osmHours';
@@ -147,8 +148,13 @@ export function sightsQuery(center: LatLng, radiusMeters: number): string {
   nwr["amenity"="marketplace"]["name"];
   nwr["tourism"="artwork"]["name"]["wikidata"];
   nwr["shop"~"^(mall|department_store)$"]["name"];
+  nwr["tourism"="artwork"]["name"]["artwork_type"~"^(mural|graffiti|sculpture|statue|installation)$"];
 );
-out tags center;`;
+out tags center;
+(
+  nwr["shop"~"^(books|second_hand|antiques|vinyl|music|craft|art)$"]["name"];
+);
+out tags center 60;`;
 }
 
 /** Start and return points: airports, ferry or cruise terminals, stations. Needed to set up a trip, so loaded with the sights. */
@@ -229,6 +235,10 @@ export function classify(tags: Record<string, string>): Kind | undefined {
   if (a === 'restaurant' || a === 'food_court') return { key: 'restaurant', label: a === 'food_court' ? 'Food court' : 'Restaurant', categories: ['food'], visit: v(60, 40, 90), cost: 2, indoor: true, mealStop: true, weight: 0, assumedHours: [{ open: '11:30', close: '23:00' }] };
   if (a === 'cafe') return { key: 'cafe', label: 'Café', categories: ['food'], visit: v(30, 15, 60), cost: 1, indoor: true, mealStop: true, weight: 0, assumedHours: [{ open: '08:00', close: '19:00' }] };
   if (a === 'bar' || a === 'pub' || a === 'nightclub') return { key: 'bar', label: a === 'pub' ? 'Pub' : a === 'nightclub' ? 'Nightclub' : 'Bar', categories: ['nightlife'], visit: v(60, 30, 120), cost: 2, indoor: true, weight: 0, assumedHours: [{ open: '18:00', close: '02:00' }] };
+  // Local, non-touristy finds.
+  if (s === 'books') return { key: 'bookshop', label: 'Bookshop', categories: ['shopping', 'art'], visit: v(25, 10, 60), cost: 1, indoor: true, weight: 1, assumedHours: [{ open: '10:00', close: '18:00' }] };
+  if (s === 'second_hand' || s === 'antiques' || s === 'vinyl' || s === 'music' || s === 'craft' || s === 'art')
+    return { key: 'local-shop', label: s === 'antiques' ? 'Antiques shop' : s === 'second_hand' ? 'Vintage shop' : s === 'art' ? 'Art shop' : s === 'craft' ? 'Craft shop' : 'Record shop', categories: ['shopping', 'local-markets'], visit: v(25, 10, 60), cost: 1, indoor: true, weight: 0.8, assumedHours: [{ open: '10:00', close: '18:00' }] };
   if (t === 'attraction') return { key: 'attraction', label: 'Sight', categories: ['photo-spots'], visit: v(30, 15, 60), cost: 0, indoor: false, alwaysOpenByDefault: true, weight: 1.2 };
   if (s === 'mall' || s === 'department_store') return { key: 'mall', label: s === 'mall' ? 'Shopping mall' : 'Department store', categories: ['shopping'], visit: v(60, 30, 120), cost: 2, indoor: true, weight: 0.3 };
   return undefined;
@@ -237,8 +247,8 @@ export function classify(tags: Record<string, string>): Kind | undefined {
 /** Ranking score: notable (Wikipedia/Wikidata) first, then typical sights, then well-documented places. */
 export function notability(tags: Record<string, string>, kind: Kind): number {
   return (
-    (tags.wikipedia ? 2 : 0) +
-    (tags.wikidata ? 2 : 0) +
+    (tags.wikipedia ? 1 : 0) +
+    (tags.wikidata ? 1 : 0) +
     kind.weight +
     (tags.opening_hours ? 0.5 : 0) +
     (tags.website || tags['contact:website'] ? 0.3 : 0) +
@@ -309,6 +319,7 @@ export function parseAttractions(
     if (!name || !loc) continue;
     const kind = classify(tags);
     if (!kind) continue;
+    if (isFoodOrDrink(kind.categories) && isChain(tags)) continue; // chains aren't unique to the area
     const extraTags = [kind.key, tags.cuisine?.split(';')[0], tags.heritage ? 'heritage' : undefined, tags.wikidata ? 'notable' : undefined]
       .filter((x): x is string => !!x)
       .map((x) => x.toLowerCase());
