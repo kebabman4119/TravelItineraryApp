@@ -32,15 +32,12 @@ export function LivePanel(props: {
 
   if (status.phase === 'not-trip-day') {
     return (
-      <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        <Text style={styles.head}>Live mode</Text>
-        <Text style={styles.body}>
-          {status.message} On the day, this shows a countdown{d ? ` to your ${d.kind}` : ''}, ticks off stops, and warns you if you fall behind.
-        </Text>
-        <Pressable style={styles.btn} onPress={() => clock.simulate(s.date, s.startTime)} accessibilityRole="button">
-          <Text style={styles.btnText}>Try it now (simulate the day)</Text>
-        </Pressable>
-      </View>
+      <Text style={styles.note}>
+        {status.message}
+        {clock.now.date < s.date
+          ? ` On the day, a live card here counts down${d ? ` to your ${d.kind}` : ''}, ticks off stops, and warns you if you fall behind.`
+          : ''}
+      </Text>
     );
   }
 
@@ -49,7 +46,6 @@ export function LivePanel(props: {
       <View style={styles.row}>
         <Text style={[styles.head, { color: tone.fg }]}>
           {status.phase === 'finished' ? 'Done' : 'Live'} · {clock.now.time}
-          {clock.simulated ? ' (simulated)' : ''}
         </Text>
       </View>
       {status.phase === 'before-start' ? (
@@ -76,25 +72,8 @@ export function LivePanel(props: {
           <Text style={styles.btnText}>Skip {status.suggestSkip.map(props.nameOf).join(' and ')} to catch up</Text>
         </Pressable>
       ) : null}
-      {status.phase === 'before-start' && !clock.simulated ? (
-        <Pressable style={styles.btn} onPress={() => clock.simulate(s.date, s.startTime)} accessibilityRole="button">
-          <Text style={styles.btnText}>Try it now (simulate the day)</Text>
-        </Pressable>
-      ) : null}
       {status.phase === 'in-progress' ? (
         <Text style={[styles.hint, { color: tone.fg }]}>Tap "Done" on a stop when you leave it.</Text>
-      ) : null}
-      {clock.simulated ? (
-        <View style={styles.simRow}>
-          {[15, 60].map((m) => (
-            <Pressable key={m} style={styles.simBtn} onPress={() => clock.advance(m)} accessibilityRole="button">
-              <Text style={styles.simText}>+{m} min</Text>
-            </Pressable>
-          ))}
-          <Pressable style={styles.simBtn} onPress={clock.useRealTime} accessibilityRole="button">
-            <Text style={styles.simText}>Back to real time</Text>
-          </Pressable>
-        </View>
       ) : null}
     </View>
   );
@@ -103,6 +82,7 @@ export function LivePanel(props: {
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 const styles = StyleSheet.create({
+  note: { fontSize: 13, color: colors.muted, marginTop: 12 },
   card: { borderRadius: 14, padding: 12, marginTop: 12 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   head: { fontWeight: '800', fontSize: 13, color: colors.text, textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -112,7 +92,4 @@ const styles = StyleSheet.create({
   hint: { fontSize: 12, marginTop: 6, opacity: 0.8 },
   btn: { backgroundColor: colors.primary, borderRadius: 10, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, marginTop: 10, alignSelf: 'flex-start' },
   btnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  simRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 },
-  simBtn: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', marginRight: 6, marginBottom: 4 },
-  simText: { fontSize: 13, fontWeight: '600', color: colors.text },
 });
