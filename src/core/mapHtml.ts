@@ -18,6 +18,7 @@
  * {type: 'map-data', data} messages, so the app can redraw the route after an
  * edit without reloading the page (no blank flash, zoom kept).
  */
+import { endPointOf } from './endPoint';
 import type { Attraction, CautionLevel, Itinerary, LatLng, NeighborhoodFeature } from './types';
 
 export const MAPLIBRE_VERSION = '5.24.1';
@@ -95,10 +96,12 @@ export function itineraryMapData(
     points.push({ label: String(i + 1), name: a.name, time: st.start, location: a.location, kind: 'stop' });
     prev = a.location;
   });
-  if (plan.returnLeg && s.deadline) {
-    legs.push({ path: plan.returnLeg.geometry ?? [prev, ...(plan.returnLeg.waypoints ?? []), s.deadline.returnPoint], mode: plan.returnLeg.mode });
+  const end = endPointOf(s);
+  if (plan.returnLeg && end) {
+    legs.push({ path: plan.returnLeg.geometry ?? [prev, ...(plan.returnLeg.waypoints ?? []), end.location], mode: plan.returnLeg.mode });
     plan.returnLeg.viaNeighborhoodIds?.forEach((id) => onRoute.add(id));
-    points.push({ label: '⚑', name: s.deadline.returnPointName, time: plan.endsAt, location: s.deadline.returnPoint, kind: 'return' });
+    // Back at the start: the S marker already sits there, so no second marker on top of it.
+    if (end.kind === 'deadline') points.push({ label: '⚑', name: end.name, time: plan.endsAt, location: end.location, kind: 'return' });
   }
 
   return {

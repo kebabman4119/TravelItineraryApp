@@ -72,6 +72,7 @@ export default function Setup() {
   const [budget, setBudget] = useState<BudgetLevel>('medium');
   const [transport, setTransport] = useState<TransportMode>('walk');
   const [avoidFlagged, setAvoidFlagged] = useState(true);
+  const [roundTrip, setRoundTrip] = useState(true);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string>();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -100,6 +101,7 @@ export default function Setup() {
     setBudget(s.budget);
     setTransport(s.transport);
     setAvoidFlagged(s.avoidFlaggedAreas !== false);
+    setRoundTrip(s.roundTrip !== false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.ready]);
 
@@ -236,6 +238,7 @@ export default function Setup() {
       budget,
       transport,
       avoidFlaggedAreas: avoidFlagged,
+      roundTrip,
       interests: trip.settings?.destinationId === destination.id ? trip.settings.interests : [],
     };
     try {
@@ -351,6 +354,12 @@ export default function Setup() {
                 setStartPointId(CUSTOM_START_ID);
               }}
             />
+            {!useDeadline ? (
+              <View style={styles.switchRow}>
+                <Text style={[styles.switchLabel, { flex: 1, paddingRight: space.md }]}>End the day back here</Text>
+                <Switch value={roundTrip} onValueChange={setRoundTrip} accessibilityLabel="End the day back at the start" />
+              </View>
+            ) : null}
           </Field>
 
           <Field label="When" hint={`Local time in ${destination.name} (now ${local?.time}).`}>

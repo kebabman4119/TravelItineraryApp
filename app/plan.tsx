@@ -17,6 +17,7 @@ import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
 import { CATEGORY_STYLE, colors, space } from '../src/components/theme';
 import { Centered, ChipButton, Notice, PageTitle, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
+import { endPointOf } from '../src/core/endPoint';
 import { googleMapsLinks } from '../src/core/googleMaps';
 import { liveStatus } from '../src/core/live';
 import { placeCheck, type PlaceCheck } from '../src/core/placeCheck';
@@ -91,6 +92,7 @@ export default function Plan() {
   const nb = (id?: string) =>
     id ? data.neighborhoods.features.find((f) => f.properties.id === id)?.properties : undefined;
   const deadline = settings.deadline;
+  const endPoint = endPointOf(settings);
   const reservations = buildTimeline(plan, ex.extras.reservations).flatMap((e) => (e.kind === 'reservation' ? [e] : []));
   // Each reservation sits before the first stop that starts after it; later ones go at the end.
   const resBefore = (idx: number) =>
@@ -301,10 +303,10 @@ export default function Plan() {
           );
         })}
         {resBefore(plan.stops.length).map((r) => <ReservationRow key={r.reservation.id} entry={r} nameOf={(id) => byId.get(id)?.name ?? id} />)}
-        {plan.returnLeg && deadline ? (
+        {plan.returnLeg && endPoint ? (
           <>
             <Leg leg={plan.returnLeg} nb={nb} />
-            <Row time={plan.endsAt} title={`Back at ${deadline.returnPointName}`} dot={colors.primary} />
+            <Row time={plan.endsAt} title={`Back at ${endPoint.name}`} dot={endPoint.kind === 'deadline' ? colors.primary : colors.text} />
           </>
         ) : plan.stops.length ? (
           <Row time={plan.endsAt} title="Done. The rest of your time is free." dot="#999" />

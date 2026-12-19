@@ -9,6 +9,7 @@
  * end time), the app warns and suggests later stops to skip. Pure.
  */
 import { effectiveEndMinutes, fromMinutes, toMinutes } from './time';
+import { endPointOf } from './endPoint';
 import type { Itinerary, ItineraryStop } from './types';
 
 export type LivePhase = 'not-trip-day' | 'before-start' | 'in-progress' | 'returning' | 'finished';
@@ -113,7 +114,12 @@ export function liveStatus(plan: Itinerary, doneIds: readonly string[], now: { d
   }
 
   let message: string;
-  if (finished) message = s.deadline ? `You're at ${s.deadline.returnPointName}. Have a good ${s.deadline.kind}!` : 'All done. Enjoy the rest of your day.';
+  if (finished)
+    message = s.deadline
+      ? `You're at ${s.deadline.returnPointName}. Have a good ${s.deadline.kind}!`
+      : plan.returnLeg
+        ? `Back at ${s.startPointName}. Enjoy the rest of your day.`
+        : 'All done. Enjoy the rest of your day.';
   else if (severity === 'late')
     message = `Running ${behind} min behind. At this pace you'd reach ${s.deadline!.returnPointName} at ${fromMinutes(projectedEnd)}, after your ${s.deadline!.kind} at ${s.deadline!.at}.`;
   else if (severity === 'tight')
@@ -121,7 +127,7 @@ export function liveStatus(plan: Itinerary, doneIds: readonly string[], now: { d
       ? `Running ${behind} min behind. You'd get back at ${fromMinutes(projectedEnd)}, eating into your ${s.deadline.bufferMinutes} min buffer.`
       : `Running ${behind} min behind. Your day would run until ${fromMinutes(projectedEnd)}, past ${s.endTime}.`;
   else if (phase === 'returning')
-    message = `Head back to ${s.deadline?.returnPointName ?? 'your end point'}${behind > 0 ? ' now' : ` by ${fromMinutes(lastDepart)}`}. You should get there about ${fromMinutes(projectedEnd)}.`;
+    message = `Head back to ${endPointOf(s)?.name ?? 'your end point'}${behind > 0 ? ' now' : ` by ${fromMinutes(lastDepart)}`}. You should get there about ${fromMinutes(projectedEnd)}.`;
   else if (behind > 0) message = `Running ${behind} min behind, but there's room in the plan to catch up.`;
   else message = 'On schedule.';
 

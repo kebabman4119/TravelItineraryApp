@@ -8,11 +8,17 @@
  * liked that can't be added goes on the "didn't fit" list with a reason:
  * likes are never dropped silently.
  *
- * Ordering: nearest-neighbor from the start point, then 2-opt improvement on
- * a cost of travel time + waiting + penalties (closed on arrival, running
- * late, meal far from midday of the window). Walks through neighborhoods
+ * Ordering looks at all the stops at once, including the walk back at the
+ * end (to the start point for a round trip, or the deadline's return point).
+ * The cost is travel time + waiting + penalties (closed on arrival, running
+ * late, meal far from midday of the window). Small days (up to
+ * SCHEDULER.exactOrderMaxStops stops, which is most days) are solved exactly
+ * by branch and bound over every order. Bigger days start from nearest
+ * neighbor and improve with 2-opt (reverse a stretch) and Or-opt (move a run
+ * of 1-3 stops elsewhere) until neither helps. Walks through neighborhoods
  * tagged interesting count a little cheaper, so routes lean through them.
  */
+import { endPointOf } from './endPoint';
 import { pointInArea } from './geo';
 import { openIntervals, type Interval } from './hours';
 import { estimateLeg, type RouteOptions } from './routing';
@@ -43,6 +49,10 @@ export const SCHEDULER = {
   /** Warn when the deadline leaves less slack than this. */
   tightSlackMin: 15,
   maxTwoOptPasses: 30,
+  /** Days with at most this many stops get the best order of all (branch and bound); longer ones use local search. */
+  exactOrderMaxStops: 8,
+  /** Safety cap on orders tried by the exact search before it settles for the best found. */
+  exactOrderMaxNodes: 60_000,
   /** Legs through neighborhoods tagged interesting count as this fraction of their minutes when ordering. */
   interestingLegDiscount: 0.85,
   /** How many meal options to try before giving up. */
@@ -118,8 +128,9 @@ export function buildItinerary(input: PlanInput): Itinerary {
   const avoidNight = areas(true);
 
   // --- Legs, cached --------------------------------------------------------
+  const endPoint = endPointOf(s);
   const pointOf = (id: string): LatLng =>
-    id === START ? s.startPoint : id === RETURN ? s.deadline!.returnPoint : byId.get(id)!.location;
+    id === START ? s.startPoint : id === RETURN ? endPoint!.location : byId.get(id)!.location;
   // Legs are cached by (from, to, day/night). Ids map to small numbers so the
   // hot loops below don't build string keys.
   const legCache = new Map<number, RouteLeg>();
@@ -174,7 +185,6 @@ export function buildItinerary(input: PlanInput): Itinerary {
     const noSlot = new Set<string>();
     const stops: ItineraryStop[] = [];
     const mustSet = new Set(mustIds);
-    const breather = SCHEDULER.breatherMinutes[s.walking] ?? 0;
 
     for (const [i, id] of order.entries()) {
       const a = byId.get(id)!;
@@ -220,7 +230,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
 
     let returnLeg: RouteLeg | undefined;
     let end = t;
-    if (s.deadline) {
+    if (endPoint) {
       returnLeg = leg(prev, RETURN, t);
       if (returnLeg.blocked) hard += 1;
       travel += legCost(returnLeg);
@@ -232,86 +242,239 @@ export function buildItinerary(input: PlanInput): Itinerary {
     return { stops, returnLeg, end, hardViolations: hard, blocked, noSlot, cost };
   };
 
+  // --- Cost of an order, step by step -------------------------------------
+  // Same arithmetic as `simulate`, without building stops. The state after a
+  // prefix of the order is (time, place, cost so far); every step only adds
+  // to the cost, so a prefix's cost is a lower bound for any order that
+  // starts with it, which the exact search uses to prune.
+  const breather = SCHEDULER.breatherMinutes[s.walking] ?? 0;
   /**
-   * The cost (and hard-violation count) `simulate` would give for `order` with
-   * the stretch order[i..j] reversed, without building any stops. Same
-   * arithmetic in the same order as `simulate`, so the numbers are identical;
-   * 2-opt only needs these, and builds the full result once at the end.
+   * Go from `prev` (left at time t, before its spare minutes) to `id` and
+   * visit it. Returns the cost added; the time the visit ends is left in stepT
+   * (no tuple, to keep the hot loop allocation-free).
    */
-  const simulateCost = (order: string[], mealId: string | undefined, i = 0, j = -1): number => {
-    let t = windowStart;
-    let prev = START;
-    let hard = 0;
-    let travel = 0;
-    let waiting = 0;
-    let soft = 0;
-    for (let k = 0; k < order.length; k++) {
-      const id = order[k >= i && k <= j ? i + j - k : k];
-      const a = byId.get(id)!;
-      const l = leg(prev, id, t);
-      if (l.blocked) hard += 1;
-      travel += legCost(l);
-      const arrive = t + l.durationMinutes;
-      const isMeal = id === mealId;
-      const visit = isMeal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
-      let start = arrive;
-      const iv = intervalsOf(a).find((x) => Math.max(arrive, x.start) + visit <= x.end);
-      if (iv) start = Math.max(arrive, iv.start);
-      else hard += 1;
-      waiting += start - arrive;
-      if (isMeal) soft += Math.max(0, Math.abs(start - mid) - SCHEDULER.mealToleranceMin) * 3;
-      t = start + visit;
-      prev = id;
+  let stepT = 0;
+  /** Hard problems (blocked walk, closed) the last `step` added. */
+  let stepHard = 0;
+  const step = (prev: string, t: number, id: string, mealId: string | undefined): number => {
+    // Spare minutes are kept after every stop but the last, so add the
+    // previous stop's spare only once we know another stop follows.
+    if (prev !== START) t += breather;
+    const a = byId.get(id)!;
+    const l = leg(prev, id, t);
+    let c = legCost(l);
+    stepHard = 0;
+    if (l.blocked) {
+      c += 1000;
+      stepHard += 1;
     }
+    const arrive = t + l.durationMinutes;
+    const isMeal = id === mealId;
+    const visit = isMeal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
+    let start = arrive;
+    const ivs = intervalsOf(a);
+    let found = false;
+    for (let k = 0; k < ivs.length; k++) {
+      if (Math.max(arrive, ivs[k].start) + visit <= ivs[k].end) {
+        start = Math.max(arrive, ivs[k].start);
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      c += 1000;
+      stepHard += 1;
+    }
+    c += (start - arrive) * 0.5;
+    if (isMeal) c += Math.max(0, Math.abs(start - mid) - SCHEDULER.mealToleranceMin) * 3;
+    stepT = start + visit;
+    return c;
+  };
+  /** Cost of ending the day at time t at `prev`: the walk back (if any) and running late. Sets stepHard too. */
+  const finishCost = (prev: string, t: number): number => {
+    let c = 0;
     let end = t;
-    if (s.deadline) {
-      const returnLeg = leg(prev, RETURN, t);
-      if (returnLeg.blocked) hard += 1;
-      travel += legCost(returnLeg);
-      end = t + returnLeg.durationMinutes;
+    stepHard = 0;
+    if (endPoint) {
+      const r = leg(prev, RETURN, t);
+      if (r.blocked) {
+        c += 1000;
+        stepHard += 1;
+      }
+      c += legCost(r);
+      end = t + r.durationMinutes;
     }
     const over = Math.max(0, end - windowEnd);
-    if (over > 0) hard += 1;
-    return travel + waiting * 0.5 + soft + hard * 1000 + over * 50;
+    if (over > 0) {
+      c += 1000 + over * 50;
+      stepHard += 1;
+    }
+    return c;
+  };
+  const costOf = (order: readonly string[], mealId: string | undefined): number => {
+    let t = windowStart;
+    let prev = START;
+    let c = 0;
+    for (let k = 0; k < order.length; k++) {
+      c += step(prev, t, order[k], mealId);
+      t = stepT;
+      prev = order[k];
+    }
+    return c + finishCost(prev, t);
   };
 
-  // --- Ordering: nearest neighbor + 2-opt ----------------------------------
-  const orderUncached = (ids: string[], mealId?: string): SimResult => {
-    if (!ids.length) return simulate([], mealId);
-    // Nearest neighbor by travel minutes from the start point.
+  // --- Ordering ---------------------------------------------------------------
+  /** Nearest neighbor by travel minutes from the start point. */
+  const nearestNeighbor = (ids: string[]): string[] => {
     const remaining = [...ids];
     const nn: string[] = [];
     let cur = START;
     while (remaining.length) {
       let bi = 0;
       let bd = Infinity;
-      remaining.forEach((id, i) => {
-        const d = leg(cur, id, windowStart).durationMinutes;
-        if (d < bd || (d === bd && id < remaining[bi])) {
+      for (let i = 0; i < remaining.length; i++) {
+        const d = leg(cur, remaining[i], windowStart).durationMinutes;
+        if (d < bd || (d === bd && remaining[i] < remaining[bi])) {
           bd = d;
           bi = i;
         }
-      });
+      }
       cur = remaining.splice(bi, 1)[0];
       nn.push(cur);
     }
-    // 2-opt: reverse segments while it lowers the cost.
-    let best = nn;
-    let bestCost = simulateCost(best, mealId);
+    return nn;
+  };
+
+  /** 2-opt (reverse a stretch) and, with orOpt, Or-opt (move a run of 1-3 stops, either way round) until neither helps. */
+  const localSearch = (start: string[], mealId: string | undefined, orOpt = true): { order: string[]; cost: number } => {
+    let best = start;
+    let bestCost = costOf(best, mealId);
+    const n = best.length;
     for (let pass = 0; pass < SCHEDULER.maxTwoOptPasses; pass++) {
       let improved = false;
-      for (let i = 0; i < best.length - 1; i++) {
-        for (let j = i + 1; j < best.length; j++) {
-          const cost = simulateCost(best, mealId, i, j);
-          if (cost < bestCost - 1e-9) {
-            best = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
-            bestCost = cost;
-            improved = true;
+      for (let i = 0; i < n - 1; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const cand = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
+          const c = costOf(cand, mealId);
+          if (c < bestCost - 1e-9) [best, bestCost, improved] = [cand, c, true];
+        }
+      }
+      for (let len = 1; orOpt && len <= 3 && len < n; len++) {
+        for (let i = 0; i + len <= n; i++) {
+          const seg = best.slice(i, i + len);
+          const rest = [...best.slice(0, i), ...best.slice(i + len)];
+          for (let k = 0; k <= rest.length; k++) {
+            if (k === i) continue;
+            for (const piece of len > 1 ? [seg, [...seg].reverse()] : [seg]) {
+              const cand = [...rest.slice(0, k), ...piece, ...rest.slice(k)];
+              const c = costOf(cand, mealId);
+              if (c < bestCost - 1e-9) [best, bestCost, improved] = [cand, c, true];
+            }
           }
         }
       }
       if (!improved) break;
     }
+    return { order: best, cost: bestCost };
+  };
+
+  /**
+   * The best order of all, by branch and bound: try orders depth first and
+   * drop any prefix that already costs at least as much as the best full
+   * order found. Starts from the local-search answer, so it only ever
+   * improves on it. If that answer doesn't work (closed, blocked or too
+   * late), the only question is whether any order works, so prefixes with a
+   * problem are dropped straight away.
+   */
+  const exactOrder = (ids: string[], mealId: string | undefined, seed: { order: string[]; cost: number }) => {
+    let best = seed.order;
+    let bestCost = seed.cost;
+    let feasibleOnly = seed.cost >= 1000 && simulate(seed.order, mealId).hardViolations > 0;
+    const n = ids.length;
+    const sorted = [...ids].sort();
+    const used = new Array<boolean>(n).fill(false);
+    const path: string[] = [];
+    let nodes = 0;
+    // Lower bound on what is still to come: every stop not yet visited has to
+    // be walked to from somewhere, and the day has to end with a walk back.
+    // Day and night legs differ (night avoids more), so take the cheaper.
+    const night = Math.max(sunset, windowStart);
+    // The same goes for time: each stop left takes its visit, its spare
+    // minutes and at least its quickest walk in, so a day that can't fit them
+    // before the end is dropped early.
+    const both = (from: string, to: string): [RouteLeg, RouteLeg] => [leg(from, to, windowStart), leg(from, to, night)];
+    const minIn = sorted.map(() => Infinity);
+    const minInTime = sorted.map(() => Infinity);
+    for (let k = 0; k < n; k++) {
+      const to = sorted[k];
+      for (const from of [START, ...sorted]) {
+        if (from === to) continue;
+        for (const l of both(from, to)) {
+          minIn[k] = Math.min(minIn[k], legCost(l));
+          minInTime[k] = Math.min(minInTime[k], l.durationMinutes + (from === START ? 0 : breather));
+        }
+      }
+      const a = byId.get(to)!;
+      minInTime[k] += to === mealId ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
+    }
+    let minBack = 0;
+    let minBackTime = 0;
+    if (endPoint) {
+      minBack = minBackTime = Infinity;
+      for (const from of sorted) {
+        for (const l of both(from, RETURN)) {
+          minBack = Math.min(minBack, legCost(l));
+          minBackTime = Math.min(minBackTime, l.durationMinutes);
+        }
+      }
+    }
+    let toCome = minIn.reduce((x, y) => x + y, 0) + minBack;
+    let timeToCome = minInTime.reduce((x, y) => x + y, 0) + minBackTime;
+    const dfs = (prev: string, t: number, c: number) => {
+      if (++nodes > SCHEDULER.exactOrderMaxNodes) return;
+      if (path.length === n) {
+        const total = c + finishCost(prev, t);
+        if (feasibleOnly && stepHard > 0) return;
+        if (feasibleOnly || total < bestCost - 1e-9) {
+          bestCost = total;
+          best = [...path];
+          feasibleOnly = false;
+        }
+        return;
+      }
+      for (let k = 0; k < n; k++) {
+        if (used[k]) continue;
+        const id = sorted[k];
+        const c2 = c + step(prev, t, id, mealId);
+        const t2 = stepT;
+        // The day can't end before t2 plus the least time the rest needs.
+        const rest = toCome - minIn[k];
+        const restTime = timeToCome - minInTime[k];
+        const over = t2 + restTime - windowEnd;
+        const late = over > 0;
+        const bound = c2 + rest + (late ? 1000 + over * 50 : 0);
+        if (feasibleOnly ? stepHard > 0 || late : bound >= bestCost - 1e-9) continue;
+        used[k] = true;
+        path.push(id);
+        toCome = rest;
+        timeToCome = restTime;
+        dfs(id, t2, c2);
+        toCome += minIn[k];
+        timeToCome += minInTime[k];
+        path.pop();
+        used[k] = false;
+      }
+    };
+    dfs(START, windowStart, 0);
+    return best;
+  };
+
+  const orderUncached = (ids: string[], mealId?: string): SimResult => {
+    if (!ids.length) return simulate([], mealId);
+    const exact = ids.length <= SCHEDULER.exactOrderMaxStops;
+    // The exact search only needs a decent first answer to prune with, so 2-opt is enough there.
+    const local = localSearch(nearestNeighbor(ids), mealId, !exact);
+    const best = exact ? exactOrder(ids, mealId, local) : local.order;
     return simulate(best, mealId);
   };
   // The same set of stops always orders the same way, so remember the answers
