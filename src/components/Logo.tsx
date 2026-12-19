@@ -9,7 +9,7 @@ import { Text } from './Text';
 import { colors, fonts } from './theme';
 
 /** The app's name as people see it. One place to change it. */
-export const APP_NAME = 'Wayside';
+export const APP_NAME = 'Wayside Local';
 
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (

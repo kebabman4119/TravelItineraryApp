@@ -6,6 +6,14 @@
 import type { ComponentType } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { View } from 'react-native';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Flag from 'lucide-react-native/icons/flag';
+import EyeOff from 'lucide-react-native/icons/eye-off';
+import ThumbsUp from 'lucide-react-native/icons/thumbs-up';
+import ImagePlus from 'lucide-react-native/icons/image-plus';
+import Zap from 'lucide-react-native/icons/zap';
+import Users from 'lucide-react-native/icons/users';
+import User from 'lucide-react-native/icons/user';
 import Utensils from 'lucide-react-native/icons/utensils';
 import Landmark from 'lucide-react-native/icons/landmark';
 import Umbrella from 'lucide-react-native/icons/umbrella';
@@ -142,6 +150,14 @@ const ICONS = {
   'train-front-tunnel': TrainFrontTunnel,
   'ship': Ship,
   'car-taxi-front': CarTaxiFront,
+  'message-square': MessageSquare,
+  'flag': Flag,
+  'eye-off': EyeOff,
+  'thumbs-up': ThumbsUp,
+  'image-plus': ImagePlus,
+  'zap': Zap,
+  'users': Users,
+  'user': User,
 } satisfies Record<string, ComponentType<LucideProps>>;
 
 export type IconName = keyof typeof ICONS;

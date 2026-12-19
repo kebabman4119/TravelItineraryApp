@@ -7,12 +7,10 @@ import { useFonts } from 'expo-font';
 import { Wordmark } from '../src/components/Logo';
 import { colors, fonts } from '../src/components/theme';
 
-import { NewSearchButton } from '../src/components/NewSearchButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { StatusBar } from 'expo-status-bar';
 
-import { ExtrasProvider } from '../src/state/ExtrasContext';
-import { TripProvider } from '../src/state/TripContext';
+import { SocialProvider } from '../src/social/SocialContext';
 
 /** Anything unexpected shows a plain message and a way back, instead of a blank screen. Saved data is untouched. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
@@ -22,7 +20,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         Something went wrong
       </Text>
       <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: 16, fontSize: 15, maxWidth: 420 }}>
-        Your saved trip and cities are safe on this device. {error?.message ?? ''}
+        Your posts and saved cities are safe. {error?.message ?? ''}
       </Text>
       <PrimaryButton title="Try again" onPress={retry} />
     </View>
@@ -43,8 +41,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONT_FILES);
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
-    <TripProvider>
-      <ExtrasProvider>
+    <SocialProvider>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -54,18 +51,13 @@ export default function RootLayout() {
           headerTitleStyle: { fontFamily: fonts.display, fontSize: 19, color: colors.text },
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.bg },
-          headerRight: () => <NewSearchButton />,
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Plan your free time', headerTitle: () => <Wordmark /> }} />
-        <Stack.Screen name="taste" options={{ title: 'Interests' }} />
-        <Stack.Screen name="swipe" options={{ title: 'Pick places' }} />
-        <Stack.Screen name="plan" options={{ title: 'Your day' }} />
-        <Stack.Screen name="google" options={{ title: 'Google Places photos' }} />
-        <Stack.Screen name="budget" options={{ title: 'Budget and expenses' }} />
-        <Stack.Screen name="reservations" options={{ title: 'Reservations' }} />
+        <Stack.Screen name="index" options={{ title: 'Pick a city', headerTitle: () => <Wordmark /> }} />
+        <Stack.Screen name="city/[id]" options={{ title: 'Feed' }} />
+        <Stack.Screen name="place" options={{ title: 'Place' }} />
+        <Stack.Screen name="compose" options={{ title: 'New post', presentation: 'modal' }} />
       </Stack>
-      </ExtrasProvider>
-    </TripProvider>
+    </SocialProvider>
   );
 }
