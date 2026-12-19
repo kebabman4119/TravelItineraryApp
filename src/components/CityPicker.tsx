@@ -1,0 +1,203 @@
+/**
+ * Pick a city: search any city (OpenStreetMap Nominatim), or choose one of the
+ * curated sample cities or a city loaded before. Picking a new city loads its
+ * places once (Overpass + Wikipedia) and saves them on the device.
+ */
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import type { Destination } from '../core/types';
+import { PREBUILT, prepareLiveCity, searchCities, type CityResult } from '../data/sources';
+import { colors } from './theme';
+import { focusRing } from './ui';
+
+interface Props {
+  destinations: Destination[];
+  selectedId?: string;
+  onSelect: (id: string) => void;
+  /** A live city finished loading (new or refreshed). */
+  onLoaded: (d: Destination) => void;
+}
+
+export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Props) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<CityResult[]>();
+  const [searching, setSearching] = useState(false);
+  const [loading, setLoading] = useState<string>();
+  const [progress, setProgress] = useState('');
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const lastSearch = useRef(0);
+  const [cooling, setCooling] = useState(false);
+
+  const seeds = destinations.filter((d) => d.origin !== 'osm');
+  const live = destinations.filter((d) => d.origin === 'osm');
+
+  const search = async () => {
+    const q = query.trim();
+    // Nominatim allows at most one request per second.
+    if (q.length < 2 || searching || loading || Date.now() - lastSearch.current < 1100) return;
+    lastSearch.current = Date.now();
+    setCooling(true);
+    setTimeout(() => setCooling(false), 1100);
+    setSearching(true);
+    setError(undefined);
+    try {
+      const r = await searchCities(q);
+      setResults(r);
+      if (!r.length) setError(`No town or city called "${q}" found. Try adding the country, e.g. "Porto, Portugal".`);
+    } catch (e) {
+      setResults(undefined);
+      setError(`City search isn't reachable right now (${(e as Error).message}). Check your connection, or pick a city below.`);
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const load = async (city: CityResult, force = false) => {
+    if (loading) return;
+    setLoading(city.id);
+    setError(undefined);
+    setProgress('Starting…');
+    try {
+      const b = await prepareLiveCity(city, setProgress, force);
+      setNotice(b.notes?.length ? `${b.destination.name} loaded with gaps: ${b.notes.join(' ')}` : undefined);
+      setResults(undefined);
+      setQuery('');
+      onLoaded(b.destination);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(undefined);
+    }
+  };
+
+  const savedIds = new Set(live.map((d) => d.id));
+  const ready = PREBUILT.filter((p) => !savedIds.has(p.city.id));
+  const q = query.trim().toLowerCase();
+  const matchingReady = q.length >= 2 ? ready.filter((p) => p.city.label.toLowerCase().includes(q)) : [];
+  const matchingSeeds = query.trim().length >= 2 ? seeds.filter((d) => d.name.toLowerCase().includes(query.trim().toLowerCase())) : [];
+
+  return (
+    <View>
+      <View style={styles.searchRow}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={search}
+          placeholder="Search any city, e.g. Porto"
+          placeholderTextColor={colors.muted}
+          returnKeyType="search"
+          autoCorrect={false}
+          accessibilityLabel="City name"
+          style={styles.input}
+        />
+        <Pressable
+          onPress={search}
+          disabled={searching || cooling || !!loading || query.trim().length < 2}
+          style={(state) => [styles.searchBtn, (searching || cooling || !!loading || query.trim().length < 2) && { opacity: 0.5 }, focusRing(state)]}
+          accessibilityRole="button"
+          accessibilityLabel="Search for a city"
+        >
+          {searching ? <ActivityIndicator color="#fff" /> : <Text style={styles.searchText}>Search</Text>}
+        </Pressable>
+      </View>
+      <Text style={styles.small}>City search by OpenStreetMap Nominatim. Places come from OpenStreetMap and Wikipedia.</Text>
+
+      {loading ? (
+        <View style={styles.progress}>
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.progressText}>{progress}</Text>
+        </View>
+      ) : null}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {notice && !loading ? <Text style={styles.notice}>{notice}</Text> : null}
+
+      {!results && !loading && matchingReady.length ? (
+        <View style={styles.results}>
+          {matchingReady.map((p) => (
+            <Pressable key={p.city.id} disabled={!!loading} style={(state) => [styles.result, focusRing(state)]} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
+              <Text style={styles.resultName}>{p.city.label}</Text>
+              <Text style={styles.resultMeta}>Ready now, works offline</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {results && !loading ? (
+        <View style={styles.results}>
+          {matchingSeeds.map((d) => (
+            <Pressable key={d.id} style={(state) => [styles.result, focusRing(state)]} onPress={() => { setResults(undefined); onSelect(d.id); }} accessibilityRole="button">
+              <Text style={styles.resultName}>{d.name}, {d.country}</Text>
+              <Text style={styles.resultMeta}>Curated sample city</Text>
+            </Pressable>
+          ))}
+          {results.map((r) => (
+            <Pressable key={r.id} disabled={!!loading} style={(state) => [styles.result, focusRing(state)]} onPress={() => load(r)} accessibilityRole="button" accessibilityLabel={`Load ${r.label}`}>
+              <Text style={styles.resultName}>{r.label}</Text>
+              <Text style={styles.resultMeta}>{r.placeType}{live.some((d) => d.id === r.id) ? ' · saved on this device' : PREBUILT.some((p) => p.city.id === r.id) ? ' · ready now, works offline' : ''}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {live.length ? <Text style={styles.groupLabel}>Your cities</Text> : null}
+      {live.map((d) => (
+        <CityCard key={d.id} d={d} selected={d.id === selectedId} onPress={() => onSelect(d.id)} tag="Live data" />
+      ))}
+      {ready.length ? <Text style={styles.groupLabel}>Popular cities, ready offline</Text> : null}
+      <View style={styles.chips}>
+        {ready.map((p) => (
+          <Pressable key={p.city.id} disabled={!!loading} style={(state) => [styles.chip, !!loading && { opacity: 0.5 }, focusRing(state)]} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
+            <Text style={styles.chipText}>{p.city.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.groupLabel}>Curated examples</Text>
+      {seeds.map((d) => (
+        <CityCard key={d.id} d={d} selected={d.id === selectedId} onPress={() => onSelect(d.id)} tag="Sample data" />
+      ))}
+    </View>
+  );
+}
+
+function CityCard({ d, selected, onPress, tag }: { d: Destination; selected: boolean; onPress: () => void; tag: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={(state) => [styles.city, selected && styles.citySelected, focusRing(state)]}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+    >
+      <Text style={styles.cityName}>
+        {d.name}{d.country ? `, ${d.country}` : ''} <Text style={styles.tag}> {tag} </Text>
+      </Text>
+      <Text style={styles.citySummary} numberOfLines={2}>{d.summary}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  searchRow: { flexDirection: 'row', alignItems: 'center' },
+  input: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: '#fff' },
+  searchBtn: { marginLeft: 8, backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', minWidth: 84, alignItems: 'center' },
+  searchText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  small: { color: colors.muted, fontSize: 12, marginTop: 4 },
+  progress: { flexDirection: 'row', alignItems: 'center', marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: colors.surface },
+  progressText: { marginLeft: 8, color: colors.text, fontSize: 13, flex: 1 },
+  error: { marginTop: 8, color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, fontSize: 13 },
+  notice: { marginTop: 8, color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 8, padding: 8, fontSize: 12 },
+  results: { marginTop: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden' },
+  result: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: '#fff' },
+  resultName: { fontSize: 15, fontWeight: '600', color: colors.text },
+  resultMeta: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap' },
+  chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', marginRight: 8, marginBottom: 8 },
+  chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  groupLabel: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 14, marginBottom: 6 },
+  city: { padding: 14, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10, borderWidth: 2, borderColor: 'transparent' },
+  citySelected: { borderColor: colors.primary, backgroundColor: colors.selectedBg },
+  cityName: { fontSize: 17, fontWeight: '700', color: colors.text },
+  tag: { fontSize: 12, fontWeight: '700', color: colors.muted },
+  citySummary: { marginTop: 3, color: colors.muted, fontSize: 13 },
+});

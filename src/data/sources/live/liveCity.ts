@@ -1,0 +1,418 @@
+/**
+ * "Any city": turns a city search result into everything the app needs,
+ * using OpenStreetMap (Overpass) for places, start points and neighborhood
+ * outlines, Wikipedia for descriptions and photos, and Open-Meteo for the time
+ * zone. The result is saved on the device, so a city loads once and then works
+ * offline. Seed cities (Lisbon, Key West) never come through here.
+ */
+import { pointInArea } from '../../../core/geo';
+import type { Attraction, Destination, NeighborhoodCollection, NeighborhoodFeature } from '../../../core/types';
+import { config } from '../../../services/config';
+import { loadJson, removeKey, saveJson } from '../../../services/storage';
+import { fetchJson } from '../../../services/http';
+import type { CityResult } from './nominatim';
+import {
+  areasGeometryQuery,
+  areasListQuery,
+  describeAreas,
+  foodQuery,
+  presetsQuery,
+  parseAreas,
+  parseAttractions,
+  parsePresetPoints,
+  pickAreaIds,
+  runOverpass,
+  sightsQuery,
+  type OsmElement,
+} from './overpass';
+import { wikiSummaries } from './wikipedia';
+import { applyCrime, hasPoliceData, loadCrime } from './crime';
+import { PREBUILT } from '../../prebuilt';
+import { chooseCenter, parseWikidataCoord, wikidataCoordUrl } from '../../../core/cityCenter';
+
+export const LIVE_TUNING = {
+  /** Reload a saved city after this many days. */
+  maxAgeDays: 14,
+  /** Saved cities kept on the device (oldest are removed). */
+  maxSavedCities: 5,
+  /** Fewer places than this and the city isn't worth planning. */
+  minAttractions: 5,
+};
+
+export const LIVE_DISCLAIMER =
+  'Live data from OpenStreetMap and Wikipedia. Places, hours and descriptions can be missing or out of date. ' +
+  'Neighborhoods show "Caution unknown" unless an official open crime source covers the city (then the source is cited). Country-level travel advice is shown separately.';
+
+export interface LiveCityBundle {
+  destination: Destination;
+  attractions: Attraction[];
+  neighborhoods: NeighborhoodCollection;
+  /** ISO time the data was fetched. */
+  fetchedAt: string;
+  /** Parts that couldn't be loaded (e.g. neighborhoods), in plain language. */
+  notes?: string[];
+  /**
+   * Parts still to load in the background after the city became usable:
+   * "food" (restaurants, cafés, bars) and "areas" (neighborhood outlines).
+   */
+  pending?: ('presets' | 'food' | 'areas' | 'crime')[];
+}
+
+const KEY_INDEX = 'live:index';
+const keyCity = (id: string) => `live:city:${id}`;
+
+interface LiveIndexEntry {
+  id: string;
+  label: string;
+  fetchedAt: string;
+  city: CityResult;
+}
+
+export async function savedLiveCities(): Promise<LiveIndexEntry[]> {
+  return (await loadJson<LiveIndexEntry[]>(KEY_INDEX)) ?? [];
+}
+
+export async function loadSavedCity(id: string): Promise<LiveCityBundle | undefined> {
+  return loadJson<LiveCityBundle>(keyCity(id));
+}
+
+async function remember(bundle: LiveCityBundle, city: CityResult) {
+  await saveJson(keyCity(bundle.destination.id), bundle);
+  const index = (await savedLiveCities()).filter((e) => e.id !== city.id);
+  index.unshift({ id: city.id, label: city.label, fetchedAt: bundle.fetchedAt, city });
+  for (const old of index.splice(LIVE_TUNING.maxSavedCities)) await removeKey(keyCity(old.id));
+  await saveJson(KEY_INDEX, index);
+}
+
+/** Ahead-of-time copy of a city shipped with the app, if there is one. */
+export function prebuiltFor(id: string): LiveCityBundle | undefined {
+  return PREBUILT.find((p) => p.city.id === id)?.load();
+}
+
+/** Shipped copies are trusted for this long; after that the app tries a live refresh first. */
+const PREBUILT_MAX_AGE_DAYS = 365;
+
+export function isFresh(fetchedAt: string, now = Date.now()): boolean {
+  return now - Date.parse(fetchedAt) < LIVE_TUNING.maxAgeDays * 86_400_000;
+}
+
+async function timeZoneFor(city: CityResult): Promise<string> {
+  try {
+    const q = new URLSearchParams({
+      latitude: String(city.center.lat),
+      longitude: String(city.center.lng),
+      timezone: 'auto',
+      forecast_days: '1',
+      daily: 'sunset',
+    });
+    const json = await fetchJson<{ timezone?: string }>(`${config.openMeteoBaseUrl}/forecast?${q.toString()}`, {}, 15_000);
+    if (json.timezone && json.timezone !== 'GMT') return json.timezone;
+  } catch {
+    /* fall through */
+  }
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+export type Progress = (step: string) => void;
+
+// ---------- Background enrichment: who is running, who is listening ----------
+
+type Listener = (cityId: string) => void;
+const listeners = new Set<Listener>();
+const running = new Map<string, Promise<void>>();
+/** A start-points request the quick part stopped waiting for; the background part picks up its answer. */
+const presetsInFlight = new Map<string, Promise<{ ok: OsmElement[]; err: unknown }>>();
+const PRESETS_PATIENCE_MS = 10_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), ms)))]).finally(() => clearTimeout(timer));
+}
+const attempted = new Set<string>();
+
+/** Be told when a city's saved data changed (or a background load started or finished). */
+export function subscribeLiveUpdates(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+const emit = (id: string) => listeners.forEach((fn) => fn(id));
+export const isEnriching = (id: string) => running.has(id);
+/** For tests: forget which cities already tried to finish loading this session. */
+export function resetLiveSession() {
+  attempted.clear();
+}
+/** Resolves when the city's background loading is done (immediately if there is none). */
+export const waitForEnrichment = (id: string) => running.get(id) ?? Promise.resolve();
+
+/**
+ * Load a city so it can be planned with. This is the quick part: sights,
+ * start/return points, time zone and Wikipedia text and photos. Restaurants and
+ * neighborhoods continue in the background (see `enrich`); the city's saved data
+ * updates when they arrive. Throws a readable Error if the core part can't load.
+ */
+export async function prepareLiveCity(city: CityResult, onProgress: Progress = () => {}, force = false): Promise<LiveCityBundle> {
+  let saved = await loadSavedCity(city.id);
+  const shipped = prebuiltFor(city.id);
+  if (!saved && shipped) {
+    // First time on this device: use the copy that came with the app, no servers needed.
+    if (!force && Date.now() - Date.parse(shipped.fetchedAt) < PREBUILT_MAX_AGE_DAYS * 86_400_000) {
+      await remember(shipped, city);
+      return shipped;
+    }
+    saved = shipped;
+  }
+  if (saved && !force && isFresh(saved.fetchedAt)) {
+    if (saved.pending?.length) startEnrichment(city);
+    return saved;
+  }
+
+  try {
+    const bundle = await fetchCore(city, onProgress);
+    await remember(bundle, city);
+    startEnrichment(city, true);
+    return bundle;
+  } catch (e) {
+    // No signal or a busy server: an older saved copy is better than nothing.
+    if (saved) return saved;
+    throw e;
+  }
+}
+
+/** Continue loading a saved city's missing parts, once per app session. */
+export function startEnrichment(city: CityResult, again = false): void {
+  if (running.has(city.id) || (!again && attempted.has(city.id))) return;
+  attempted.add(city.id);
+  const job = enrich(city)
+    .catch(() => undefined)
+    .finally(() => {
+      running.delete(city.id);
+      emit(city.id);
+    });
+  running.set(city.id, job);
+  emit(city.id);
+}
+
+/** The search result with its center moved to the Wikidata coordinates when those are trustworthy. Never throws. */
+export async function withBetterCenter(city: CityResult): Promise<CityResult> {
+  if (!city.wikidata) return city;
+  try {
+    const json = await fetchJson(wikidataCoordUrl(city.wikidata), {}, 8_000);
+    return { ...city, center: chooseCenter(city.center, city.bbox, parseWikidataCoord(json)) };
+  } catch {
+    return city;
+  }
+}
+
+async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<LiveCityBundle> {
+  // The time zone doesn't change with a center that moves a kilometer or two: ask while the center is refined.
+  const tzP = timeZoneFor(rawCity);
+  const city = await withBetterCenter(rawCity);
+  const id = city.id;
+  const radius = config.liveRadiusMeters;
+  const notes: string[] = [];
+
+  onProgress('Finding sights on OpenStreetMap… (this can take a minute; the free servers are often busy)');
+  // Time zone, sights and start/return points don't depend on each other.
+  const presetsP = runOverpass(presetsQuery(city.center, radius)).then(
+    (ok) => ({ ok, err: undefined as unknown }),
+    (err: unknown) => ({ ok: [] as OsmElement[], err }),
+  );
+  let sights: OsmElement[];
+  try {
+    sights = await runOverpass(sightsQuery(city.center, radius));
+  } catch (e) {
+    throw new Error(
+      `OpenStreetMap's free place servers are busy right now, so ${city.name} couldn't load. Try again in a few minutes. (${(e as Error).message})`,
+    );
+  }
+  const { items: attractions, wiki } = parseAttractions(sights, id, city.name);
+  if (attractions.length < LIVE_TUNING.minAttractions) {
+    throw new Error(`Only ${attractions.length} places found near the center of ${city.name} on OpenStreetMap. Try a larger town or city nearby.`);
+  }
+
+  onProgress('Adding descriptions and photos from Wikipedia…');
+  const refs = new Map(wiki);
+  if (city.wikipedia) refs.set(id, { wikipedia: city.wikipedia });
+  const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
+  const pending: NonNullable<LiveCityBundle['pending']> = ['food', 'areas'];
+  if (hasPoliceData(city.country)) pending.push('crime');
+  if (!presets) {
+    // Slow server: don't make the user wait for airports and stations. They arrive with the background part.
+    presetsInFlight.set(id, presetsP);
+    pending.unshift('presets');
+  } else if (presets.err) {
+    notes.push(`Airports and stations couldn't load: ${(presets.err as Error).message}`);
+    pending.unshift('presets');
+  }
+  for (const a of attractions) {
+    const s = summaries.get(a.id);
+    if (!s) continue;
+    // Only English text replaces the generic line; other languages still give a photo.
+    if (s.lang === 'en') a.description = s.extract;
+    if (s.thumbnail && !a.photoUrl) {
+      a.photoUrl = s.thumbnail;
+      a.photoCredit = 'Image via Wikipedia';
+      a.photoPage = s.url;
+    }
+  }
+
+  const destination: Destination = {
+    id,
+    name: city.name,
+    country: city.country,
+    kind: 'other',
+    timeZone,
+    currency: '',
+    center: city.center,
+    bbox: city.bbox,
+    defaultZoom: 14,
+    presetPoints: parsePresetPoints(presets?.ok ?? [], id, city.center, city.name),
+    summary: summaries.get(id)?.lang === 'en' ? summaries.get(id)!.extract : `${city.label}. Places from OpenStreetMap.`,
+    sampleData: false,
+    origin: 'osm',
+    osmRef: city.osmRef,
+  };
+  return {
+    destination,
+    attractions,
+    neighborhoods: {
+      type: 'FeatureCollection',
+      metadata: {
+        destinationId: id,
+        sampleData: false,
+        notice: LIVE_DISCLAIMER,
+        disclaimer:
+          'Area outlines come from OpenStreetMap. No safety guidance has been checked for them, and none is ever based on demographic data. Conditions change: check current local advice and use your own judgment.',
+      },
+      features: [],
+    },
+    fetchedAt: new Date().toISOString(),
+    notes,
+    pending,
+  };
+}
+
+/** Areas without a Wikipedia text get a plain, true description built from this app's own data. */
+export function finishAreaText(areas: NeighborhoodFeature[], attractions: Attraction[], cityName: string): void {
+  for (const f of areas) {
+    if (!/^Area outline from OpenStreetMap/.test(f.properties.description)) continue;
+    const here = attractions.filter((a) => a.neighborhoodId === f.properties.id && a.categories[0] !== 'food');
+    const top = here.slice(0, 3).map((a) => a.name);
+    f.properties.description = top.length
+      ? `${f.properties.name} is a district of ${cityName}. Places to see here include ${top.join(', ')}${here.length > 3 ? ` and ${here.length - 3} more` : ''}.`
+      : `${f.properties.name} is a district of ${cityName}, outlined from OpenStreetMap. None of the places in this app are inside it.`;
+  }
+}
+
+/** Pure: which neighborhood each place sits in, and which areas have enough sights to count as "interesting". */
+export function assignAreas(attractions: Attraction[], areas: NeighborhoodFeature[]): void {
+  for (const a of attractions) {
+    const f = areas.find((n) => pointInArea(a.location, n.geometry));
+    a.neighborhoodId = f?.properties.id;
+  }
+  for (const f of areas) {
+    const n = attractions.filter((a) => a.neighborhoodId === f.properties.id && a.categories[0] !== 'food').length;
+    f.properties.interesting = n >= 3;
+  }
+}
+
+/** Restaurants and neighborhoods, merged into the saved city. Never removes places the user may already have swiped. */
+async function enrich(rawCity: CityResult): Promise<void> {
+  const id = rawCity.id;
+  const saved = await loadSavedCity(id);
+  if (!saved?.pending?.length) return;
+  // Use the refined center that fetchCore saved, not the search result's.
+  const city: CityResult = { ...rawCity, center: saved.destination.center ?? rawCity.center };
+  const radius = config.liveRadiusMeters;
+  const todo = new Set(saved.pending);
+  const notes: string[] = [];
+  const attractions = [...saved.attractions];
+  let areas = saved.neighborhoods.features;
+
+  const ask = (q: string, timeout?: number) =>
+    runOverpass(q, timeout).then(
+      (ok) => ({ ok, err: undefined as unknown }),
+      (err: unknown) => ({ ok: [] as OsmElement[], err }),
+    );
+  let destination = saved.destination;
+  // Restaurants and the neighborhood list don't depend on the start points: ask for all three at once.
+  const presetsP = todo.has('presets') ? (presetsInFlight.get(id) ?? ask(presetsQuery(city.center, radius))) : undefined;
+  const foodP = todo.has('food') ? ask(foodQuery(city.center, radius)) : undefined;
+  const listP = todo.has('areas') ? ask(areasListQuery(city.center, radius), 45_000) : undefined;
+  if (presetsP) {
+    const r = await presetsP;
+    presetsInFlight.delete(id);
+    if (r.err) notes.push(`Airports and stations couldn't load: ${(r.err as Error).message}`);
+    else {
+      destination = { ...destination, presetPoints: parsePresetPoints(r.ok, id, city.center, city.name) };
+      todo.delete('presets');
+    }
+  }
+
+  if (foodP) {
+    const r = await foodP;
+    if (r.err) notes.push(`Restaurants and bars couldn't load: ${(r.err as Error).message}`);
+    else {
+      const have = new Set(attractions.map((a) => a.id));
+      attractions.push(...parseAttractions(r.ok, id, city.name, { max: 30, perCategory: 15 }).items.filter((a) => !have.has(a.id)));
+      todo.delete('food');
+    }
+  }
+
+  if (listP) {
+    const r = await listP;
+    if (r.err) notes.push(`Neighborhoods couldn't load: ${(r.err as Error).message}`);
+    else {
+      const ids = pickAreaIds(r.ok, { center: city.center, radiusMeters: radius });
+      if (!ids.length) {
+        const levels = [...new Set(r.ok.map((e) => e.tags?.place ?? `admin_level ${e.tags?.admin_level}`))].join(', ');
+        notes.push(`No usable neighborhood outlines on OpenStreetMap near the center (found ${r.ok.length}: ${levels || 'none'}).`);
+        todo.delete('areas'); // nothing to retry
+      } else {
+        try {
+          const geo = await runOverpass(areasGeometryQuery(ids), 60_000);
+          const parsed = parseAreas(geo, id, city.name);
+          if (!parsed.items.length) {
+            notes.push(`Neighborhood outlines came back incomplete (${geo.length} areas, none closed). ${describeAreas(geo)}`);
+          } else {
+            const summaries = await wikiSummaries(parsed.wiki);
+            for (const f of parsed.items) {
+              const s = summaries.get(f.properties.id);
+              if (s?.lang === 'en') f.properties.description = s.extract;
+            }
+            areas = parsed.items;
+            todo.delete('areas');
+          }
+        } catch (e) {
+          notes.push(`Neighborhoods couldn't load: ${(e as Error).message}`);
+        }
+      }
+    }
+  }
+
+  // Relative street-crime caution, only where an official open source exists (see crime.ts).
+  const crimeWanted = hasPoliceData(city.country) && !todo.has('areas') && areas.length > 0 && !areas.some((f) => f.properties.statusSources.length);
+  if (crimeWanted) {
+    try {
+      const result = await loadCrime(areas);
+      if (result) applyCrime(areas, result, city.name);
+      else notes.push('Crime data: too little data to compare areas, so they stay "Caution unknown".');
+      todo.delete('crime');
+    } catch (e) {
+      notes.push(`Crime data couldn't load: ${(e as Error).message}`);
+      todo.add('crime');
+    }
+  } else if (todo.has('crime') && (!hasPoliceData(city.country) || (!todo.has('areas') && areas.length === 0))) todo.delete('crime');
+
+  assignAreas(attractions, areas);
+  finishAreaText(areas, attractions, city.name);
+  const bundle: LiveCityBundle = {
+    ...saved,
+    destination,
+    attractions,
+    neighborhoods: { ...saved.neighborhoods, features: areas },
+    notes: [...(saved.notes ?? []).filter((n) => !/^(Airports|Restaurants|Neighborhoods|No usable|Neighborhood outlines|Crime data)/.test(n)), ...notes],
+    pending: [...todo],
+  };
+  await remember(bundle, city);
+}

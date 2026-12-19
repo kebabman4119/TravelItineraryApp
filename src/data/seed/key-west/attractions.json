@@ -1,0 +1,1889 @@
+{
+  "destinationId": "key-west",
+  "sampleData": true,
+  "notice": "SAMPLE DATA TO VERIFY. Hand-curated for the MVP. Coordinates, opening hours, prices and visit lengths are approximate and have not been checked against primary sources. Verify before relying on them.",
+  "attractions": [
+    {
+      "id": "key-west:mallory-square",
+      "destinationId": "key-west",
+      "name": "Mallory Square Sunset Celebration",
+      "categories": [
+        "photo-spots",
+        "nightlife"
+      ],
+      "tags": [
+        "sunset",
+        "street-performers",
+        "free"
+      ],
+      "description": "Street performers, food carts and crowds gather on the pier every evening to applaud the sunset over the Gulf.",
+      "location": {
+        "lat": 24.5597,
+        "lng": -81.8076
+      },
+      "neighborhoodId": "key-west:mallory-waterfront",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 90
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true,
+        "notes": "Celebration starts about 2 hours before sunset."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:hemingway-home",
+      "destinationId": "key-west",
+      "name": "Ernest Hemingway Home & Museum",
+      "categories": [
+        "history",
+        "museums",
+        "architecture"
+      ],
+      "tags": [
+        "writer",
+        "cats",
+        "garden"
+      ],
+      "description": "The Spanish-colonial house where Hemingway wrote in the 1930s, now home to dozens of six-toed cats. Guided tours run all day.",
+      "location": {
+        "lat": 24.5512,
+        "lng": -81.8006
+      },
+      "neighborhoodId": "key-west:old-town",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 40,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "17:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "17:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "17:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "17:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "17:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "17:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "17:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:lighthouse",
+      "destinationId": "key-west",
+      "name": "Key West Lighthouse & Keeper's Quarters",
+      "categories": [
+        "history",
+        "photo-spots"
+      ],
+      "tags": [
+        "lighthouse",
+        "viewpoint"
+      ],
+      "description": "Climb 88 steps up the 1848 lighthouse across from Hemingway's house for a view over Old Town's rooftops.",
+      "location": {
+        "lat": 24.5506,
+        "lng": -81.8009
+      },
+      "neighborhoodId": "key-west:old-town",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 25,
+        "max": 60
+      },
+      "cost": 2,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:southernmost-point",
+      "destinationId": "key-west",
+      "name": "Southernmost Point Buoy",
+      "categories": [
+        "photo-spots"
+      ],
+      "tags": [
+        "landmark",
+        "free"
+      ],
+      "description": "The striped concrete buoy marking the southernmost point of the continental US, 90 miles from Cuba. Expect a photo queue.",
+      "location": {
+        "lat": 24.5465,
+        "lng": -81.7975
+      },
+      "neighborhoodId": "key-west:old-town",
+      "visitMinutes": {
+        "typical": 15,
+        "min": 10,
+        "max": 30
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:fort-zachary-taylor",
+      "destinationId": "key-west",
+      "name": "Fort Zachary Taylor Historic State Park",
+      "categories": [
+        "beaches",
+        "history",
+        "nature"
+      ],
+      "tags": [
+        "beach",
+        "fort",
+        "snorkeling",
+        "state-park"
+      ],
+      "description": "A Civil War-era fort next to Key West's best beach, with shady picnic areas and snorkeling off the rocks.",
+      "location": {
+        "lat": 24.5466,
+        "lng": -81.8106
+      },
+      "neighborhoodId": "key-west:truman-annex-fort-zach",
+      "visitMinutes": {
+        "typical": 120,
+        "min": 60,
+        "max": 240
+      },
+      "cost": 1,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "08:00",
+              "close": "18:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "08:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "08:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "08:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "08:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "08:00",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "08:00",
+              "close": "18:00"
+            }
+          ]
+        },
+        "notes": "Closes at sunset."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:truman-little-white-house",
+      "destinationId": "key-west",
+      "name": "Truman Little White House",
+      "categories": [
+        "history",
+        "museums"
+      ],
+      "tags": [
+        "presidential",
+        "guided-tour"
+      ],
+      "description": "President Truman's winter White House, shown on guided tours with its original furnishings.",
+      "location": {
+        "lat": 24.5569,
+        "lng": -81.8063
+      },
+      "neighborhoodId": "key-west:truman-annex-fort-zach",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 45,
+        "max": 75
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ]
+        },
+        "notes": "Last tour about 16:30."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:mel-fisher-museum",
+      "destinationId": "key-west",
+      "name": "Mel Fisher Maritime Museum",
+      "categories": [
+        "museums",
+        "history"
+      ],
+      "tags": [
+        "shipwreck",
+        "treasure"
+      ],
+      "description": "Gold bars, emeralds and artifacts from the 1622 wreck of the Spanish galleon Atocha.",
+      "location": {
+        "lat": 24.559,
+        "lng": -81.806
+      },
+      "neighborhoodId": "key-west:mallory-waterfront",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "08:30",
+              "close": "17:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "08:30",
+              "close": "17:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "08:30",
+              "close": "17:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "08:30",
+              "close": "17:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "08:30",
+              "close": "17:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "08:30",
+              "close": "17:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "08:30",
+              "close": "17:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:butterfly-conservatory",
+      "destinationId": "key-west",
+      "name": "Key West Butterfly & Nature Conservatory",
+      "categories": [
+        "nature"
+      ],
+      "tags": [
+        "butterflies",
+        "glass-dome",
+        "flamingos"
+      ],
+      "description": "A glass-domed tropical garden with hundreds of free-flying butterflies, birds and a pair of flamingos.",
+      "location": {
+        "lat": 24.549,
+        "lng": -81.7972
+      },
+      "neighborhoodId": "key-west:old-town",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 30,
+        "max": 60
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "16:30"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:audubon-house",
+      "destinationId": "key-west",
+      "name": "Audubon House & Tropical Gardens",
+      "categories": [
+        "history",
+        "nature",
+        "art"
+      ],
+      "tags": [
+        "garden",
+        "prints"
+      ],
+      "description": "A restored 19th-century house with John James Audubon's bird prints and a lush tropical garden.",
+      "location": {
+        "lat": 24.5583,
+        "lng": -81.8057
+      },
+      "neighborhoodId": "key-west:mallory-waterfront",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 30,
+        "max": 60
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:30",
+              "close": "16:15"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:30",
+              "close": "16:15"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:30",
+              "close": "16:15"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:30",
+              "close": "16:15"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:30",
+              "close": "16:15"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:30",
+              "close": "16:15"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:30",
+              "close": "16:15"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:custom-house",
+      "destinationId": "key-west",
+      "name": "Key West Museum of Art & History (Custom House)",
+      "categories": [
+        "museums",
+        "art",
+        "history"
+      ],
+      "tags": [
+        "red-brick",
+        "local-history"
+      ],
+      "description": "Local art and history, from the railroad to the Conch Republic, in the red-brick 1891 Custom House.",
+      "location": {
+        "lat": 24.5596,
+        "lng": -81.8068
+      },
+      "neighborhoodId": "key-west:mallory-waterfront",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:30",
+              "close": "16:30"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:shipwreck-museum",
+      "destinationId": "key-west",
+      "name": "Key West Shipwreck Museum",
+      "categories": [
+        "museums",
+        "history"
+      ],
+      "tags": [
+        "wreckers",
+        "tower",
+        "family"
+      ],
+      "description": "Actors bring Key West's wrecking trade to life; climb the 65 ft lookout tower for a harbor view.",
+      "location": {
+        "lat": 24.5594,
+        "lng": -81.8075
+      },
+      "neighborhoodId": "key-west:mallory-waterfront",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 30,
+        "max": 60
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:40",
+              "close": "17:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:40",
+              "close": "17:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:40",
+              "close": "17:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:40",
+              "close": "17:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:40",
+              "close": "17:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:40",
+              "close": "17:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:40",
+              "close": "17:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:aquarium",
+      "destinationId": "key-west",
+      "name": "Key West Aquarium",
+      "categories": [
+        "nature"
+      ],
+      "tags": [
+        "aquarium",
+        "family",
+        "sharks"
+      ],
+      "description": "A small 1934 aquarium with touch tanks and shark feedings, right on Mallory Square.",
+      "location": {
+        "lat": 24.5604,
+        "lng": -81.807
+      },
+      "neighborhoodId": "key-west:mallory-waterfront",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:eco-discovery-center",
+      "destinationId": "key-west",
+      "name": "Florida Keys Eco-Discovery Center",
+      "categories": [
+        "nature",
+        "museums"
+      ],
+      "tags": [
+        "reef",
+        "free",
+        "family"
+      ],
+      "description": "Free exhibits on the Keys' coral reef and mangroves, including a living reef tank.",
+      "location": {
+        "lat": 24.5554,
+        "lng": -81.8103
+      },
+      "neighborhoodId": "key-west:truman-annex-fort-zach",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 25,
+        "max": 60
+      },
+      "cost": 0,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "16:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "16:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "16:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "16:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "16:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:harborwalk",
+      "destinationId": "key-west",
+      "name": "Historic Seaport Harborwalk",
+      "categories": [
+        "photo-spots",
+        "food"
+      ],
+      "tags": [
+        "harbor",
+        "boats",
+        "free"
+      ],
+      "description": "A boardwalk around Key West Bight past schooners, fishing boats and dockside bars.",
+      "location": {
+        "lat": 24.5615,
+        "lng": -81.801
+      },
+      "neighborhoodId": "key-west:historic-seaport",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 20,
+        "max": 75
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:key-west-cemetery",
+      "destinationId": "key-west",
+      "name": "Key West Cemetery",
+      "categories": [
+        "history"
+      ],
+      "tags": [
+        "cemetery",
+        "quirky",
+        "free"
+      ],
+      "description": "An 1847 cemetery of raised tombs with famously humorous epitaphs such as \"I told you I was sick.\"",
+      "location": {
+        "lat": 24.5554,
+        "lng": -81.7983
+      },
+      "neighborhoodId": "key-west:old-town",
+      "visitMinutes": {
+        "typical": 40,
+        "min": 20,
+        "max": 60
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "07:00",
+              "close": "18:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "07:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "07:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "07:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "07:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "07:00",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "07:00",
+              "close": "18:00"
+            }
+          ]
+        },
+        "notes": "Open until 19:00 in summer."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:higgs-beach",
+      "destinationId": "key-west",
+      "name": "Higgs Beach",
+      "categories": [
+        "beaches"
+      ],
+      "tags": [
+        "beach",
+        "pier",
+        "free"
+      ],
+      "description": "A palm-lined public beach with a long pier, picnic tables and a beachside restaurant.",
+      "location": {
+        "lat": 24.5462,
+        "lng": -81.7888
+      },
+      "neighborhoodId": "key-west:new-town-atlantic",
+      "visitMinutes": {
+        "typical": 90,
+        "min": 30,
+        "max": 180
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "06:00",
+              "close": "23:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "06:00",
+              "close": "23:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "06:00",
+              "close": "23:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "06:00",
+              "close": "23:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "06:00",
+              "close": "23:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "06:00",
+              "close": "23:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "06:00",
+              "close": "23:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:smathers-beach",
+      "destinationId": "key-west",
+      "name": "Smathers Beach",
+      "categories": [
+        "beaches"
+      ],
+      "tags": [
+        "beach",
+        "watersports",
+        "free"
+      ],
+      "description": "Key West's longest public beach, with water-sport rentals and food trucks. A long walk or short taxi from Old Town.",
+      "location": {
+        "lat": 24.5528,
+        "lng": -81.77
+      },
+      "neighborhoodId": "key-west:new-town-atlantic",
+      "visitMinutes": {
+        "typical": 120,
+        "min": 45,
+        "max": 240
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "07:00",
+              "close": "23:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "07:00",
+              "close": "23:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "07:00",
+              "close": "23:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "07:00",
+              "close": "23:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "07:00",
+              "close": "23:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "07:00",
+              "close": "23:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "07:00",
+              "close": "23:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:fort-east-martello",
+      "destinationId": "key-west",
+      "name": "Fort East Martello Museum",
+      "categories": [
+        "history",
+        "museums"
+      ],
+      "tags": [
+        "fort",
+        "haunted-doll"
+      ],
+      "description": "A Civil War fort housing local history exhibits and \"Robert the Doll,\" said to be haunted.",
+      "location": {
+        "lat": 24.5523,
+        "lng": -81.7556
+      },
+      "neighborhoodId": "key-west:new-town-atlantic",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 30,
+        "max": 60
+      },
+      "cost": 1,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:west-martello",
+      "destinationId": "key-west",
+      "name": "West Martello Tower & Key West Garden Club",
+      "categories": [
+        "nature",
+        "history"
+      ],
+      "tags": [
+        "garden",
+        "fort",
+        "free"
+      ],
+      "description": "Tropical gardens growing inside the brick ruins of a Civil War fort by the sea. Donation suggested.",
+      "location": {
+        "lat": 24.5464,
+        "lng": -81.7859
+      },
+      "neighborhoodId": "key-west:new-town-atlantic",
+      "visitMinutes": {
+        "typical": 40,
+        "min": 20,
+        "max": 60
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:30",
+              "close": "17:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:30",
+              "close": "17:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:30",
+              "close": "17:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:30",
+              "close": "17:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:30",
+              "close": "17:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:30",
+              "close": "17:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:30",
+              "close": "17:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:blue-heaven",
+      "destinationId": "key-west",
+      "name": "Blue Heaven",
+      "categories": [
+        "food"
+      ],
+      "tags": [
+        "restaurant",
+        "courtyard",
+        "roosters",
+        "breakfast"
+      ],
+      "description": "A shaded courtyard restaurant with roosters wandering between tables, known for breakfast and key lime pie.",
+      "location": {
+        "lat": 24.5517,
+        "lng": -81.8017
+      },
+      "neighborhoodId": "key-west:bahama-village",
+      "visitMinutes": {
+        "typical": 75,
+        "min": 45,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": false,
+      "mealStop": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:kermits-key-lime",
+      "destinationId": "key-west",
+      "name": "Kermit's Key West Key Lime Shoppe",
+      "categories": [
+        "food",
+        "shopping"
+      ],
+      "tags": [
+        "key-lime-pie",
+        "dessert"
+      ],
+      "description": "A cheerful shop selling key lime pie on a stick, cookies and sauces near the seaport.",
+      "location": {
+        "lat": 24.562,
+        "lng": -81.8
+      },
+      "neighborhoodId": "key-west:historic-seaport",
+      "visitMinutes": {
+        "typical": 20,
+        "min": 10,
+        "max": 30
+      },
+      "cost": 1,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:sloppy-joes",
+      "destinationId": "key-west",
+      "name": "Sloppy Joe's Bar",
+      "categories": [
+        "nightlife",
+        "history",
+        "food"
+      ],
+      "tags": [
+        "bar",
+        "live-music",
+        "hemingway"
+      ],
+      "description": "A raucous bar with live music all day, once a Hemingway haunt (in a different building down the street).",
+      "location": {
+        "lat": 24.5591,
+        "lng": -81.8044
+      },
+      "neighborhoodId": "key-west:mallory-waterfront",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 20,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": true,
+      "mealStop": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "04:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "04:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "04:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "04:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "04:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "04:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "04:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:green-parrot",
+      "destinationId": "key-west",
+      "name": "Green Parrot Bar",
+      "categories": [
+        "nightlife"
+      ],
+      "tags": [
+        "bar",
+        "live-music",
+        "local"
+      ],
+      "description": "A locals' favorite since 1890 with free live music in a breezy corner building.",
+      "location": {
+        "lat": 24.5543,
+        "lng": -81.8019
+      },
+      "neighborhoodId": "key-west:bahama-village",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 120
+      },
+      "cost": 1,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "04:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "04:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "04:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "04:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "04:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "04:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "04:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:studios-of-key-west",
+      "destinationId": "key-west",
+      "name": "The Studios of Key West",
+      "categories": [
+        "art"
+      ],
+      "tags": [
+        "gallery",
+        "free",
+        "local-artists"
+      ],
+      "description": "A community arts center in a restored 1920s Armory with rotating exhibitions and working artist studios.",
+      "location": {
+        "lat": 24.5565,
+        "lng": -81.7997
+      },
+      "neighborhoodId": "key-west:old-town",
+      "visitMinutes": {
+        "typical": 40,
+        "min": 20,
+        "max": 60
+      },
+      "cost": 0,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:duval-street",
+      "destinationId": "key-west",
+      "name": "Duval Street stroll",
+      "categories": [
+        "shopping",
+        "architecture",
+        "nightlife"
+      ],
+      "tags": [
+        "street",
+        "shopping",
+        "bars",
+        "free"
+      ],
+      "description": "The island's main drag, from the Gulf to the Atlantic, lined with galleries, souvenir shops, bars and conch houses.",
+      "location": {
+        "lat": 24.5572,
+        "lng": -81.8025
+      },
+      "neighborhoodId": "key-west:old-town",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 120
+      },
+      "cost": 1,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true,
+        "notes": "Shops roughly 10:00-22:00; bars later."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:schooner-wharf",
+      "destinationId": "key-west",
+      "name": "Schooner Wharf Bar",
+      "categories": [
+        "food",
+        "nightlife"
+      ],
+      "tags": [
+        "bar",
+        "seafood",
+        "harbor",
+        "live-music"
+      ],
+      "description": "An open-air harbor-front bar and grill with live music and views of the tall ships.",
+      "location": {
+        "lat": 24.5612,
+        "lng": -81.8025
+      },
+      "neighborhoodId": "key-west:historic-seaport",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": false,
+      "mealStop": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "08:00",
+              "close": "02:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "08:00",
+              "close": "02:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "08:00",
+              "close": "02:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "08:00",
+              "close": "02:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "08:00",
+              "close": "02:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "08:00",
+              "close": "02:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "08:00",
+              "close": "02:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "key-west:botanical-garden",
+      "destinationId": "key-west",
+      "name": "Key West Tropical Forest & Botanical Garden",
+      "categories": [
+        "nature"
+      ],
+      "tags": [
+        "garden",
+        "birds",
+        "mangroves"
+      ],
+      "description": "The only frost-free botanical garden in the continental US, with native hardwood hammock and bird-watching. On Stock Island: needs a taxi.",
+      "location": {
+        "lat": 24.5862,
+        "lng": -81.7472
+      },
+      "visitMinutes": {
+        "typical": 75,
+        "min": 45,
+        "max": 120
+      },
+      "cost": 1,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "16:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    }
+  ]
+}

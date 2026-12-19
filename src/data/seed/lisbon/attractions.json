@@ -1,0 +1,1941 @@
+{
+  "destinationId": "lisbon",
+  "sampleData": true,
+  "notice": "SAMPLE DATA TO VERIFY. Hand-curated for the MVP. Coordinates, opening hours, prices and visit lengths are approximate and have not been checked against primary sources. Verify before relying on them.",
+  "attractions": [
+    {
+      "id": "lisbon:torre-de-belem",
+      "destinationId": "lisbon",
+      "name": "Belém Tower",
+      "categories": [
+        "history",
+        "architecture",
+        "photo-spots"
+      ],
+      "tags": [
+        "unesco",
+        "monument",
+        "riverside"
+      ],
+      "description": "A 16th-century fortified tower on the Tagus that once guarded the harbor entrance. Climb the narrow stairs for river views.",
+      "location": {
+        "lat": 38.6916,
+        "lng": -9.216
+      },
+      "neighborhoodId": "lisbon:belem",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "18:30"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "18:30"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "18:30"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "18:30"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "18:30"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "18:30"
+            }
+          ]
+        },
+        "notes": "Has had closures for restoration; check before going."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:jeronimos",
+      "destinationId": "lisbon",
+      "name": "Jerónimos Monastery",
+      "categories": [
+        "history",
+        "architecture"
+      ],
+      "tags": [
+        "unesco",
+        "monastery",
+        "manueline"
+      ],
+      "description": "A vast Manueline monastery with an ornate cloister, built with spice-trade wealth. Vasco da Gama's tomb is in the church.",
+      "location": {
+        "lat": 38.6979,
+        "lng": -9.2068
+      },
+      "neighborhoodId": "lisbon:belem",
+      "visitMinutes": {
+        "typical": 90,
+        "min": 45,
+        "max": 120
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "09:30",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:30",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:30",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:30",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:30",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:30",
+              "close": "18:00"
+            }
+          ]
+        },
+        "notes": "Closes 17:30 Oct-May."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:pasteis-de-belem",
+      "destinationId": "lisbon",
+      "name": "Pastéis de Belém",
+      "categories": [
+        "food"
+      ],
+      "tags": [
+        "bakery",
+        "pastel-de-nata",
+        "cafe"
+      ],
+      "description": "The bakery that has made custard tarts to a secret recipe since 1837. The queue moves fast; eat in the tiled back rooms.",
+      "location": {
+        "lat": 38.6975,
+        "lng": -9.2032
+      },
+      "neighborhoodId": "lisbon:belem",
+      "visitMinutes": {
+        "typical": 30,
+        "min": 15,
+        "max": 45
+      },
+      "cost": 1,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:padrao-descobrimentos",
+      "destinationId": "lisbon",
+      "name": "Monument to the Discoveries",
+      "categories": [
+        "history",
+        "photo-spots"
+      ],
+      "tags": [
+        "monument",
+        "riverside",
+        "viewpoint"
+      ],
+      "description": "A 52 m riverside monument to Portuguese explorers, with a giant compass rose and world map in the pavement. Lift to a rooftop view.",
+      "location": {
+        "lat": 38.6936,
+        "lng": -9.2057
+      },
+      "neighborhoodId": "lisbon:belem",
+      "visitMinutes": {
+        "typical": 40,
+        "min": 20,
+        "max": 60
+      },
+      "cost": 1,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ]
+        },
+        "notes": "Closed Mondays and closes 18:00 in winter (Oct-Feb)."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:maat",
+      "destinationId": "lisbon",
+      "name": "MAAT – Museum of Art, Architecture and Technology",
+      "categories": [
+        "art",
+        "architecture",
+        "museums"
+      ],
+      "tags": [
+        "contemporary",
+        "riverside"
+      ],
+      "description": "A wave-shaped riverside museum for contemporary art and design. Walk over its roof for a free view of the river.",
+      "location": {
+        "lat": 38.6958,
+        "lng": -9.194
+      },
+      "neighborhoodId": "lisbon:belem",
+      "visitMinutes": {
+        "typical": 75,
+        "min": 40,
+        "max": 120
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:lx-factory",
+      "destinationId": "lisbon",
+      "name": "LX Factory",
+      "categories": [
+        "shopping",
+        "art",
+        "food"
+      ],
+      "tags": [
+        "street-art",
+        "creative-hub",
+        "bookshop"
+      ],
+      "description": "A former textile complex turned into shops, cafés, street art and a famous bookshop under the Ponte 25 de Abril.",
+      "location": {
+        "lat": 38.7034,
+        "lng": -9.1786
+      },
+      "visitMinutes": {
+        "typical": 75,
+        "min": 40,
+        "max": 120
+      },
+      "cost": 1,
+      "indoor": false,
+      "mealStop": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "20:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "20:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "20:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "20:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "20:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "20:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "20:00"
+            }
+          ]
+        },
+        "notes": "Individual shops and restaurants keep their own hours."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:castelo-sao-jorge",
+      "destinationId": "lisbon",
+      "name": "São Jorge Castle",
+      "categories": [
+        "history",
+        "photo-spots"
+      ],
+      "tags": [
+        "castle",
+        "viewpoint",
+        "hilltop"
+      ],
+      "description": "Moorish castle walls on Lisbon's highest hill, with peacocks and the best panorama over the city and river.",
+      "location": {
+        "lat": 38.7139,
+        "lng": -9.1335
+      },
+      "neighborhoodId": "lisbon:alfama-castelo-graca",
+      "visitMinutes": {
+        "typical": 90,
+        "min": 45,
+        "max": 120
+      },
+      "cost": 2,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ]
+        },
+        "notes": "Closes 18:00 Nov-Feb."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:miradouro-santa-luzia",
+      "destinationId": "lisbon",
+      "name": "Miradouro de Santa Luzia",
+      "categories": [
+        "photo-spots"
+      ],
+      "tags": [
+        "viewpoint",
+        "tiles",
+        "free"
+      ],
+      "description": "A tiled, bougainvillea-covered terrace looking over Alfama's rooftops to the river.",
+      "location": {
+        "lat": 38.7118,
+        "lng": -9.1301
+      },
+      "neighborhoodId": "lisbon:alfama-castelo-graca",
+      "visitMinutes": {
+        "typical": 20,
+        "min": 10,
+        "max": 30
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:miradouro-senhora-do-monte",
+      "destinationId": "lisbon",
+      "name": "Miradouro da Senhora do Monte",
+      "categories": [
+        "photo-spots"
+      ],
+      "tags": [
+        "viewpoint",
+        "sunset",
+        "free"
+      ],
+      "description": "The highest viewpoint in the city, a short climb above Graça. A favorite for sunset.",
+      "location": {
+        "lat": 38.719,
+        "lng": -9.1325
+      },
+      "neighborhoodId": "lisbon:alfama-castelo-graca",
+      "visitMinutes": {
+        "typical": 20,
+        "min": 10,
+        "max": 30
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:se-de-lisboa",
+      "destinationId": "lisbon",
+      "name": "Lisbon Cathedral (Sé)",
+      "categories": [
+        "history",
+        "architecture"
+      ],
+      "tags": [
+        "church",
+        "romanesque"
+      ],
+      "description": "Lisbon's fortress-like 12th-century cathedral, rebuilt after several earthquakes. The tram 28 rattles past its door.",
+      "location": {
+        "lat": 38.7099,
+        "lng": -9.1335
+      },
+      "neighborhoodId": "lisbon:alfama-castelo-graca",
+      "visitMinutes": {
+        "typical": 30,
+        "min": 15,
+        "max": 45
+      },
+      "cost": 1,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:30",
+              "close": "19:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:30",
+              "close": "19:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:30",
+              "close": "19:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:30",
+              "close": "19:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:30",
+              "close": "19:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:30",
+              "close": "19:00"
+            }
+          ]
+        },
+        "notes": "Sunday: services only."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:museu-azulejo",
+      "destinationId": "lisbon",
+      "name": "National Tile Museum",
+      "categories": [
+        "museums",
+        "art",
+        "history"
+      ],
+      "tags": [
+        "tiles",
+        "convent"
+      ],
+      "description": "Five centuries of Portuguese azulejo tiles in a former convent, including a 23 m panorama of pre-earthquake Lisbon.",
+      "location": {
+        "lat": 38.7247,
+        "lng": -9.1136
+      },
+      "visitMinutes": {
+        "typical": 75,
+        "min": 45,
+        "max": 120
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:feira-da-ladra",
+      "destinationId": "lisbon",
+      "name": "Feira da Ladra flea market",
+      "categories": [
+        "local-markets",
+        "shopping"
+      ],
+      "tags": [
+        "flea-market",
+        "vintage"
+      ],
+      "description": "Lisbon's old flea market, where stalls sell everything from antique tiles to vinyl. Best in the morning.",
+      "location": {
+        "lat": 38.7149,
+        "lng": -9.1265
+      },
+      "neighborhoodId": "lisbon:alfama-castelo-graca",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 90
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ]
+        },
+        "notes": "Many stalls pack up by mid-afternoon."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:panteao-nacional",
+      "destinationId": "lisbon",
+      "name": "National Pantheon",
+      "categories": [
+        "history",
+        "architecture",
+        "photo-spots"
+      ],
+      "tags": [
+        "church",
+        "dome",
+        "viewpoint"
+      ],
+      "description": "A white baroque church whose dome terrace gives a 360° view. Fado singer Amália Rodrigues is buried here.",
+      "location": {
+        "lat": 38.7151,
+        "lng": -9.125
+      },
+      "neighborhoodId": "lisbon:alfama-castelo-graca",
+      "visitMinutes": {
+        "typical": 40,
+        "min": 20,
+        "max": 60
+      },
+      "cost": 1,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "17:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "17:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "17:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "17:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "17:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "17:00"
+            }
+          ]
+        },
+        "notes": "Closes 18:00 in summer."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:praca-do-comercio",
+      "destinationId": "lisbon",
+      "name": "Praça do Comércio",
+      "categories": [
+        "architecture",
+        "photo-spots",
+        "history"
+      ],
+      "tags": [
+        "square",
+        "riverside",
+        "free"
+      ],
+      "description": "The grand arcaded riverside square where the royal palace stood before the 1755 earthquake.",
+      "location": {
+        "lat": 38.7075,
+        "lng": -9.1364
+      },
+      "neighborhoodId": "lisbon:baixa-chiado",
+      "visitMinutes": {
+        "typical": 20,
+        "min": 10,
+        "max": 30
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:arco-rua-augusta",
+      "destinationId": "lisbon",
+      "name": "Rua Augusta Arch",
+      "categories": [
+        "architecture",
+        "photo-spots"
+      ],
+      "tags": [
+        "arch",
+        "viewpoint"
+      ],
+      "description": "The triumphal arch over Baixa's main street. A small lift and stairs reach a terrace above the square.",
+      "location": {
+        "lat": 38.7087,
+        "lng": -9.1366
+      },
+      "neighborhoodId": "lisbon:baixa-chiado",
+      "visitMinutes": {
+        "typical": 20,
+        "min": 10,
+        "max": 30
+      },
+      "cost": 1,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:elevador-santa-justa",
+      "destinationId": "lisbon",
+      "name": "Santa Justa Lift",
+      "categories": [
+        "architecture",
+        "photo-spots"
+      ],
+      "tags": [
+        "iron",
+        "lift",
+        "viewpoint"
+      ],
+      "description": "A neo-Gothic iron elevator from 1902 linking Baixa to Carmo. Queues are long; the top deck is reachable on foot from Carmo.",
+      "location": {
+        "lat": 38.7121,
+        "lng": -9.1394
+      },
+      "neighborhoodId": "lisbon:baixa-chiado",
+      "visitMinutes": {
+        "typical": 20,
+        "min": 10,
+        "max": 40
+      },
+      "cost": 2,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "07:30",
+              "close": "21:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "07:30",
+              "close": "21:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "07:30",
+              "close": "21:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "07:30",
+              "close": "21:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "07:30",
+              "close": "21:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "07:30",
+              "close": "21:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "07:30",
+              "close": "21:00"
+            }
+          ]
+        },
+        "notes": "Open until 23:00 in summer."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:convento-do-carmo",
+      "destinationId": "lisbon",
+      "name": "Carmo Convent ruins",
+      "categories": [
+        "history",
+        "architecture",
+        "museums"
+      ],
+      "tags": [
+        "ruins",
+        "gothic",
+        "archaeology"
+      ],
+      "description": "The roofless Gothic church left open to the sky after the 1755 earthquake, with a small archaeology museum.",
+      "location": {
+        "lat": 38.7121,
+        "lng": -9.1406
+      },
+      "neighborhoodId": "lisbon:baixa-chiado",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 20,
+        "max": 60
+      },
+      "cost": 1,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ]
+        },
+        "notes": "Open until 19:00 in summer."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:livraria-bertrand",
+      "destinationId": "lisbon",
+      "name": "Livraria Bertrand",
+      "categories": [
+        "shopping",
+        "history"
+      ],
+      "tags": [
+        "bookshop",
+        "oldest"
+      ],
+      "description": "Recognized as the world's oldest operating bookshop, open since 1732 on Chiado's main street.",
+      "location": {
+        "lat": 38.7106,
+        "lng": -9.142
+      },
+      "neighborhoodId": "lisbon:baixa-chiado",
+      "visitMinutes": {
+        "typical": 20,
+        "min": 10,
+        "max": 30
+      },
+      "cost": 0,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "22:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "22:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "22:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "22:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "22:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "22:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "22:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:a-brasileira",
+      "destinationId": "lisbon",
+      "name": "Café A Brasileira",
+      "categories": [
+        "food",
+        "history"
+      ],
+      "tags": [
+        "cafe",
+        "art-deco"
+      ],
+      "description": "A 1905 art-deco café with a bronze statue of poet Fernando Pessoa at an outside table. Order a bica at the bar.",
+      "location": {
+        "lat": 38.7107,
+        "lng": -9.1424
+      },
+      "neighborhoodId": "lisbon:baixa-chiado",
+      "visitMinutes": {
+        "typical": 30,
+        "min": 15,
+        "max": 45
+      },
+      "cost": 1,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "08:00",
+              "close": "24:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "08:00",
+              "close": "24:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "08:00",
+              "close": "24:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "08:00",
+              "close": "24:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "08:00",
+              "close": "24:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "08:00",
+              "close": "24:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "08:00",
+              "close": "24:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:time-out-market",
+      "destinationId": "lisbon",
+      "name": "Time Out Market (Mercado da Ribeira)",
+      "categories": [
+        "food",
+        "local-markets"
+      ],
+      "tags": [
+        "food-hall",
+        "market"
+      ],
+      "description": "A huge food hall with stalls from well-known Lisbon chefs and restaurants under one roof, next to the old fresh market.",
+      "location": {
+        "lat": 38.7069,
+        "lng": -9.1459
+      },
+      "neighborhoodId": "lisbon:cais-do-sodre-santos",
+      "visitMinutes": {
+        "typical": 60,
+        "min": 30,
+        "max": 90
+      },
+      "cost": 2,
+      "indoor": true,
+      "mealStop": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "24:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "24:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "24:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "24:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "24:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "24:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "24:00"
+            }
+          ]
+        },
+        "notes": "Open until 01:00 Thu-Sat."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:pink-street",
+      "destinationId": "lisbon",
+      "name": "Pink Street (Rua Nova do Carvalho)",
+      "categories": [
+        "nightlife",
+        "photo-spots"
+      ],
+      "tags": [
+        "bars",
+        "street"
+      ],
+      "description": "A pink-painted street of bars and clubs in the former red-light district, quiet by day and buzzing late.",
+      "location": {
+        "lat": 38.7067,
+        "lng": -9.1438
+      },
+      "neighborhoodId": "lisbon:cais-do-sodre-santos",
+      "visitMinutes": {
+        "typical": 30,
+        "min": 15,
+        "max": 60
+      },
+      "cost": 1,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true,
+        "notes": "Bars mostly open from early evening."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:miradouro-sao-pedro-alcantara",
+      "destinationId": "lisbon",
+      "name": "Miradouro de São Pedro de Alcântara",
+      "categories": [
+        "photo-spots"
+      ],
+      "tags": [
+        "viewpoint",
+        "garden",
+        "free"
+      ],
+      "description": "A two-level garden terrace looking across to the castle, at the top of the Glória funicular.",
+      "location": {
+        "lat": 38.7155,
+        "lng": -9.1442
+      },
+      "neighborhoodId": "lisbon:bairro-alto-principe-real",
+      "visitMinutes": {
+        "typical": 20,
+        "min": 10,
+        "max": 30
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "alwaysOpen": true
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:igreja-sao-roque",
+      "destinationId": "lisbon",
+      "name": "Church of São Roque",
+      "categories": [
+        "history",
+        "art",
+        "architecture"
+      ],
+      "tags": [
+        "church",
+        "baroque",
+        "free"
+      ],
+      "description": "A plain-fronted Jesuit church hiding one of Europe's most lavish baroque chapels, built in Rome and shipped to Lisbon.",
+      "location": {
+        "lat": 38.7136,
+        "lng": -9.1431
+      },
+      "neighborhoodId": "lisbon:bairro-alto-principe-real",
+      "visitMinutes": {
+        "typical": 30,
+        "min": 15,
+        "max": 45
+      },
+      "cost": 0,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ]
+        },
+        "notes": "Monday opens in the afternoon only."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:museu-arte-antiga",
+      "destinationId": "lisbon",
+      "name": "National Museum of Ancient Art",
+      "categories": [
+        "museums",
+        "art"
+      ],
+      "tags": [
+        "old-masters",
+        "garden"
+      ],
+      "description": "Portugal's national collection of old masters and decorative art, with a riverside café garden.",
+      "location": {
+        "lat": 38.7048,
+        "lng": -9.1612
+      },
+      "neighborhoodId": "lisbon:cais-do-sodre-santos",
+      "visitMinutes": {
+        "typical": 90,
+        "min": 45,
+        "max": 150
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:jardim-estrela",
+      "destinationId": "lisbon",
+      "name": "Estrela Basilica & Garden",
+      "categories": [
+        "nature",
+        "architecture"
+      ],
+      "tags": [
+        "park",
+        "church",
+        "dome"
+      ],
+      "description": "A white-domed 18th-century basilica facing a romantic garden with a bandstand, duck ponds and a kiosk café.",
+      "location": {
+        "lat": 38.7136,
+        "lng": -9.1597
+      },
+      "neighborhoodId": "lisbon:estrela-campo-de-ourique",
+      "visitMinutes": {
+        "typical": 40,
+        "min": 20,
+        "max": 60
+      },
+      "cost": 0,
+      "indoor": false,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "07:00",
+              "close": "24:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "07:00",
+              "close": "24:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "07:00",
+              "close": "24:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "07:00",
+              "close": "24:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "07:00",
+              "close": "24:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "07:00",
+              "close": "24:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "07:00",
+              "close": "24:00"
+            }
+          ]
+        },
+        "notes": "Basilica has shorter hours (approx. 09:00-19:30)."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:mercado-campo-de-ourique",
+      "destinationId": "lisbon",
+      "name": "Campo de Ourique Market",
+      "categories": [
+        "food",
+        "local-markets"
+      ],
+      "tags": [
+        "market",
+        "food-hall"
+      ],
+      "description": "A neighborhood market where locals shop by day and eat at small tasca-style counters into the evening.",
+      "location": {
+        "lat": 38.7166,
+        "lng": -9.1675
+      },
+      "neighborhoodId": "lisbon:estrela-campo-de-ourique",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 25,
+        "max": 75
+      },
+      "cost": 1,
+      "indoor": true,
+      "mealStop": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "23:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "23:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "23:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "23:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "23:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "23:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "23:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:gulbenkian",
+      "destinationId": "lisbon",
+      "name": "Calouste Gulbenkian Museum",
+      "categories": [
+        "museums",
+        "art",
+        "nature"
+      ],
+      "tags": [
+        "collection",
+        "garden"
+      ],
+      "description": "A world-class private collection from Egyptian art to Lalique jewelry, set in a calm modernist garden.",
+      "location": {
+        "lat": 38.7372,
+        "lng": -9.1546
+      },
+      "visitMinutes": {
+        "typical": 120,
+        "min": 60,
+        "max": 180
+      },
+      "cost": 2,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:oceanario",
+      "destinationId": "lisbon",
+      "name": "Oceanário de Lisboa",
+      "categories": [
+        "nature",
+        "museums"
+      ],
+      "tags": [
+        "aquarium",
+        "family"
+      ],
+      "description": "One of Europe's largest aquariums, built around a central tank with sharks, rays and sunfish. Far from the center: use metro or taxi.",
+      "location": {
+        "lat": 38.7635,
+        "lng": -9.0937
+      },
+      "visitMinutes": {
+        "typical": 120,
+        "min": 75,
+        "max": 180
+      },
+      "cost": 3,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "mon": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "19:00"
+            }
+          ]
+        },
+        "notes": "Open until 20:00 in summer."
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    },
+    {
+      "id": "lisbon:museu-do-fado",
+      "destinationId": "lisbon",
+      "name": "Fado Museum",
+      "categories": [
+        "museums",
+        "history",
+        "art"
+      ],
+      "tags": [
+        "music",
+        "fado"
+      ],
+      "description": "The story of Lisbon's soulful fado music, with listening booths and portraits of its great singers.",
+      "location": {
+        "lat": 38.7106,
+        "lng": -9.1278
+      },
+      "neighborhoodId": "lisbon:alfama-castelo-graca",
+      "visitMinutes": {
+        "typical": 45,
+        "min": 25,
+        "max": 60
+      },
+      "cost": 1,
+      "indoor": true,
+      "hours": {
+        "weekly": {
+          "tue": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ],
+          "sun": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ]
+        }
+      },
+      "source": {
+        "kind": "seed",
+        "verified": false
+      }
+    }
+  ]
+}

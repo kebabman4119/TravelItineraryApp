@@ -1,0 +1,179 @@
+/** Step 3: the swipe deck. Like / nope / must-do / undo, then "Build my day". */
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { GoogleMeterChip } from '../src/components/GoogleMeter';
+import { EnrichmentNote } from '../src/components/EnrichmentNote';
+import { PrimaryButton } from '../src/components/PrimaryButton';
+import { SwipeCard } from '../src/components/SwipeCard';
+import { SwipeDeck, SwipeHint } from '../src/components/SwipeDeck';
+import { colors, space } from '../src/components/theme';
+import { focusRing } from '../src/components/ui';
+import type { RankedCard } from '../src/core/deck';
+import { canBuild, likedIds, MIN_LIKES_TO_BUILD, mustDoIds } from '../src/core/scoring';
+import type { SwipeDecision } from '../src/core/types';
+import { useTrip } from '../src/state/TripContext';
+
+export default function Swipe() {
+  const trip = useTrip();
+  const [command, setCommand] = useState<{ decision: SwipeDecision; nonce: number }>();
+  const { settings, deck, profile, rain } = trip;
+
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const compact = height < 720;
+  const onSwipe = useCallback((card: RankedCard, d: SwipeDecision) => trip.swipe(card.attraction, d), [trip]);
+  const press = useCallback((decision: SwipeDecision) => setCommand({ decision, nonce: Date.now() }), []);
+  const { undo } = trip;
+  const canUndo = profile.swipes.length > 0;
+
+  // Keyboard on the web: arrows to swipe, Backspace to undo.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'ArrowRight') press('like');
+      else if (e.key === 'ArrowLeft') press('dislike');
+      else if (e.key === 'ArrowUp') press('superlike');
+      else if (e.key === 'Backspace' || e.key.toLowerCase() === 'z') {
+        if (canUndo) undo();
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [press, undo, canUndo]);
+
+  if (!trip.ready) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  if (!settings) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.empty}>Set up your trip first.</Text>
+        <PrimaryButton title="Go to setup" onPress={() => router.replace('/')} />
+      </View>
+    );
+  }
+
+  const likes = likedIds(profile).length;
+  const mustDos = mustDoIds(profile).length;
+  const ready = canBuild(profile);
+
+  return (
+    <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
+      <View style={styles.header}>
+        <Text style={styles.counter}>
+          {likes} liked{mustDos ? ` · ${mustDos} must-do` : ''} · {deck.length} left
+        </Text>
+        <Pressable
+          onPress={() => router.push('/plan')}
+          disabled={likes === 0}
+          style={(state) => [styles.build, ready && styles.buildReady, likes === 0 && styles.buildDisabled, focusRing(state)]}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.buildText, ready && styles.buildTextReady]}>Build my day</Text>
+        </Pressable>
+      </View>
+      {rain.rainExpected ? (
+        <Text style={styles.rain}>Rain is forecast, so indoor places are ranked higher.</Text>
+      ) : null}
+      {!ready ? (
+        <Text style={styles.progress}>
+          Like {MIN_LIKES_TO_BUILD - likes} more for a fuller day, or build it now.
+        </Text>
+      ) : (
+        <Text style={[styles.progress, { color: colors.primary }]}>Ready. Keep swiping or build your day.</Text>
+      )}
+
+      <EnrichmentNote />
+      <GoogleMeterChip />
+      <View style={styles.deckArea}>
+        {deck.length ? (
+          <SwipeDeck
+            cards={deck}
+            command={command}
+            onSwipe={onSwipe}
+            renderCard={(c) => (
+              <SwipeCard
+                attraction={c.attraction}
+                settings={settings}
+                neighborhood={trip.neighborhoodOf(c.attraction)}
+                variety={c.variety}
+                rainExpected={rain.rainExpected}
+              />
+            )}
+          />
+        ) : (
+          <View style={styles.center}>
+            <Text style={styles.empty}>That's every place open during your window.</Text>
+            {likes ? <PrimaryButton title="Build my day" onPress={() => router.push('/plan')} /> : null}
+          </View>
+        )}
+      </View>
+
+      {compact ? null : <SwipeHint />}
+      <View style={styles.actions}>
+        <RoundButton label="↶" a11y="Undo" color={colors.muted} onPress={trip.undo} disabled={!canUndo} small compact={compact} />
+        <RoundButton label="✕" a11y="Not interested" color={colors.nope} onPress={() => press('dislike')} disabled={!deck.length} compact={compact} />
+        <RoundButton label="★" a11y="Must do" color={colors.star} onPress={() => press('superlike')} disabled={!deck.length} small compact={compact} />
+        <RoundButton label="♥" a11y="Interested" color={colors.like} onPress={() => press('like')} disabled={!deck.length} compact={compact} />
+      </View>
+    </View>
+  );
+}
+
+function RoundButton(props: {
+  label: string;
+  a11y: string;
+  color: string;
+  onPress: () => void;
+  disabled?: boolean;
+  small?: boolean;
+  compact?: boolean;
+}) {
+  const size = props.small ? 48 : props.compact ? 56 : 64;
+  return (
+    <Pressable
+      onPress={props.onPress}
+      disabled={props.disabled}
+      accessibilityRole="button"
+      accessibilityLabel={props.a11y}
+      style={(state) => [
+        styles.round,
+        { width: size, height: size, borderRadius: size / 2, borderColor: props.color },
+        props.disabled && { opacity: 0.35 },
+        focusRing(state),
+      ]}
+    >
+      <Text style={{ color: props.color, fontSize: props.small ? 22 : 30, fontWeight: '700' }}>{props.label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16, paddingTop: 12, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  counter: { color: colors.text, fontWeight: '600', flexShrink: 1 },
+  build: { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1.5, borderColor: colors.primary },
+  buildReady: { backgroundColor: colors.primary },
+  buildDisabled: { opacity: 0.35 },
+  buildText: { color: colors.primary, fontWeight: '700' },
+  buildTextReady: { color: colors.primaryText },
+  rain: { marginTop: 4, color: colors.text, fontSize: 13 },
+  progress: { marginTop: 6, color: colors.muted, fontSize: 13 },
+  deckArea: { flex: 1, marginVertical: 12, minHeight: 0 },
+  actions: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', marginTop: 6 },
+  round: { borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  empty: { color: colors.muted, textAlign: 'center', marginBottom: 16, fontSize: 15 },
+});
