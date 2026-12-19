@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 
 import { openIntervals } from '../core/hours';
@@ -7,10 +7,11 @@ import { walkingKm } from '../core/scoring';
 import { formatDuration, fromMinutes } from '../core/time';
 import type { Attraction, NeighborhoodFeature, TripSettings } from '../core/types';
 import { hasRealDescription, textCredit } from '../core/describe';
-import { useGooglePhoto, useGoogleSummary } from '../state/useGooglePhoto';
+import { useGoogleDetails, usePhotoGallery } from '../state/useGooglePhoto';
+import { ratingLabel, type GoogleDetails } from '../core/googlePlaces';
 import { useTrip } from '../state/TripContext';
 import { LinearGradient } from 'expo-linear-gradient';
-import { PlaceArt } from './PlaceArt';
+import { PhotoPager } from './PhotoPager';
 
 import { CautionBadge } from './CautionBadge';
 import { Icon, type IconName } from './Icon';
@@ -39,8 +40,11 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   const walkMin = (km / 4.5) * 60;
   const nb = neighborhood?.properties;
   const trip = useTrip();
-  const g = useGooglePhoto(a, trip.data?.destination.name);
-  const gText = useGoogleSummary(a, trip.data?.destination.name);
+  const city = trip.data?.destination.name;
+  const slides = usePhotoGallery(a, city);
+  const details = useGoogleDetails(a, city);
+  // Google's own description only stands in for a line built from map details.
+  const gText = details?.editorial && !hasRealDescription(a) ? { text: details.editorial, mapsUri: details.mapsUri } : undefined;
   const text = gText?.text ?? a.description;
   const tCredit = gText ? 'Text: Google Maps' : textCredit(a.descriptionSource);
   const creditUrl = gText ? gText.mapsUri : a.descriptionSource?.url;
@@ -49,23 +53,11 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   const { height } = useWindowDimensions();
   const [more, setMore] = useState(false);
   const artHeight = height < 720 ? 170 : Math.min(280, Math.round(height * 0.31));
-  const credit = g
-    ? { text: `Photo: ${g.authorName} · ${g.credit}`, url: g.authorUri ?? g.mapsUri, a11y: `Photo by ${g.authorName} on ${g.credit}. Opens it on Google Maps.` }
-    : a.photoUrl && a.photoCredit
-      ? { text: a.photoCredit, url: a.photoPage, a11y: `${a.photoCredit}. Opens the page with the author and license.` }
-      : a.photoUrl
-        ? undefined
-        : { text: 'Illustration · no photo yet', url: undefined, a11y: 'Illustration. No photo of this place yet.' };
-  const photoUri = g?.uri ?? a.photoUrl;
 
   return (
     <View style={styles.card}>
       <View style={[styles.art, { height: artHeight, backgroundColor: primary.color }]}>
-        {photoUri ? (
-          <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
-        ) : (
-          <PlaceArt id={a.id} category={a.categories[0]} label={false} />
-        )}
+        <PhotoPager id={a.id} name={a.name} category={a.categories[0]} slides={slides} />
         <LinearGradient colors={['rgba(20,12,8,0)', 'rgba(20,12,8,0.78)']} locations={[0.35, 1]} style={styles.photo} pointerEvents="none" />
         <View style={styles.badges}>
           {a.touristy ? <Badge icon="landmark" text="Touristy" /> : null}
@@ -73,22 +65,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
           {rainExpected && a.indoor ? <Badge icon="cloud-rain" text="Good for rain" /> : null}
           {a.mealStop ? <Badge icon="utensils" text="Meal stop" /> : null}
         </View>
-        {credit ? (
-          <Pressable
-            style={styles.creditBtn}
-            hitSlop={8}
-            disabled={!credit.url}
-            onPress={() => credit.url && Linking.openURL(credit.url)}
-            accessibilityRole={credit.url ? 'link' : 'text'}
-            accessibilityLabel={credit.a11y}
-          >
-            <Text style={styles.credit} numberOfLines={1}>
-              {credit.text}
-              {credit.url ? ' ↗' : ''}
-            </Text>
-          </Pressable>
-        ) : null}
-        <View style={styles.overlay}>
+        <View style={styles.overlay} pointerEvents="none">
           <View style={styles.tags}>
             {a.categories.slice(0, 2).map((c) => (
               <View key={c} style={styles.tag}>
@@ -109,6 +86,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
           <Fact icon="wallet" label="Cost" value={COST_LABEL[a.cost]} />
           <Fact icon="footprints" label="Distance" value={`${km.toFixed(1)} km · ${formatDuration(walkMin)}`} />
         </View>
+        {details ? <Rating d={details} /> : null}
         {nb ? <CautionBadge neighborhood={nb} /> : null}
         <Text style={styles.desc} numberOfLines={more ? undefined : 3}>
           {text}
@@ -131,6 +109,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
             </Pressable>
           ) : null}
         </View>
+        {details ? <PeopleSay d={details} more={more} /> : null}
         {facts.length ? (
           <Text style={styles.chips} numberOfLines={1}>
             {facts.join(' · ')}
@@ -149,6 +128,74 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
           </View>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/** "★ 4.6 (12,345) · Google Maps ↗", linking to the place on Google Maps as Google asks. */
+function Rating({ d }: { d: GoogleDetails }) {
+  const label = ratingLabel(d.rating, d.ratingCount);
+  if (!label) return null;
+  return (
+    <Pressable
+      style={styles.rating}
+      disabled={!d.mapsUri}
+      onPress={() => d.mapsUri && Linking.openURL(d.mapsUri)}
+      accessibilityRole={d.mapsUri ? 'link' : 'text'}
+      accessibilityLabel={`Rated ${d.rating!.toFixed(1)} out of 5${d.ratingCount ? ` from ${d.ratingCount.toLocaleString('en-US')} reviews` : ''} on Google Maps.${d.mapsUri ? ' Opens Google Maps.' : ''}`}
+      hitSlop={6}
+    >
+      <Icon name="star" size={15} color={colors.star} fill={colors.star} />
+      <Text style={styles.ratingText}>{label}</Text>
+      <Text style={styles.textCredit}> · Google Maps{d.mapsUri ? ' ↗' : ''}</Text>
+    </Pressable>
+  );
+}
+
+/** What visitors like: Google's review summary (with its Gemini disclosure) or a couple of real reviews, each credited. */
+function PeopleSay({ d, more }: { d: GoogleDetails; more: boolean }) {
+  if (!d.reviewSummary && !d.reviews.length) return null;
+  const open = (url?: string) => url && Linking.openURL(url);
+  return (
+    <View style={styles.say}>
+      <Text style={styles.sayTitle}>What people say</Text>
+      {d.reviewSummary ? (
+        <>
+          <Text style={styles.sayText} numberOfLines={more ? undefined : 3}>
+            {d.reviewSummary.text}
+          </Text>
+          <Pressable
+            disabled={!d.reviewSummary.reviewsUri}
+            onPress={() => open(d.reviewSummary?.reviewsUri ?? d.mapsUri)}
+            accessibilityRole="link"
+            accessibilityLabel={`${d.reviewSummary.disclosure}. Opens the reviews on Google Maps.`}
+            hitSlop={6}
+          >
+            <Text style={styles.textCredit}>{d.reviewSummary.disclosure} · Reviews on Google Maps ↗</Text>
+          </Pressable>
+        </>
+      ) : (
+        d.reviews.slice(0, more ? 2 : 1).map((r, n) => (
+          <View key={n} style={styles.review}>
+            <Text style={styles.sayText} numberOfLines={more ? undefined : 2}>
+              “{r.text}”
+            </Text>
+            <Pressable
+              disabled={!r.authorUri}
+              onPress={() => open(r.authorUri)}
+              accessibilityRole={r.authorUri ? 'link' : 'text'}
+              accessibilityLabel={`Review by ${r.author} on Google Maps${r.rating ? `, ${r.rating} stars` : ''}.`}
+              hitSlop={6}
+            >
+              <Text style={styles.textCredit}>
+                {r.rating ? `${'★'.repeat(Math.round(r.rating))} ` : ''}
+                {r.author}
+                {r.when ? `, ${r.when}` : ''} · Google Maps{r.authorUri ? ' ↗' : ''}
+              </Text>
+            </Pressable>
+          </View>
+        ))
+      )}
     </View>
   );
 }
@@ -173,8 +220,12 @@ function Fact({ icon, label, value }: { icon: IconName; label: string; value: st
 
 const styles = StyleSheet.create({
   photo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  creditBtn: { position: 'absolute', right: 10, top: 10, maxWidth: '55%' },
-  credit: { fontSize: 11, color: '#fff', backgroundColor: 'rgba(0,0,0,.5)', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999 },
+  rating: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
+  ratingText: { fontSize: 14, fontWeight: '700', color: colors.text },
+  say: { marginTop: 10, paddingLeft: 10, borderLeftWidth: 3, borderLeftColor: colors.border },
+  sayTitle: { fontSize: 12, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.6 },
+  sayText: { marginTop: 3, fontSize: 14, lineHeight: 20, color: colors.text, fontStyle: 'italic' },
+  review: { marginTop: 2 },
   card: {
     flex: 1,
     backgroundColor: colors.card,
@@ -186,7 +237,7 @@ const styles = StyleSheet.create({
   },
   art: { overflow: 'hidden' },
   more: { color: colors.link, fontSize: 13, fontWeight: '700', marginTop: 4, marginRight: 14, textDecorationLine: 'underline' },
-  badges: { position: 'absolute', top: 10, left: 10, right: 120, flexDirection: 'row', flexWrap: 'wrap' },
+  badges: { position: 'absolute', top: 16, left: 10, right: 120, flexDirection: 'row', flexWrap: 'wrap' },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, marginRight: 6, marginBottom: 6 },
   badgeText: { color: colors.text, fontSize: 12, fontWeight: '700' },
   overlay: { position: 'absolute', left: 16, right: 16, bottom: 14 },

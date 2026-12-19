@@ -9,7 +9,12 @@ function fakeGoogle(opts: { search?: number } = {}) {
   calls = [];
   global.fetch = jest.fn(async (url: string, init: RequestInit) => {
     calls.push({ url: String(url), init });
-    if (String(url).includes('searchText')) return resp(opts.search ?? 200, opts.search && opts.search !== 200 ? { error: { message: 'API not enabled' } } : searchOk);
+    if (String(url).includes('searchText')) {
+      // Each search names its own photo, as different places would.
+      const n = calls.filter((c) => c.url.includes('searchText')).length;
+      const body = { places: [{ ...searchOk.places[0], photos: [{ ...searchOk.places[0].photos[0], name: `places/X/photos/Y${n}` }] }] };
+      return resp(opts.search ?? 200, opts.search && opts.search !== 200 ? { error: { message: 'API not enabled' } } : body);
+    }
     if (String(url).endsWith('/places/ChIJ1')) return resp(200, { editorialSummary: { text: 'Neo-Gothic bookshop with a famous red staircase.' } });
     return resp(200, { photoUri: 'https://lh3.googleusercontent.com/abc' });
   }) as never;
@@ -88,7 +93,7 @@ it('shares one search between the photo and the description, and counts the desc
   expect(s).toEqual({ text: 'Neo-Gothic bookshop with a famous red staircase.', mapsUri: 'https://maps.google.com/?cid=1' });
   expect(getGoogleState().usage.counts).toEqual({ 'text-search-pro': 1, 'place-photos': 1, 'place-details-atmosphere': 1 });
   const details = calls.find((c) => c.url.endsWith('/places/ChIJ1'))!;
-  expect((details.init.headers as Record<string, string>)['X-Goog-FieldMask']).toBe('editorialSummary');
+  expect((details.init.headers as Record<string, string>)['X-Goog-FieldMask']).toBe('rating,userRatingCount,reviewSummary,reviews,editorialSummary,googleMapsUri');
   await googleSummary(place, 'Porto');
   expect(calls).toHaveLength(3);
 });
@@ -99,4 +104,46 @@ it('asks Google for no description when descriptions are switched off', async ()
   await setGoogleSettings({ preferGoogle: false, caps: {}, descriptions: false });
   expect(await googleSummary(place, 'Porto')).toBeNull();
   expect(calls).toHaveLength(0);
+});
+
+describe('ratings, reviews and the photo gallery', () => {
+  const { googleDetails, googleGallery, googleShot } = require('../src/services/googlePlaces');
+
+  it('returns rating, count and reviews from the one details call', async () => {
+    fakeGoogle();
+    global.fetch = jest.fn(async (url: string) => {
+      calls.push({ url: String(url), init: {} });
+      if (String(url).includes('searchText')) return resp(200, searchOk);
+      return resp(200, {
+        rating: 4.4,
+        userRatingCount: 61234,
+        googleMapsUri: 'https://maps.google.com/?cid=1',
+        reviews: [
+          { rating: 5, text: { text: 'Beautiful staircase and the queue moves fast in the morning.' }, authorAttribution: { displayName: 'Rui', uri: 'https://maps.google.com/u/1' }, relativePublishTimeDescription: 'a month ago' },
+        ],
+      });
+    }) as never;
+    await setGoogleKey('K');
+    const d = await googleDetails(place, 'Porto');
+    expect(d).toMatchObject({ rating: 4.4, ratingCount: 61234, reviews: [{ author: 'Rui', rating: 5, when: 'a month ago' }] });
+    expect(getGoogleState().usage.counts['place-details-atmosphere']).toBe(1);
+    await googleDetails(place, 'Porto');
+    expect(getGoogleState().usage.counts['place-details-atmosphere']).toBe(1); // remembered for the session
+  });
+
+  it('lists gallery photos at no cost and pays for each image only once, when shown', async () => {
+    fakeGoogle();
+    global.fetch = jest.fn(async (url: string) => {
+      calls.push({ url: String(url), init: {} });
+      if (String(url).includes('searchText')) return resp(200, { places: [{ ...searchOk.places[0], photos: [{ name: 'places/X/photos/A' }, { name: 'places/X/photos/B' }] }] });
+      return resp(200, { photoUri: 'https://lh3.googleusercontent.com/abc' });
+    }) as never;
+    await setGoogleKey('K');
+    const photos = await googleGallery(place, 'Porto');
+    expect(photos.map((p: { photoName: string }) => p.photoName)).toEqual(['places/X/photos/A', 'places/X/photos/B']);
+    expect(getGoogleState().usage.counts['place-photos'] ?? 0).toBe(0);
+    await googleShot(photos[1]);
+    await googleShot(photos[1]);
+    expect(getGoogleState().usage.counts['place-photos']).toBe(1);
+  });
 });

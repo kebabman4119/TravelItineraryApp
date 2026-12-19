@@ -265,3 +265,63 @@ export function parseMapillary(json: unknown): PhotoHit | undefined {
   const who = img.creator?.username ? `${img.creator.username} · ` : '';
   return { url: img.thumb_1024_url!, page: `https://www.mapillary.com/app/?pKey=${img.id}`, credit: `Street view near here: ${who}Mapillary, CC BY-SA` };
 }
+
+// ---------- Galleries: several photos of one place, best views first ----------
+
+/** Commons marks its best photos; those come first in a gallery. */
+const QUALITY_CATS = ['Category:Featured pictures on Wikimedia Commons', 'Category:Quality images', 'Category:Valued images sorted by promotion date'];
+
+/** Photos filed in a place's Commons category, with whether Commons rated them featured, quality or valued. */
+export function commonsGalleryUrl(category: string): string {
+  return api('commons.wikimedia.org', {
+    action: 'query',
+    generator: 'categorymembers',
+    gcmtitle: `Category:${category}`,
+    gcmtype: 'file',
+    gcmlimit: '40',
+    prop: 'imageinfo|categories',
+    iiprop: 'url|size',
+    iiurlwidth: '960',
+    clcategories: QUALITY_CATS.join('|'),
+    cllimit: 'max',
+  });
+}
+
+interface GalleryJson {
+  query?: { pages?: { title: string; imageinfo?: { thumburl?: string; descriptionurl?: string; width?: number; height?: number }[]; categories?: { title: string }[] }[] };
+}
+
+/**
+ * Pure: the best photos in a category. Featured, then quality, then valued
+ * pictures first; then wide, large photos (views of a place, rather than close-ups
+ * of details); never logos, maps or drawings.
+ */
+export function parseCommonsGallery(json: unknown, max = 6): PhotoHit[] {
+  const scored: { p: PhotoHit; score: number; title: string }[] = [];
+  for (const pg of (json as GalleryJson)?.query?.pages ?? []) {
+    const info = pg.imageinfo?.[0];
+    if (!info?.thumburl || !/\.(jpe?g|png|webp)$/i.test(pg.title) || isLikelyNotAPhoto(pg.title)) continue;
+    const cats = (pg.categories ?? []).map((c) => c.title);
+    const rated = cats.includes(QUALITY_CATS[0]) ? 3 : cats.includes(QUALITY_CATS[1]) ? 2 : cats.includes(QUALITY_CATS[2]) ? 1 : 0;
+    const w = info.width ?? 0, h = info.height ?? 0;
+    const wide = w && h ? (w >= h ? 0.5 : 0) : 0;
+    const big = w * h >= 2_000_000 ? 0.3 : 0;
+    // Interiors, details and old scans are less useful to judge a place from outside.
+    const detail = /interior|inside|detail|ceiling|altar|organ|plaque|inscription|sign|ticket|menu|\b1[89]\d\d\b/i.test(pg.title) ? -0.6 : 0;
+    scored.push({
+      p: { url: info.thumburl, page: info.descriptionurl ?? `${COMMONS}${encodeURIComponent(pg.title.replace(/ /g, '_'))}`, credit: 'Image via Wikimedia Commons' },
+      score: rated * 2 + wide + big + detail,
+      title: pg.title,
+    });
+  }
+  return scored
+    .sort((x, y) => y.score - x.score || x.title.localeCompare(y.title))
+    .slice(0, max)
+    .map((x) => x.p);
+}
+
+/** Pure: same picture? (Commons thumbnails and FilePath links name the file differently.) */
+export function samePhoto(a: string, b: string): boolean {
+  const file = (u: string) => decodeURIComponent(u.split('?')[0]).replace(/^.*\/(?:\d+px-)?/, '').replace(/^.*FilePath\//, '').replace(/ /g, '_').toLowerCase();
+  return file(a) === file(b);
+}

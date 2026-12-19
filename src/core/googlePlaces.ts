@@ -23,7 +23,7 @@ export const GOOGLE_SKUS = {
   'text-search-pro': { label: 'Place search (Text Search Pro)', freeMonthly: 5000, pricePer1000: 32 },
   'place-photos': { label: 'Place photos (Place Details Photos)', freeMonthly: 1000, pricePer1000: 7 },
   // Checked 2026-12-19 on the same page: Place Details Enterprise + Atmosphere, 1,000 free then $25 per 1,000.
-  'place-details-atmosphere': { label: 'Place descriptions (Place Details Enterprise + Atmosphere)', freeMonthly: 1000, pricePer1000: 25 },
+  'place-details-atmosphere': { label: 'Ratings, reviews and descriptions (Place Details Enterprise + Atmosphere)', freeMonthly: 1000, pricePer1000: 25 },
 } as const;
 export type GoogleSku = keyof typeof GOOGLE_SKUS;
 export const GOOGLE_SKU_IDS = Object.keys(GOOGLE_SKUS) as GoogleSku[];
@@ -179,9 +179,8 @@ export function matchPlace(json: unknown, a: Pick<Attraction, 'name' | 'location
   return undefined;
 }
 
-/** Place Details asking only for the editorial summary (billed as Enterprise + Atmosphere). */
+/** Place Details for one place; the field mask (DETAILS_FIELD_MASK) sets what is asked and billed. */
 export const placeDetailsUrl = (placeId: string) => `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`;
-export const DETAILS_SUMMARY_FIELD_MASK = 'editorialSummary';
 
 export function parseEditorial(json: unknown): string | undefined {
   const t = (json as { editorialSummary?: { text?: string } } | undefined)?.editorialSummary?.text?.trim();
@@ -208,3 +207,80 @@ export const KEY_STEPS = [
   'Optional but wise: Billing → Budgets & alerts → create a budget of $1 with email alerts.',
   'Paste the key into this app. It is kept only on this device, never uploaded or put in the code.',
 ];
+
+// ---------- Ratings, reviews and more photos (one Place Details call per card shown) ----------
+
+/** All billed as Place Details Enterprise + Atmosphere: one call gives ratings, reviews and the description. */
+export const DETAILS_FIELD_MASK = 'rating,userRatingCount,reviewSummary,reviews,editorialSummary,googleMapsUri';
+
+export interface GoogleReview {
+  text: string;
+  rating?: number;
+  author: string;
+  authorUri?: string;
+  /** "2 months ago", as Google words it. */
+  when?: string;
+}
+
+export interface GoogleDetails {
+  rating?: number;
+  ratingCount?: number;
+  /** Google's own short description. */
+  editorial?: string;
+  /** "Summarized with Gemini" summary of reviews, only in some countries. */
+  reviewSummary?: { text: string; disclosure: string; reviewsUri?: string; flagUri?: string };
+  /** A couple of real reviews, Google's most relevant first, when there is no summary. */
+  reviews: GoogleReview[];
+  mapsUri?: string;
+}
+
+interface DetailsJson {
+  rating?: number;
+  userRatingCount?: number;
+  googleMapsUri?: string;
+  editorialSummary?: { text?: string };
+  reviewSummary?: { text?: { text?: string }; disclosureText?: { text?: string }; reviewsUri?: string; flagContentUri?: string };
+  reviews?: { rating?: number; text?: { text?: string }; originalText?: { text?: string }; relativePublishTimeDescription?: string; authorAttribution?: { displayName?: string; uri?: string } }[];
+}
+
+/** Pure: the parts of a Place Details answer the card shows. Short or very long reviews are skipped. */
+export function parseDetails(json: unknown, maxReviews = 2): GoogleDetails {
+  const d = (json ?? {}) as DetailsJson;
+  const summaryText = d.reviewSummary?.text?.text?.trim();
+  const reviews: GoogleReview[] = [];
+  for (const r of d.reviews ?? []) {
+    const text = (r.text?.text ?? r.originalText?.text ?? '').replace(/\s+/g, ' ').trim();
+    if (text.length < 30 || reviews.length >= maxReviews) continue;
+    reviews.push({ text: text.length > 260 ? `${text.slice(0, 257).replace(/\s+\S*$/, '')}…` : text, rating: r.rating, author: r.authorAttribution?.displayName || 'A Google user', authorUri: r.authorAttribution?.uri, when: r.relativePublishTimeDescription });
+  }
+  return {
+    rating: typeof d.rating === 'number' ? d.rating : undefined,
+    ratingCount: typeof d.userRatingCount === 'number' ? d.userRatingCount : undefined,
+    editorial: parseEditorial(d),
+    reviewSummary: summaryText
+      ? { text: summaryText, disclosure: d.reviewSummary?.disclosureText?.text || 'Summarized with Gemini', reviewsUri: d.reviewSummary?.reviewsUri, flagUri: d.reviewSummary?.flagContentUri }
+      : undefined,
+    reviews: summaryText ? [] : reviews,
+    mapsUri: d.googleMapsUri,
+  };
+}
+
+/** "4.6 (12,345)" */
+export function ratingLabel(rating: number | undefined, count: number | undefined): string | undefined {
+  if (rating === undefined) return undefined;
+  return `${rating.toFixed(1)}${count ? ` (${count.toLocaleString('en-US')})` : ''}`;
+}
+
+/** All photos of the matched place in the search answer (Google's order, which favours good shots), up to `max`. */
+export function searchPhotos(json: unknown, a: Pick<Attraction, 'name' | 'location'>, max = 4): GooglePhoto[] {
+  const first = parseSearch(json, a);
+  if (!first) return [];
+  const place = ((json as SearchJson)?.places ?? []).find((p) => p.photos?.[0]?.name === first.photoName);
+  return (place?.photos ?? []).slice(0, max).map((ph) => ({
+    photoName: ph.name,
+    placeName: first.placeName,
+    googleMapsUri: first.googleMapsUri,
+    authorName: ph.authorAttributions?.[0]?.displayName || 'a Google Maps contributor',
+    authorUri: ph.authorAttributions?.[0]?.uri,
+  }));
+}
