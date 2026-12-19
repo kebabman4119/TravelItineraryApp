@@ -2,7 +2,7 @@
  * A city's feed: everything travelers posted there, newest, most helpful, or live
  * right now, with the places people are talking about on top.
  */
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -24,7 +24,7 @@ function PlaceChip({ s, onPress }: { s: PlaceSummary; onPress: () => void }) {
       <View style={{ padding: space.sm }}>
         <Text style={styles.chipName} numberOfLines={1}>{s.placeName}</Text>
         <Text style={styles.chipMeta} numberOfLines={1}>
-          {s.live ? `● ${s.live} live · ` : ''}
+          {s.live ? <Text style={{ color: colors.primary, fontWeight: '700' }}>● {s.live} live · </Text> : null}
           {s.rating ? `★ ${s.rating} · ` : ''}
           {s.posts} post{s.posts === 1 ? '' : 's'}
         </Text>
@@ -80,7 +80,6 @@ export default function CityFeed() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Stack.Screen options={{ title: cityName }} />
       <FlatList
         data={list}
         keyExtractor={(p) => p.id}

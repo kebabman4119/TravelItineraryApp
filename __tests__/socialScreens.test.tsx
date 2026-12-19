@@ -19,11 +19,11 @@ jest.mock('expo-router', () => {
   };
 });
 
-const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+const flush = () => act(async () => new Promise<void>((r) => setTimeout(r, 0)));
 
 async function setup(store: FeedStore, ui: React.ReactNode) {
   await AsyncStorage.setItem('wayside-local:v1:profile', JSON.stringify({ id: 'me', name: 'Hana' }));
-  render(<SocialProvider store={store}>{ui}</SocialProvider>);
+  await render(<SocialProvider store={store}>{ui}</SocialProvider>);
   for (let i = 0; i < 5; i++) await flush();
 }
 
@@ -43,21 +43,21 @@ it('shows a city feed, marks helpful, and hides a reported post', async () => {
   expect(screen.getByText('Free guitar set at the viewpoint')).toBeTruthy();
   expect(screen.getByText('Places people are talking about')).toBeTruthy();
 
-  fireEvent.press(screen.getAllByLabelText(/^Helpful, 0/)[0]);
+  await fireEvent.press(screen.getAllByLabelText(/^Helpful, 0/)[0]);
   await flush();
   expect(screen.getByLabelText('Helpful, 1 person')).toBeTruthy();
 
-  fireEvent.press(screen.getByLabelText('Happening now'));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Happening now' }));
   await flush();
   expect(screen.queryByText(/custard tarts/)).toBeNull();
-  fireEvent.press(screen.getByLabelText('Latest'));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Latest' }));
 
-  fireEvent.press(screen.getAllByLabelText('Report post')[0]);
-  fireEvent.press(screen.getByText('Report'));
+  await fireEvent.press(screen.getAllByLabelText('Report post')[0]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Report' }));
   for (let i = 0; i < 3; i++) await flush();
   expect(screen.getAllByLabelText('Report post')).toHaveLength(1);
 
-  fireEvent.press(screen.getByText(/Post from/));
+  await fireEvent.press(screen.getByText(/Post from/));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/compose', params: { cityId: 'lisbon' } });
 });
 
@@ -65,17 +65,18 @@ it('writes a review about a place from the city list', async () => {
   const store = createLocalStore();
   mockParams = { cityId: 'lisbon' };
   await setup(store, <Compose />);
+  await screen.findByText('Post');
 
-  fireEvent.press(screen.getByText('Post'));
+  await fireEvent.press(screen.getByText('Post'));
   await flush();
-  expect(screen.getByText(/Say which place this is about/)).toBeTruthy();
+  expect(await screen.findByText(/Say which place this is about/)).toBeTruthy();
 
-  fireEvent.changeText(screen.getByLabelText('Search places'), 'belem tow');
+  await fireEvent.changeText(screen.getByLabelText('Search places'), 'belem tow');
   await flush();
-  fireEvent.press(screen.getByText(/Belém Tower/));
-  fireEvent.press(screen.getByLabelText('4 stars'));
-  fireEvent.changeText(screen.getByLabelText('Your review'), 'Go right at opening, the line gets long.');
-  fireEvent.press(screen.getByText('Post'));
+  await fireEvent.press(screen.getByText(/Belém Tower/));
+  await fireEvent.press(screen.getByLabelText('4 stars'));
+  await fireEvent.changeText(screen.getByLabelText('Your review'), 'Go right at opening, the line gets long.');
+  await fireEvent.press(screen.getByText('Post'));
   for (let i = 0; i < 3; i++) await flush();
 
   expect(router.back).toHaveBeenCalled();

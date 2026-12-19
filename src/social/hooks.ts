@@ -5,7 +5,7 @@ import { destinationCatalog, loadDestinationData } from '../data/sources';
 import { useSocial } from './SocialContext';
 import type { Post } from './types';
 
-/** All posts for a city, with the actions on them. Changes show at once and roll back if saving fails. */
+/** All posts for a city (call `reload` to fetch them), with the actions on them. Changes show at once and roll back if saving fails. */
 export function useCityFeed(cityId: string | undefined) {
   const { store, me, ready } = useSocial();
   const [posts, setPosts] = useState<Post[]>([]);
@@ -29,13 +29,13 @@ export function useCityFeed(cityId: string | undefined) {
     }
   }, [cityId, ready, store]);
 
+  // Screens call `reload` when they come into focus (first show included), so a new post shows on return.
   useEffect(() => {
     live.current = true;
-    reload();
     return () => {
       live.current = false;
     };
-  }, [reload]);
+  }, []);
 
   const replace = (p: Post | undefined) => p && setPosts((list) => list.map((x) => (x.id === p.id ? p : x)));
 

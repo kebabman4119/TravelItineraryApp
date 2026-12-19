@@ -1,3 +1,37 @@
+# Wayside Local (social feed version)
+
+> **This branch is a separate app.** It reuses the travel itinerary app's city and place data, but its screens are a shared feed, not a trip planner. Keep it on its own branch; don't merge it into `main`.
+
+Travelers and creators go to a spot in a city and post:
+
+- **Review**: 1 to 5 stars and a written opinion.
+- **Snapshot**: a photo and a one-line take.
+- **Happening now**: what's going on right now (a street show, a long line, a great sunset). It shows as live for 1, 3 or 8 hours.
+
+Anyone in that city scrolls the feed: **Latest**, **Most helpful** (helpful votes, gently weighted by age), or **Happening now**. "Places people are talking about" sits on top, and each place has its own page with its average stars and every post about it. Posts can be about a place from the city list or any spot you type in.
+
+**Safety and moderation:** anyone can report a post. It's hidden for them at once, and for everyone after 3 reports (its author still sees it). People can delete their own posts. Photos are shrunk and re-saved before upload, which strips hidden photo data such as GPS location. The server allows at most 20 posts per person per hour.
+
+### Run it
+
+Same as below (`npm install`, `npx expo start --web`). With no Supabase settings, it runs in **preview mode**: posts stay on that device.
+
+### Switch on the shared feed (Supabase free tier)
+
+1. Make a free project at https://supabase.com (no card needed).
+2. In **SQL Editor**, paste all of [`supabase/schema.sql`](supabase/schema.sql) and press **Run**. It creates the tables, the access rules, the report counter, the rate limit and the `post-photos` bucket.
+3. In **Authentication > Sign In / Providers**, turn on **Allow anonymous sign-ins** (people pick a display name, no email needed).
+4. In **Project Settings > API**, copy the **Project URL** and the **anon public** key into `.env`:
+   ```
+   EXPO_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+   ```
+5. Restart `npx expo start`. The "Preview mode" note on the first screen disappears once it's connected.
+
+Code: screens in `app/` (`index`, `city/[id]`, `place`, `compose`), feed logic in `src/social/` (`feed.ts` rules, `localStore.ts` on-device, `supabaseStore.ts` shared, `photo.ts`).
+
+---
+
 # Travel Itinerary App (MVP)
 
 A mobile app for travelers with a few free hours and no plans (a layover, a cruise port stop, a free afternoon). Search for almost any city, say how long you have, swipe through nearby attractions, and get a timed, walkable itinerary.

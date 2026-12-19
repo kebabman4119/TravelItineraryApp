@@ -1,5 +1,5 @@
 /** One place: what it is (from the city data), its average stars, and every post about it. */
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, StyleSheet, View } from 'react-native';
 
@@ -57,7 +57,6 @@ export default function Place() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Stack.Screen options={{ title }} />
       <FlatList
         data={list}
         keyExtractor={(p) => p.id}
