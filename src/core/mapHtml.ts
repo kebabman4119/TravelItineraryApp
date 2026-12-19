@@ -7,8 +7,10 @@
  *
  * Drawn layers:
  *  - every neighborhood, filled by caution color (stronger if the route passes through it)
- *  - the route: walking legs solid (following streets when a street route is loaded), transit/taxi legs dashed
- *  - numbered stop markers, a start marker and (with a deadline) a return marker
+ *  - the route: walking legs solid (following streets when a street route is loaded), real transit rides
+ *    as a thick purple line through their stops, transit/taxi estimates dashed
+ *  - numbered stop markers, a start marker, (with a deadline) a return marker, and for each real ride a
+ *    small marker where to get on (vehicle icon) and where to get off
  *
  * Offline: if MapLibre or the basemap can't load (no signal), the page draws
  * the same route, stops and neighborhoods as a simple street-less map from the
@@ -19,7 +21,11 @@
  * edit without reloading the page (no blank flash, zoom kept).
  */
 import { endPointOf } from './endPoint';
-import type { Attraction, CautionLevel, Itinerary, LatLng, NeighborhoodFeature } from './types';
+import { modeWord, rideTitle, VEHICLE_INFO } from './transitRides';
+import type { Attraction, CautionLevel, Itinerary, LatLng, NeighborhoodFeature, RouteLeg } from './types';
+
+/** Color of real transit rides, on the map and the schedule. */
+export const RIDE_COLOR = '#7B3FA0';
 
 export const MAPLIBRE_VERSION = '5.24.1';
 export const MAPLIBRE_JS = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.js`;
@@ -37,13 +43,14 @@ export interface MapPoint {
   name: string;
   time?: string;
   location: LatLng;
-  kind: 'start' | 'stop' | 'return';
+  /** 'board' / 'alight': where to get on and off a real transit ride. */
+  kind: 'start' | 'stop' | 'return' | 'board' | 'alight';
 }
 
 export interface MapData {
   points: MapPoint[];
   /** One entry per leg: its path (with detour points) and mode. */
-  legs: { path: LatLng[]; mode: 'walk' | 'transit' | 'taxi' }[];
+  legs: { path: LatLng[]; mode: 'walk' | 'transit' | 'taxi'; /** A real line (drawn solid), not an estimate. */ line?: boolean }[];
   neighborhoods: {
     type: 'FeatureCollection';
     features: {
@@ -87,10 +94,32 @@ export function itineraryMapData(
   let prev = s.startPoint;
   const onRoute = new Set<string>();
 
+  // A real ride is drawn as walk, line, walk, with markers where to get on and off
+  // (listed before the stops, so stop numbers draw on top of them).
+  const ridePoints: MapPoint[] = [];
+  const addLeg = (leg: RouteLeg, to: LatLng) => {
+    const r = leg.ride;
+    if (!r) {
+      legs.push({ path: leg.geometry ?? [prev, ...(leg.waypoints ?? []), to], mode: leg.mode });
+      return;
+    }
+    legs.push({ path: [r.path[0], r.board], mode: 'walk' });
+    legs.push({ path: r.path.slice(1, -1), mode: 'transit', line: true });
+    legs.push({ path: [r.alight, r.path[r.path.length - 1]], mode: 'walk' });
+    const icon = VEHICLE_INFO[r.vehicle].icon;
+    ridePoints.push({ label: icon, name: `Get on at ${r.boardName}: ${rideTitle(r).slice(icon.length + 1)}`, location: r.board, kind: 'board' });
+    ridePoints.push({
+      label: '⤓',
+      name: `Get off the ${modeWord(r).toLowerCase()} at ${r.alightName} (${r.stopCount} stop${r.stopCount > 1 ? 's' : ''})`,
+      location: r.alight,
+      kind: 'alight',
+    });
+  };
+
   plan.stops.forEach((st, i) => {
     const a = byId.get(st.attractionId);
     if (!a) return;
-    legs.push({ path: st.legIn.geometry ?? [prev, ...(st.legIn.waypoints ?? []), a.location], mode: st.legIn.mode });
+    addLeg(st.legIn, a.location);
     st.legIn.viaNeighborhoodIds?.forEach((id) => onRoute.add(id));
     if (a.neighborhoodId) onRoute.add(a.neighborhoodId);
     points.push({ label: String(i + 1), name: a.name, time: st.start, location: a.location, kind: 'stop' });
@@ -98,14 +127,14 @@ export function itineraryMapData(
   });
   const end = endPointOf(s);
   if (plan.returnLeg && end) {
-    legs.push({ path: plan.returnLeg.geometry ?? [prev, ...(plan.returnLeg.waypoints ?? []), end.location], mode: plan.returnLeg.mode });
+    addLeg(plan.returnLeg, end.location);
     plan.returnLeg.viaNeighborhoodIds?.forEach((id) => onRoute.add(id));
     // Back at the start: the S marker already sits there, so no second marker on top of it.
     if (end.kind === 'deadline') points.push({ label: '⚑', name: end.name, time: plan.endsAt, location: end.location, kind: 'return' });
   }
 
   return {
-    points,
+    points: [points[0], ...ridePoints, ...points.slice(1)],
     legs,
     neighborhoods: {
       type: 'FeatureCollection',
@@ -167,6 +196,8 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
          text-align: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: pointer; }
   .pin.start { background: #16202A; }
   .pin.return { background: #7E57C2; }
+  .pin.board, .pin.alight { width: 22px; height: 22px; border-radius: 11px; background: #fff; color: ${RIDE_COLOR};
+    border: 2px solid ${RIDE_COLOR}; font: 700 12px/20px system-ui, sans-serif; }
   .legend { position: absolute; left: 8px; top: 8px; background: rgba(255,255,255,.92); border-radius: 8px; padding: 6px 8px;
             font-size: 11px; color: #16202A; box-shadow: 0 1px 4px rgba(0,0,0,.2); z-index: 3; }
   .legend span { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 8px; vertical-align: -1px; }
@@ -188,7 +219,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
 <div id="map"></div>
 <div id="offline"></div>
 <div id="info" class="info" role="dialog"></div>
-<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;┅ transit/taxi</div>
+<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;<b style="color:${RIDE_COLOR}">━</b> transit line &nbsp;┅ transit/taxi estimate</div>
 <script src="${MAPLIBRE_JS}"></script>
 <script>
 (function () {
@@ -197,6 +228,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   var TILES = ${safeJson(src.tileUrl ?? '')};
   var MSG = ${safeJson(MAP_MESSAGE_TYPE)};
   var READY = ${safeJson(MAP_READY_TYPE)};
+  var RIDE = ${safeJson(RIDE_COLOR)};
   function signalReady() {
     var m = JSON.stringify({ type: READY });
     try {
@@ -287,9 +319,9 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     });
     d.legs.forEach(function (l) {
       var pts = l.path.map(function (q) { return X(q.lng).toFixed(1) + ',' + Y(q.lat).toFixed(1); }).join(' ');
-      if (l.mode === 'walk') el('polyline', { points: pts, fill: 'none', stroke: '#fff', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-      el('polyline', { points: pts, fill: 'none', stroke: '#1565C0', 'stroke-width': l.mode === 'walk' ? 4 : 3,
-        'stroke-dasharray': l.mode === 'walk' ? '' : '6 6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      if (l.mode === 'walk' || l.line) el('polyline', { points: pts, fill: 'none', stroke: '#fff', 'stroke-width': l.line ? 8 : 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      el('polyline', { points: pts, fill: 'none', stroke: l.line ? RIDE : '#1565C0', 'stroke-width': l.line ? 5 : l.mode === 'walk' ? 4 : 3,
+        'stroke-dasharray': l.mode === 'walk' || l.line ? '' : '6 6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
     });
     d.neighborhoods.features.forEach(function (f) {
       if (!f.properties.onRoute) return;
@@ -302,9 +334,10 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     d.points.forEach(function (p) {
       var g = el('g', {});
       g.style.cursor = 'pointer';
-      el('circle', { cx: X(p.location.lng), cy: Y(p.location.lat), r: 13, stroke: '#fff', 'stroke-width': 2,
-        fill: p.kind === 'start' ? '#16202A' : p.kind === 'return' ? '#7E57C2' : '#0B6E4F' }, g);
-      var t = el('text', { x: X(p.location.lng), y: Y(p.location.lat) + 4.5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: '#fff' }, g);
+      var small = p.kind === 'board' || p.kind === 'alight';
+      el('circle', { cx: X(p.location.lng), cy: Y(p.location.lat), r: small ? 10 : 13, stroke: small ? RIDE : '#fff', 'stroke-width': 2,
+        fill: small ? '#fff' : p.kind === 'start' ? '#16202A' : p.kind === 'return' ? '#7E57C2' : '#0B6E4F' }, g);
+      var t = el('text', { x: X(p.location.lng), y: Y(p.location.lat) + 4.5, 'text-anchor': 'middle', 'font-size': small ? 11 : 13, 'font-weight': 700, fill: small ? RIDE : '#fff' }, g);
       t.textContent = p.label;
       g.addEventListener('click', function () { showStop(p); });
     });
@@ -386,7 +419,8 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   function glUpdate(d, refit) {
     map.getSource('areas').setData(d.neighborhoods);
     map.getSource('walk').setData(lines(d.legs.filter(function (l) { return l.mode === 'walk'; })));
-    map.getSource('ride').setData(lines(d.legs.filter(function (l) { return l.mode !== 'walk'; })));
+    map.getSource('ride').setData(lines(d.legs.filter(function (l) { return l.mode !== 'walk' && !l.line; })));
+    map.getSource('line').setData(lines(d.legs.filter(function (l) { return l.line; })));
     markers.forEach(function (m) { m.remove(); });
     markers = [];
     // Name labels for the neighborhoods the route passes through.
@@ -442,6 +476,11 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
       paint: { 'line-color': '#1565C0', 'line-width': 4 } });
     map.addLayer({ id: 'ride', type: 'line', source: 'ride', layout: { 'line-cap': 'round' },
       paint: { 'line-color': '#1565C0', 'line-width': 3, 'line-dasharray': [2, 2] } });
+    map.addSource('line', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'line-casing', type: 'line', source: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 8 } });
+    map.addLayer({ id: 'line', type: 'line', source: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': RIDE, 'line-width': 5 } });
     map.on('click', 'areas-fill', function (e) {
       var f = e.features && e.features[0];
       if (f) showInfo(f.properties);
