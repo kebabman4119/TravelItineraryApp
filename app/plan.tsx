@@ -77,7 +77,7 @@ export default function Plan() {
   // Stops whose edit tools (earlier, later, swap, remove) are showing. Hidden by default to keep each stop calm.
   const [editing, setEditing] = useState<string[]>([]);
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((i) => i !== id) : [...list, id]);
-  const [includeMoney, setIncludeMoney] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   if (!trip.ready || (settings && !data)) {
     return (
@@ -126,22 +126,27 @@ export default function Plan() {
         <Stat icon="sunset" label="Sunset" value={fromMinutes(plan.sunsetMinutes)} />
       </View>
       <View style={styles.actions}>
-        <SmallButton icon="wallet" title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
-        <SmallButton icon="ticket" title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
         <SmallButton
           icon="share"
           title={Platform.OS === 'web' ? 'Save to share' : 'Share'}
           a11y={Platform.OS === 'web' ? 'Save a page you can share' : 'Share plan'}
           onPress={async () => {
-            const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras, includeMoney });
+            const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras });
             setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason, false);
           }}
         />
+        <SmallButton
+          icon={moreOpen ? 'chevron-up' : 'chevron-down'}
+          title="More"
+          a11y={moreOpen ? 'Hide budget and reservations' : 'More: budget and reservations'}
+          onPress={() => setMoreOpen((v) => !v)}
+        />
       </View>
-      {ex.extras.expenses.length ? (
-        <Pressable onPress={() => setIncludeMoney((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: includeMoney }} style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
-          <Text style={styles.checkText}>{includeMoney ? '☑' : '☐'} Include who owes whom when sharing</Text>
-        </Pressable>
+      {moreOpen ? (
+        <View style={styles.actions}>
+          <SmallButton icon="wallet" title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
+          <SmallButton icon="ticket" title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
+        </View>
       ) : null}
       {trip.manualOrder ? (
         <View style={styles.orderBar}>
@@ -188,20 +193,7 @@ export default function Plan() {
           <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
           <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
           <TransitRideNote status={transit.status} plan={plan} onRetry={transit.retry} />
-          <View style={styles.gmRow}>
-            {googleMapsLinks(plan, byId).map((l) => (
-              <Pressable
-                key={l.url}
-                onPress={() => Linking.openURL(l.url)}
-                accessibilityRole="link"
-                accessibilityLabel={`Open in Google Maps: ${l.label}`}
-                style={(state) => [styles.gmBtn, focusRing(state)]}
-              >
-                <Icon name="navigation" size={15} color="#fff" style={{ marginRight: 6 }} />
-                <Text style={styles.gmText}>Open in Google Maps{l.label === 'Whole route' ? '' : ` (${l.label})`} ↗</Text>
-              </Pressable>
-            ))}
-          </View>
+          <GoogleMapsButton links={googleMapsLinks(plan, byId)} />
           <Text style={styles.small}>
             Google Maps gives turn-by-turn directions but doesn't know about flagged areas, so its route may differ from ours.
           </Text>
@@ -657,6 +649,45 @@ function walkSummary(plan: { stops: { legIn: RouteLeg }[]; returnLeg?: RouteLeg 
   return `${km.toFixed(1)} km · ${formatDuration(min)}${rides ? ` + ${rides} ride${rides > 1 ? 's' : ''}` : ''}`;
 }
 
+/**
+ * One "Open in Google Maps" button. Google takes about 10 points per link, so a long day
+ * needs more than one; the first part is the button and the rest are small links under it.
+ */
+function GoogleMapsButton({ links }: { links: { url: string; label: string }[] }) {
+  if (!links.length) return null;
+  const [first, ...rest] = links;
+  return (
+    <View style={styles.gmRow}>
+      <Pressable
+        onPress={() => Linking.openURL(first.url)}
+        accessibilityRole="link"
+        accessibilityLabel={`Open in Google Maps: ${first.label}`}
+        style={(state) => [styles.gmBtn, focusRing(state)]}
+      >
+        <Icon name="navigation" size={15} color="#fff" style={{ marginRight: 6 }} />
+        <Text style={styles.gmText}>Open route in Google Maps ↗</Text>
+      </Pressable>
+      {rest.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Text style={styles.small}>Long day, so Google splits it: </Text>
+          {[first, ...rest].map((l) => (
+            <Pressable
+              key={l.url}
+              onPress={() => Linking.openURL(l.url)}
+              accessibilityRole="link"
+              accessibilityLabel={`Open in Google Maps: ${l.label}`}
+              hitSlop={8}
+              style={(state) => [{ minHeight: 32, justifyContent: 'center', marginRight: 12 }, focusRing(state)]}
+            >
+              <Text style={styles.orderLink}>{l.label} ↗</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function SmallButton({ title, onPress, a11y, icon }: { title: string; onPress: () => void; a11y?: string; icon?: IconName }) {
   return (
     <Pressable
@@ -673,7 +704,6 @@ function SmallButton({ title, onPress, a11y, icon }: { title: string; onPress: (
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, gap: space.sm },
-  checkText: { color: colors.text, fontSize: 13 },
   stats: { flexDirection: 'row', marginTop: space.xs, gap: space.sm },
   stat: { flex: 1, padding: space.md, backgroundColor: colors.surface, borderRadius: radius.md },
   statLabel: { fontSize: 11, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8 },
@@ -703,8 +733,8 @@ const styles = StyleSheet.create({
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
   current: { backgroundColor: colors.successBg, borderRadius: radius.lg, marginLeft: -6, paddingLeft: 6, paddingRight: 6 },
   nowTag: { fontSize: 11, fontWeight: '800', color: colors.primary },
-  gmRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
-  gmBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.mapsBlue, borderRadius: radius.md, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, marginRight: 8, marginBottom: 6 },
+  gmRow: { marginTop: 8 },
+  gmBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.mapsBlue, borderRadius: radius.md, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, marginBottom: 6, alignSelf: 'flex-start' },
   gmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   leg: { flexDirection: 'row', paddingLeft: 50 },
   legLine: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: '#D3C6B6', marginLeft: 15, marginRight: 17, minHeight: 34 },
