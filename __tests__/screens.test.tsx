@@ -173,6 +173,17 @@ describe('Caution badge', () => {
     expect(screen.getByText('Pickpockets on trams.')).toBeTruthy();
     expect(screen.getByText(/Source: Gov/)).toBeTruthy();
   });
+
+  it('tells "checked, no warnings" apart from "never checked"', async () => {
+    const user = userEvent.setup();
+    const checked = { ...props, cautionLevel: 'unknown', visitorStatus: 'unknown', cautionReason: 'No warnings name this area.', statusNote: "Checked Wikivoyage. Not being mentioned doesn't mean risk-free." };
+    await render(<CautionBadge neighborhood={checked} />);
+    expect(screen.getByText('No area warnings found')).toBeTruthy();
+    await user.press(screen.getByRole('button'));
+    expect(screen.getByText(/doesn't mean risk-free/)).toBeTruthy();
+    await render(<CautionBadge neighborhood={{ ...checked, statusSources: [] }} />);
+    expect(screen.getByText('Caution unknown')).toBeTruthy();
+  });
 });
 
 describe('New search button', () => {

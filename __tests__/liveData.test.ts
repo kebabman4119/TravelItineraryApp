@@ -306,6 +306,11 @@ function fakeNetwork(opts: { overpassDown?: boolean; firstServer?: 'down' | 'htm
       const wantPresets = body.includes('aerodrome');
       return ok({ elements: PLACES.filter((e) => (wantFood ? isFood(e) : wantPresets ? isPreset(e) : !isFood(e) && !isPreset(e))) });
     }
+    if (url.includes('wikivoyage')) {
+      const q = new URL(url).searchParams;
+      if (q.get('list') === 'geosearch') return ok({ query: { geosearch: [{ title: 'Porto' }, { title: 'Vila Nova de Gaia' }] } });
+      return ok({ query: { pages: [{ title: 'Porto', revisions: [{ slots: { main: { content: PORTO_GUIDE } } }] }] } });
+    }
     if (url.includes('wikidata')) return ok({ entities: { Q1: { sitelinks: { enwiki: { title: 'Serralves' } } } } });
     if (url.includes('wikipedia')) {
       const titles = new URL(url).searchParams.get('titles')!.split('|');
@@ -317,6 +322,13 @@ function fakeNetwork(opts: { overpassDown?: boolean; firstServer?: 'down' | 'htm
 }
 
 const PORTO: CityResult = parseSearch(NOMINATIM)[0];
+const PORTO_GUIDE = `==Stay safe==
+Porto is generally a safe city.
+
+Take care in the alleys of Ribeira late at night, where pickpockets work the crowds.
+
+==Connect==
+Wi-fi.`;
 
 describe('loading a live city', () => {
   beforeEach(() => {
@@ -342,7 +354,7 @@ describe('loading a live city', () => {
     });
     expect(b.attractions.some((a) => a.name === 'Tasca Velha')).toBe(false);
     expect(b.neighborhoods.features).toEqual([]);
-    expect(b.pending).toEqual(['food', 'areas']);
+    expect(b.pending).toEqual(['food', 'areas', 'safety']);
     expect(steps.length).toBeGreaterThanOrEqual(2);
     expect(calls.filter((c) => c.includes(':')).slice(0, 2).sort()).toEqual(['ovp.dresel.systems:presets', 'ovp.dresel.systems:sights']);
 
@@ -356,6 +368,13 @@ describe('loading a live city', () => {
     expect(b.attractions.every((a) => data.attractions.some((x) => x.id === a.id))).toBe(true);
     expect(data.neighborhoods.features.find((f) => f.properties.name === 'Ribeira')!.properties.description).toContain('Ribeira (Porto)');
     expect(data.attractions.some((a) => a.neighborhoodId === 'osm-r1407:a101')).toBe(true);
+    // Caution from the travel guide: the named area is quoted and cited; the rest say what was checked.
+    const ribeira = data.neighborhoods.features.find((f) => f.properties.name === 'Ribeira')!.properties;
+    expect(ribeira).toMatchObject({ cautionLevel: 'elevated', visitorStatus: 'fine' });
+    expect(ribeira.statusSources[0].url).toBe('https://en.wikivoyage.org/wiki/Porto#Stay_safe');
+    const other = data.neighborhoods.features.find((f) => f.properties.name !== 'Ribeira')!.properties;
+    expect(other.cautionLevel).toBe('unknown');
+    expect(other.cautionReason).toContain('City-wide: "Porto is generally a safe city."');
     const saved = (await require('@react-native-async-storage/async-storage').getItem('travel-itinerary:v1:live:city:osm-r1407')) as string;
     expect(JSON.parse(saved).pending).toEqual([]);
     expect(calls.filter((c) => c.includes(':')).slice(2).sort()).toEqual(['ovp.dresel.systems:areas', 'ovp.dresel.systems:food', 'ovp.dresel.systems:geom']);
@@ -383,7 +402,9 @@ describe('loading a live city', () => {
     const liked = data.attractions.slice(0, 6).map((a) => a.id);
     const accounted = new Set([...plan.stops.map((st) => st.attractionId), ...plan.didNotFit.map((d) => d.attractionId)]);
     expect(liked.every((id) => accounted.has(id))).toBe(true);
-    expect(plan.warnings.some((w) => w.code === 'elevated-caution-on-route')).toBe(false);
+    // The guide's warning about Ribeira now shows up when the day walks through it (routing itself is unchanged).
+    const touched = plan.stops.some((st) => st.legIn.viaNeighborhoodIds?.includes('osm-r1407:a101') || data.attractions.find((a) => a.id === st.attractionId)?.neighborhoodId === 'osm-r1407:a101');
+    expect(plan.warnings.some((w) => w.code === 'elevated-caution-on-route')).toBe(touched || !!plan.returnLeg?.viaNeighborhoodIds?.includes('osm-r1407:a101'));
 
     // Second time: no network at all (once the background photo lookups are done).
     await waitForPhotos('osm-r1407');

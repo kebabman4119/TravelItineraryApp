@@ -62,6 +62,8 @@ export interface MapData {
         description: string;
         highlights: string;
         caution: CautionLevel;
+        /** Sources were checked and name no concern for this area. */
+        checked: boolean;
         color: string;
         onRoute: boolean;
         reason: string;
@@ -75,6 +77,10 @@ export interface MapData {
 
 /** Pure: turns an itinerary into the data the map page draws. */
 function areaNote(p: NeighborhoodFeature['properties'], sampleData: boolean): string {
+  if (p.cautionLevel === 'unknown' && p.statusSources.length) {
+    const s = p.statusSources[0];
+    return `Checked: ${s.publisher}, ${s.title}. No warning names this area; that doesn't mean risk-free. Use your own judgment.`;
+  }
   if (p.cautionLevel === 'unknown' || !p.statusSources.length) {
     return 'No safety source has been checked for this area. Conditions change; check local advice and use your own judgment.';
   }
@@ -167,6 +173,7 @@ export function itineraryMapData(
             .map((a) => a.name)
             .join(' · '),
           caution: f.properties.cautionLevel,
+          checked: f.properties.cautionLevel === 'unknown' && f.properties.statusSources.length > 0,
           color: CAUTION_COLORS[f.properties.cautionLevel],
           onRoute: onRoute.has(f.properties.id),
           reason: f.properties.cautionReason,
@@ -274,7 +281,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   }
 
   function showInfo(p) {
-    var label = { low: 'Low caution', elevated: 'Elevated caution', high: 'High caution', unknown: 'Caution unknown' }[p.caution];
+    var label = p.checked ? 'No area warnings found' : { low: 'Low caution', elevated: 'Elevated caution', high: 'High caution', unknown: 'Caution unknown' }[p.caution];
     var el = document.createElement('div');
     el.className = 'area-pop';
     function add(tag, cls, text) { if (!text) return; var n = document.createElement(tag); if (cls) n.className = cls; n.textContent = text; el.appendChild(n); }
