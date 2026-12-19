@@ -43,7 +43,7 @@ export const MEDIA_TUNING = {
   retryAfterDays: 30,
   /** Most places looked up per city per session. */
   maxLookups: 160,
-  parallel: 4,
+  parallel: 2,
   /** Swap results into the deck after this many places. */
   emitEvery: 8,
   /** Wikivoyage guide pages read per city (the city and nearby districts). */
