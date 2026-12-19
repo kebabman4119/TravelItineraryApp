@@ -129,12 +129,9 @@ export default function Setup() {
       if (diff >= 0) {
         const byName = (name?: string) => destination.presetPoints.find((p) => p.name === name) ?? center;
         const wasPreset = destination.presetPoints.some((p) => p.name === saved.startPointName);
-        if (wasPreset) setStartPointId(byName(saved.startPointName)?.id);
-        else {
-          // The saved start was an address the user searched for: bring it back as a chip.
-          setCustomStart(customPoint(CUSTOM_START_ID, { name: saved.startPointName, location: saved.startPoint }));
-          setStartPointId(CUSTOM_START_ID);
-        }
+        // The start is never chosen for you; a searched address from last time comes back as a chip to tap.
+        setStartPointId(undefined);
+        if (!wasPreset) setCustomStart(customPoint(CUSTOM_START_ID, { name: saved.startPointName, location: saved.startPoint }));
         setDayOffset(diff);
         setStartTime(saved.startTime);
         setEndTime(saved.endTime);
@@ -154,7 +151,7 @@ export default function Setup() {
     }
     setCustomStart(undefined);
     setCustomReturn(undefined);
-    setStartPointId(center?.id);
+    setStartPointId(undefined); // you choose where you start: a preset place or your own address
     setReturnPointId(center?.id);
     // Default to "now" there; in the middle of the night, suggest 09:00 instead
     // (today if it's early morning, tomorrow if it's late evening).
@@ -281,7 +278,7 @@ export default function Setup() {
         </Notice>
       ) : null}
       <PrimaryButton
-        title={busy ? 'Loading…' : confirmClear ? 'Yes, start over' : loadError ? 'Try again' : 'Next: your interests'}
+        title={busy ? 'Loading…' : !startPoint ? 'Choose a starting point' : confirmClear ? 'Yes, start over' : loadError ? 'Try again' : 'Next: your interests'}
         onPress={submit}
         disabled={!valid || busy}
       />
@@ -346,7 +343,7 @@ export default function Setup() {
 
       {destination ? (
         <>
-          <Field label="Starting from">
+          <Field label="Starting from" hint={startPoint ? undefined : 'Pick a place below or search for your own address.'}>
             <Row>
               {startChoices.map((p) => (
                 <Chip key={p.id} label={p.id === CUSTOM_START_ID ? `📍 ${p.name}` : p.name} selected={p.id === startPointId} onPress={() => setStartPointId(p.id)} />

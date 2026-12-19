@@ -99,6 +99,9 @@ describe('Setup screen', () => {
     const user = userEvent.setup();
     await render(wrap(<Setup />));
     await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    // No start point is chosen for you: the main button asks for one first.
+    expect(await screen.findByText('Choose a starting point')).toBeTruthy();
+    await user.press(await screen.findByText('Rossio Square (center)'));
     (loadDestinationData as jest.Mock).mockRejectedValue(new Error('no signal'));
     await user.press(await screen.findByText('Next: your interests'));
     expect(await screen.findByText(/Couldn't load Lisbon: no signal/)).toBeTruthy();
@@ -116,6 +119,7 @@ describe('Setup screen', () => {
 
     // The saved trip is for another date, so starting from this form is a different day.
     await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    await user.press(await screen.findByText('Rossio Square (center)'));
     await user.press(await screen.findByText('Next: your interests'));
     expect(await screen.findByText(/clears your 5 liked places/)).toBeTruthy();
     expect(router.push).toHaveBeenCalledTimes(1);
