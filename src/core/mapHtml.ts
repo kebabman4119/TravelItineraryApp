@@ -436,11 +436,10 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
       var el = document.createElement('div');
       el.className = 'pin ' + p.kind;
       el.textContent = p.label;
-      var pop = document.createElement('div');
-      var b = document.createElement('b'); b.textContent = p.name; pop.appendChild(b);
-      if (p.time) { var t = document.createElement('div'); t.textContent = p.time; pop.appendChild(t); }
-      markers.push(new maplibregl.Marker({ element: el }).setLngLat([p.location.lng, p.location.lat])
-        .setPopup(new maplibregl.Popup({ offset: 16, closeButton: false }).setDOMContent(pop)).addTo(map));
+      // Keep the click on the stop: without stopPropagation the map also sees it and opens the
+      // neighborhood underneath, whose panel then covers the stop.
+      el.addEventListener('click', function (e) { e.stopPropagation(); showStop(p); });
+      markers.push(new maplibregl.Marker({ element: el }).setLngLat([p.location.lng, p.location.lat]).addTo(map));
     });
     if (refit) {
       // Only move the view if the new route doesn't fit in it.
