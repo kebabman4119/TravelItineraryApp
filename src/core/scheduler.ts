@@ -14,7 +14,7 @@
  * tagged interesting count a little cheaper, so routes lean through them.
  */
 import { pointInArea } from './geo';
-import { openIntervals } from './hours';
+import { openIntervals, type Interval } from './hours';
 import { estimateLeg, type RouteOptions } from './routing';
 import { applyStreetRoute, streetKey, type StreetLeg } from './streetRoutes';
 import { DUSK_MINUTES, eligibleForTrip, scoreAttraction, scoreContextFrom, walkingKm } from './scoring';
@@ -120,10 +120,18 @@ export function buildItinerary(input: PlanInput): Itinerary {
   // --- Legs, cached --------------------------------------------------------
   const pointOf = (id: string): LatLng =>
     id === START ? s.startPoint : id === RETURN ? s.deadline!.returnPoint : byId.get(id)!.location;
-  const legCache = new Map<string, RouteLeg>();
+  // Legs are cached by (from, to, day/night). Ids map to small numbers so the
+  // hot loops below don't build string keys.
+  const legCache = new Map<number, RouteLeg>();
+  const idIndex = new Map<string, number>();
+  const indexOf = (id: string) => {
+    let i = idIndex.get(id);
+    if (i === undefined) idIndex.set(id, (i = idIndex.size));
+    return i;
+  };
   const leg = (from: string, to: string, minute: number): RouteLeg => {
     const night = minute >= sunset || minute < 6 * 60;
-    const key = `${from}>${to}>${night ? 'n' : 'd'}`;
+    const key = (indexOf(from) * 65_536 + indexOf(to)) * 2 + (night ? 1 : 0);
     let l = legCache.get(key);
     if (!l) {
       const opts: RouteOptions = {
@@ -137,6 +145,14 @@ export function buildItinerary(input: PlanInput): Itinerary {
       legCache.set(key, l);
     }
     return l;
+  };
+
+  // Opening intervals depend only on the place and the date: work them out once.
+  const intervalCache = new Map<string, Interval[]>();
+  const intervalsOf = (a: Attraction) => {
+    let iv = intervalCache.get(a.id);
+    if (!iv) intervalCache.set(a.id, (iv = openIntervals(a.hours, s.date)));
+    return iv;
   };
 
   // Prefer walks through neighborhoods tagged interesting (only affects ordering, not times).
@@ -173,7 +189,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
       const visit = isMeal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
 
       let start = arrive;
-      const iv = openIntervals(a.hours, s.date).find((i) => Math.max(arrive, i.start) + visit <= i.end);
+      const iv = intervalsOf(a).find((i) => Math.max(arrive, i.start) + visit <= i.end);
       if (iv) start = Math.max(arrive, iv.start);
       else {
         hard += 1; // closed on arrival and no later slot today
@@ -216,8 +232,51 @@ export function buildItinerary(input: PlanInput): Itinerary {
     return { stops, returnLeg, end, hardViolations: hard, blocked, noSlot, cost };
   };
 
+  /**
+   * The cost (and hard-violation count) `simulate` would give for `order` with
+   * the stretch order[i..j] reversed, without building any stops. Same
+   * arithmetic in the same order as `simulate`, so the numbers are identical;
+   * 2-opt only needs these, and builds the full result once at the end.
+   */
+  const simulateCost = (order: string[], mealId: string | undefined, i = 0, j = -1): number => {
+    let t = windowStart;
+    let prev = START;
+    let hard = 0;
+    let travel = 0;
+    let waiting = 0;
+    let soft = 0;
+    for (let k = 0; k < order.length; k++) {
+      const id = order[k >= i && k <= j ? i + j - k : k];
+      const a = byId.get(id)!;
+      const l = leg(prev, id, t);
+      if (l.blocked) hard += 1;
+      travel += legCost(l);
+      const arrive = t + l.durationMinutes;
+      const isMeal = id === mealId;
+      const visit = isMeal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
+      let start = arrive;
+      const iv = intervalsOf(a).find((x) => Math.max(arrive, x.start) + visit <= x.end);
+      if (iv) start = Math.max(arrive, iv.start);
+      else hard += 1;
+      waiting += start - arrive;
+      if (isMeal) soft += Math.max(0, Math.abs(start - mid) - SCHEDULER.mealToleranceMin) * 3;
+      t = start + visit;
+      prev = id;
+    }
+    let end = t;
+    if (s.deadline) {
+      const returnLeg = leg(prev, RETURN, t);
+      if (returnLeg.blocked) hard += 1;
+      travel += legCost(returnLeg);
+      end = t + returnLeg.durationMinutes;
+    }
+    const over = Math.max(0, end - windowEnd);
+    if (over > 0) hard += 1;
+    return travel + waiting * 0.5 + soft + hard * 1000 + over * 50;
+  };
+
   // --- Ordering: nearest neighbor + 2-opt ----------------------------------
-  const order = (ids: string[], mealId?: string): SimResult => {
+  const orderUncached = (ids: string[], mealId?: string): SimResult => {
     if (!ids.length) return simulate([], mealId);
     // Nearest neighbor by travel minutes from the start point.
     const remaining = [...ids];
@@ -238,23 +297,31 @@ export function buildItinerary(input: PlanInput): Itinerary {
     }
     // 2-opt: reverse segments while it lowers the cost.
     let best = nn;
-    let bestSim = simulate(best, mealId);
+    let bestCost = simulateCost(best, mealId);
     for (let pass = 0; pass < SCHEDULER.maxTwoOptPasses; pass++) {
       let improved = false;
       for (let i = 0; i < best.length - 1; i++) {
         for (let j = i + 1; j < best.length; j++) {
-          const cand = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
-          const sim = simulate(cand, mealId);
-          if (sim.cost < bestSim.cost - 1e-9) {
-            best = cand;
-            bestSim = sim;
+          const cost = simulateCost(best, mealId, i, j);
+          if (cost < bestCost - 1e-9) {
+            best = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
+            bestCost = cost;
             improved = true;
           }
         }
       }
       if (!improved) break;
     }
-    return bestSim;
+    return simulate(best, mealId);
+  };
+  // The same set of stops always orders the same way, so remember the answers
+  // (adding a place that doesn't fit asks twice: once to try, once for the reason).
+  const orderCache = new Map<string, SimResult>();
+  const order = (ids: string[], mealId?: string): SimResult => {
+    const key = `${mealId ?? ''}|${ids.join('|')}`;
+    let r = orderCache.get(key);
+    if (!r) orderCache.set(key, (r = orderUncached(ids, mealId)));
+    return r;
   };
 
   // --- Candidates ------------------------------------------------------------

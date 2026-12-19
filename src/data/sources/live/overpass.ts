@@ -98,29 +98,74 @@ export async function runOverpass(query: string, timeoutMs = 40_000): Promise<Os
   }
 }
 
-async function tryEachServer(query: string, timeoutMs: number, errors: string[]): Promise<OsmElement[] | undefined> {
-  for (const url of overpassServers()) {
-    try {
-      const json = await fetchJson<{ elements?: OsmElement[]; remark?: string }>(
-        url,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `data=${encodeURIComponent(query)}`,
-        },
-        timeoutMs,
-      );
-      // A server-side timeout comes back as 200 with a remark and no elements.
-      if (!json.elements?.length && json.remark && /timeout|out of memory|error/i.test(json.remark)) {
-        throw new Error(`${new URL(url).host} gave up (${json.remark.slice(0, 80)})`);
-      }
-      preferred = url;
-      return json.elements ?? [];
-    } catch (e) {
-      errors.push((e as Error).message);
-    }
+/**
+ * Hedged requests: the free servers often sit on a query for 30-40 s before
+ * answering. If the current one hasn't answered after `afterMs`, the next
+ * server is asked as well, and whichever answers first wins (the others are
+ * cancelled). A server that fails hands over at once, as before.
+ */
+export const OVERPASS_HEDGE = { afterMs: 12_000 };
+
+async function askServer(url: string, query: string, timeoutMs: number, signal: AbortSignal): Promise<OsmElement[]> {
+  const json = await fetchJson<{ elements?: OsmElement[]; remark?: string }>(
+    url,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `data=${encodeURIComponent(query)}`,
+      signal,
+    },
+    timeoutMs,
+  );
+  // A server-side timeout comes back as 200 with a remark and no elements.
+  if (!json.elements?.length && json.remark && /timeout|out of memory|error/i.test(json.remark)) {
+    throw new Error(`${new URL(url).host} gave up (${json.remark.slice(0, 80)})`);
   }
-  return undefined;
+  return json.elements ?? [];
+}
+
+function tryEachServer(query: string, timeoutMs: number, errors: string[]): Promise<OsmElement[] | undefined> {
+  const servers = overpassServers();
+  return new Promise((resolve) => {
+    let next = 0;
+    let running = 0;
+    let done = false;
+    let hedge: ReturnType<typeof setTimeout> | undefined;
+    const ctrls: AbortController[] = [];
+    const finish = (r: OsmElement[] | undefined) => {
+      if (done) return;
+      done = true;
+      clearTimeout(hedge);
+      ctrls.forEach((c) => c.abort());
+      resolve(r);
+    };
+    const launch = () => {
+      if (done) return;
+      clearTimeout(hedge);
+      if (next >= servers.length) {
+        if (!running) finish(undefined);
+        return;
+      }
+      const url = servers[next++];
+      const ctrl = new AbortController();
+      ctrls.push(ctrl);
+      running++;
+      if (next < servers.length) hedge = setTimeout(launch, OVERPASS_HEDGE.afterMs);
+      askServer(url, query, timeoutMs, ctrl.signal).then(
+        (elements) => {
+          preferred = url;
+          finish(elements);
+        },
+        (e: unknown) => {
+          running--;
+          if (done) return;
+          errors.push((e as Error).message);
+          launch();
+        },
+      );
+    };
+    launch();
+  });
 }
 
 // ---------- Attractions and preset points ----------
@@ -490,10 +535,10 @@ export function simplify(ring: Position[], tolerance: number): Position[] {
   while (stack.length) {
     const [s, e] = stack.pop()!;
     let maxD = 0, idx = -1;
-    const [x1, y1] = ring[s], [x2, y2] = ring[e];
+    const x1 = ring[s][0], y1 = ring[s][1], x2 = ring[e][0], y2 = ring[e][1];
     const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
     for (let i = s + 1; i < e; i++) {
-      const [x, y] = ring[i];
+      const x = ring[i][0], y = ring[i][1];
       const d = len === 0 ? Math.hypot(x - x1, y - y1) : Math.abs(dy * x - dx * y + x2 * y1 - y2 * x1) / len;
       if (d > maxD) { maxD = d; idx = i; }
     }
