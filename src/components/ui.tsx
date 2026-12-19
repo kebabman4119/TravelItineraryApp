@@ -3,7 +3,7 @@
  * Screen, built on the theme tokens, so touch targets, focus rings and spacing
  * are the same on every screen.
  */
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -292,17 +292,25 @@ export function Screen({
   overlay,
   footer,
   contentStyle,
+  scrollToTopKey,
 }: {
   children: ReactNode;
   overlay?: ReactNode;
   footer?: ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
+  /** When this changes, the page scrolls back to the top. */
+  scrollToTopKey?: string;
 }) {
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (scrollToTopKey) scroller.current?.scrollTo({ y: 0, animated: true });
+  }, [scrollToTopKey]);
   // The context (not the hook) so a screen still renders where no provider is mounted, as in tests.
   const insets = useContext(SafeAreaInsetsContext) ?? { bottom: 0 };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
+        ref={scroller}
         style={{ flex: 1 }}
         contentContainerStyle={[styles.screenContent, footer ? { paddingBottom: space.xl } : null, contentStyle]}
         keyboardShouldPersistTaps="handled"

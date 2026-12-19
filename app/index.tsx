@@ -1,5 +1,5 @@
 /** Step 1: trip setup. Where, when, deadline, pace, budget and getting around. */
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
@@ -78,6 +78,13 @@ export default function Setup() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [flaggedCount, setFlaggedCount] = useState(0);
   const restored = useRef(false);
+  // "New search" in the header sends a fresh value here: clear the city and open the search again.
+  const { newSearch } = useLocalSearchParams<{ newSearch?: string }>();
+  useEffect(() => {
+    if (!newSearch) return;
+    setDestId(undefined);
+    setPickerOpen(true);
+  }, [newSearch]);
 
   useEffect(() => {
     let alive = true;
@@ -91,12 +98,12 @@ export default function Setup() {
     };
   }, []);
 
-  // Pre-fill from the last saved trip, once.
+  // Pre-fill preferences (pace, budget, getting around) from the last saved trip, once.
   useEffect(() => {
     const s = trip.settings;
     if (!trip.ready || !s) return;
-    setDestId(s.destinationId);
-    setPickerOpen(false);
+    // No city is preselected: you always pick where you are. Your last day stays one tap away
+    // under "Continue your day", and its times come back if you pick the same city again.
     setWalking(s.walking);
     setBudget(s.budget);
     setTransport(s.transport);
@@ -282,8 +289,8 @@ export default function Setup() {
   ) : undefined;
 
   return (
-    <Screen footer={footer}>
-      <SampleDataBanner live={destination?.origin === 'osm'} />
+    <Screen footer={footer} scrollToTopKey={newSearch}>
+      {destination ? <SampleDataBanner live={destination.origin === 'osm'} /> : null}
 
       {trip.settings && trip.data ? (
         <Pressable

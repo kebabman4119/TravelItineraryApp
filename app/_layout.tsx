@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 
 import { colors } from '../src/components/theme';
 
+import { NewSearchButton } from '../src/components/NewSearchButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { StatusBar } from 'expo-status-bar';
 
@@ -35,6 +36,7 @@ export default function RootLayout() {
           headerTitleStyle: { fontWeight: '700', fontSize: 17 },
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.bg },
+          headerRight: () => <NewSearchButton />,
         }}
       >
         <Stack.Screen name="index" options={{ title: 'Plan your free time' }} />
