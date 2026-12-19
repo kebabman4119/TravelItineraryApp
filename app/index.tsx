@@ -1,4 +1,4 @@
-/** Step 1: trip setup. Where, when, deadline, group and pace. */
+/** Step 1: trip setup. Where, when, deadline, pace, budget and getting around. */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
@@ -40,6 +40,13 @@ const DEADLINE_KINDS: { value: HardDeadline['kind']; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
+/** One setting for how hard the day should be: walking distance and breathing room between stops (see SCHEDULER.breatherMinutes). */
+const PACE_HINT: Record<WalkingAbility, string> = {
+  easy: 'Short walks and 20 minutes to breathe after each stop.',
+  moderate: 'Normal walks and 10 minutes to spare after each stop.',
+  lots: 'Long walks and back-to-back stops. Fits the most in.',
+};
+
 const LAST_START = 22 * 60 + 45; // leaves room for a one-hour window ending 23:45
 const LAST_END = 23 * 60 + 45;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -61,7 +68,6 @@ export default function Setup() {
   const [returnPointId, setReturnPointId] = useState<string>();
   const [deadlineAt, setDeadlineAt] = useState('17:00');
   const [buffer, setBuffer] = useState(DEFAULT_DEADLINE_BUFFER_MINUTES);
-  const [groupSize, setGroupSize] = useState(1);
   const [walking, setWalking] = useState<WalkingAbility>('moderate');
   const [budget, setBudget] = useState<BudgetLevel>('medium');
   const [transport, setTransport] = useState<TransportMode>('walk');
@@ -90,7 +96,6 @@ export default function Setup() {
     if (!trip.ready || !s) return;
     setDestId(s.destinationId);
     setPickerOpen(false);
-    setGroupSize(s.groupSize);
     setWalking(s.walking);
     setBudget(s.budget);
     setTransport(s.transport);
@@ -226,7 +231,7 @@ export default function Setup() {
       startTime,
       endTime,
       deadline,
-      groupSize,
+      groupSize: trip.settings?.groupSize ?? 1,
       walking,
       budget,
       transport,
@@ -412,25 +417,14 @@ export default function Setup() {
             </Text>
           </Field>
 
-          <Field label="Group size">
-            <Stepper
-              label="group size"
-              value={`${groupSize} ${groupSize === 1 ? 'person' : 'people'}`}
-              onMinus={() => setGroupSize(Math.max(1, groupSize - 1))}
-              onPlus={() => setGroupSize(Math.min(20, groupSize + 1))}
-              minusDisabled={groupSize <= 1}
-              plusDisabled={groupSize >= 20}
-            />
-          </Field>
-
-          <Field label="How much walking?">
+          <Field label="Pace" hint={PACE_HINT[walking]}>
             <Segmented
               value={walking}
               onChange={setWalking}
               options={[
-                { value: 'easy', label: 'Easy' },
-                { value: 'moderate', label: 'Moderate' },
-                { value: 'lots', label: 'Lots' },
+                { value: 'easy', label: 'Relaxed' },
+                { value: 'moderate', label: 'Balanced' },
+                { value: 'lots', label: 'Packed' },
               ]}
             />
           </Field>

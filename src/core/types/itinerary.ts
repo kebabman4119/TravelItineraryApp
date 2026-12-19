@@ -38,6 +38,8 @@ export interface ItineraryStop {
   depart: LocalTime;
   waitMinutes: number;
   visitMinutes: number;
+  /** Breathing room kept after the visit, before leaving (set by the trip's pace). Included in `depart`. */
+  spareMinutes?: number;
   /** Leg that brings the user here from the previous stop (or the start point). */
   legIn: RouteLeg;
   mustDo: boolean;

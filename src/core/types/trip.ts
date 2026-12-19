@@ -37,7 +37,9 @@ export interface TripSettings {
   /** Ignored for scheduling when `deadline` is set (the deadline wins). */
   endTime: LocalTime;
   deadline?: HardDeadline;
+  /** Kept for saved trips; no longer asked in setup (nothing used it; the budget has its own list of people). */
   groupSize: number;
+  /** The trip's pace: walking comfort and breathing room between stops (shown as Relaxed / Balanced / Packed). */
   walking: WalkingAbility;
   budget: BudgetLevel;
   transport: TransportMode;

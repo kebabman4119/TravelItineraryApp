@@ -36,7 +36,7 @@ function lines(input: ShareInput): Line[] {
         for (const l of note!.links) extra.push(l);
         for (const c of note!.checklist) extra.push(`${c.done ? '[x]' : '[ ]'} ${c.text}`);
       }
-      return { time: st.arrive, title: nameOf(e.attractionId), detail: `stay ${formatDuration(st.visitMinutes)}, leave ${st.depart}`, lines: extra };
+      return { time: st.arrive, title: nameOf(e.attractionId), detail: `stay ${formatDuration(st.visitMinutes)}${st.spareMinutes ? ` + ${st.spareMinutes} min spare` : ''}, leave ${st.depart}`, lines: extra };
     }
     const r = e.reservation;
     const extra = [r.confirmation ? `Confirmation: ${r.confirmation}` : '', r.notes ?? ''].filter(Boolean);
