@@ -213,7 +213,8 @@ export default function Plan() {
                   </Text>
                   <Text style={styles.stopMeta}>
                     {st.waitMinutes > 0 ? `Wait ${formatDuration(st.waitMinutes)} (opens ${st.start}) · ` : ''}
-                    Stay {formatDuration(st.visitMinutes)} · leave {st.depart}
+                    Stay {formatDuration(st.visitMinutes)}
+                    {st.spareMinutes ? ` + ${st.spareMinutes} min spare` : ''} · leave {st.depart}
                     {st.isMealStop ? ' · meal stop' : ''}
                     {st.suggested ? ' · suggested' : ''}
                   </Text>

@@ -95,7 +95,7 @@ function expectConsistentTimes(stops: ReturnType<typeof plan>['stops']) {
     const depart = toMinutes(st.depart);
     expect(arrive).toBeGreaterThanOrEqual(prev);
     expect(start).toBeGreaterThanOrEqual(arrive);
-    expect(depart - start).toBe(st.visitMinutes);
+    expect(depart - start).toBe(st.visitMinutes + (st.spareMinutes ?? 0));
     prev = depart;
   }
 }
@@ -148,6 +148,28 @@ describe('buildItinerary basics', () => {
     const it = plan({ attractions: [huge], profile: profileFrom([[huge, 'superlike']]) });
     expect(it.didNotFit).toEqual([{ attractionId: huge.id, reason: 'not-enough-time', mustDo: true }]);
     expect(it.warnings.map((w) => w.code)).toContain('dropped-must-do');
+  });
+});
+
+describe('pace: breathing room between stops', () => {
+  const five = [1, 2, 3, 4, 5].map((i) => place(`p${i}`, 0.002 * i));
+  const prof = profileFrom(five.map((a) => [a, 'like']));
+  const run = (walking: TripSettings['walking']) => plan({ settings: settings({ walking }), attractions: five, profile: prof });
+
+  it('keeps spare minutes after every stop but the last, more when relaxed', () => {
+    const relaxed = run('easy');
+    const packed = run('lots');
+    expectConsistentTimes(relaxed.stops);
+    expect(relaxed.stops.slice(0, -1).every((st) => st.spareMinutes === 20)).toBe(true);
+    expect(relaxed.stops[relaxed.stops.length - 1].spareMinutes).toBe(0);
+    expect(packed.stops.every((st) => !st.spareMinutes)).toBe(true);
+  });
+
+  it('fits fewer stops when relaxed, and the rest go to "didn\'t fit"', () => {
+    const relaxed = run('easy');
+    const packed = run('lots');
+    expect(relaxed.stops.length).toBeLessThan(packed.stops.length);
+    expect(relaxed.stops.length + relaxed.didNotFit.length).toBe(5);
   });
 });
 

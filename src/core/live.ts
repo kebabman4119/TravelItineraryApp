@@ -33,9 +33,9 @@ export interface LiveStatus {
   suggestSkip: string[];
 }
 
-/** Minutes a stop's removal is expected to save: its visit, any wait, and roughly half its leg. */
+/** Minutes a stop's removal is expected to save: its visit, any wait and breathing room, and roughly half its leg. */
 export function minutesSavedBySkipping(st: ItineraryStop): number {
-  return st.visitMinutes + st.waitMinutes + Math.round(st.legIn.durationMinutes / 2);
+  return st.visitMinutes + st.waitMinutes + (st.spareMinutes ?? 0) + Math.round(st.legIn.durationMinutes / 2);
 }
 
 /**
@@ -87,7 +87,8 @@ export function liveStatus(plan: Itinerary, doneIds: readonly string[], now: { d
   const expectedBy = currentIndex >= 0 ? toMinutes(plan.stops[currentIndex].depart) : lastDepart;
   const behind = Math.max(0, nowMin - expectedBy);
   const later = currentIndex >= 0 ? plan.stops.slice(currentIndex + 1) : [];
-  const absorbed = later.reduce((sum, st) => sum + st.waitMinutes, 0);
+  // Waits for opening times and the breathing room the pace keeps both soak up lateness.
+  const absorbed = later.reduce((sum, st) => sum + st.waitMinutes + (st.spareMinutes ?? 0), 0);
   const projectedEnd = planEnd + Math.max(0, behind - absorbed);
 
   const finished = currentIndex < 0 && (!plan.returnLeg || nowMin >= planEnd);

@@ -47,6 +47,12 @@ export const SCHEDULER = {
   interestingLegDiscount: 0.85,
   /** How many meal options to try before giving up. */
   mealCandidatesToTry: 6,
+  /**
+   * Spare minutes kept after each stop (except the last) for queues, a coffee,
+   * a photo or getting lost. Set by the trip's pace: other planners pack days
+   * back to back, which is the most common complaint about them.
+   */
+  breatherMinutes: { easy: 20, moderate: 10, lots: 0 } as Record<TripSettings['walking'], number>,
 };
 
 /** Fallback "after dark" time when no sunset data is available. */
@@ -152,8 +158,9 @@ export function buildItinerary(input: PlanInput): Itinerary {
     const noSlot = new Set<string>();
     const stops: ItineraryStop[] = [];
     const mustSet = new Set(mustIds);
+    const breather = SCHEDULER.breatherMinutes[s.walking] ?? 0;
 
-    for (const id of order) {
+    for (const [i, id] of order.entries()) {
       const a = byId.get(id)!;
       const l = leg(prev, id, t);
       if (l.blocked) {
@@ -176,7 +183,8 @@ export function buildItinerary(input: PlanInput): Itinerary {
 
       if (isMeal) soft += Math.max(0, Math.abs(start - mid) - SCHEDULER.mealToleranceMin) * 3;
 
-      const depart = start + visit;
+      const spare = i < order.length - 1 ? breather : 0;
+      const depart = start + visit + spare;
       stops.push({
         attractionId: id,
         arrive: fromMinutes(arrive),
@@ -184,6 +192,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
         depart: fromMinutes(depart),
         waitMinutes: start - arrive,
         visitMinutes: visit,
+        spareMinutes: spare,
         legIn: l,
         mustDo: mustSet.has(id),
         isMealStop: isMeal,
