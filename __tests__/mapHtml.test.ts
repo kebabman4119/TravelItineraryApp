@@ -39,8 +39,16 @@ describe('itineraryMapData', () => {
     const d = itineraryMapData(plan, byId, neighborhoods.features);
     expect(d.points[0]).toMatchObject({ kind: 'start', label: 'S' });
     expect(d.points.filter((p) => p.kind === 'stop').map((p) => p.label)).toEqual(plan.stops.map((_, i) => String(i + 1)));
-    expect(d.legs).toHaveLength(plan.stops.length);
+    // One leg per stop plus the walk back to the start (no extra marker: S is already there).
+    expect(d.legs).toHaveLength(plan.stops.length + 1);
     expect(d.legs[0].path[0]).toEqual(center.location);
+    expect(d.legs[d.legs.length - 1].path.at(-1)).toEqual(center.location);
+    expect(d.points.some((p) => p.kind === 'return')).toBe(false);
+  });
+
+  it('has no walk back when the round trip is off', () => {
+    const plan = makePlan({ roundTrip: false });
+    expect(itineraryMapData(plan, byId, neighborhoods.features).legs).toHaveLength(plan.stops.length);
   });
 
   it('marks the neighborhoods the route passes through and colors them by caution', () => {

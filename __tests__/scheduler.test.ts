@@ -342,11 +342,13 @@ describe('interesting neighborhoods', () => {
     const north = place('z-north', 0, { lat: 0.003 });
     const south = place('a-south', 0, { lat: -0.003 });
     const profile = profileFrom([[north, 'like'], [south, 'like']]);
-    const plain = plan({ attractions: [north, south], profile });
+    // One-way days: on a round trip both directions walk the same streets.
+    const oneWay = settings({ roundTrip: false });
+    const plain = plan({ attractions: [north, south], profile, settings: oneWay });
     expect(plain.stops[0].attractionId).toBe(south.id); // tie broken by id
     const pretty = area('Old Quarter', square(-0.001, 0.0005, 0.001, 0.0035), 'fine', 'low');
     pretty.properties.interesting = true;
-    const leaning = plan({ attractions: [north, south], neighborhoods: [pretty], profile });
+    const leaning = plan({ attractions: [north, south], neighborhoods: [pretty], profile, settings: oneWay });
     expect(leaning.stops[0].attractionId).toBe(north.id);
   });
 });
@@ -497,5 +499,97 @@ describe('seed data smoke tests', () => {
     expect(toMinutes(it.endsAt)).toBeLessThanOrEqual(toMinutes('15:30'));
     expect(it.returnLeg).toBeDefined();
     expect(it.stops.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('round trip and stop order', () => {
+  const short = { visitMinutes: { typical: 20, min: 10, max: 30 } };
+  const legMinutes = (it: ReturnType<typeof plan>) =>
+    it.stops.reduce((m, st) => m + st.legIn.durationMinutes, 0) + (it.returnLeg?.durationMinutes ?? 0);
+
+  it('ends back at the start point by default', () => {
+    const a = place('a', 0.004, short);
+    const it = plan({ attractions: [a], profile: profileFrom([[a, 'like']]) });
+    expect(it.returnLeg?.toId).toBe('__return__');
+    expect(it.returnLeg?.durationMinutes).toBeGreaterThan(0);
+    // The day ends when you are back, not when the last stop ends.
+    expect(toMinutes(it.endsAt)).toBe(toMinutes(it.stops[0].depart) + it.returnLeg!.durationMinutes);
+  });
+
+  it('ends at the last stop when the round trip is turned off', () => {
+    const a = place('a', 0.004, short);
+    const it = plan({ attractions: [a], profile: profileFrom([[a, 'like']]), settings: settings({ roundTrip: false }) });
+    expect(it.returnLeg).toBeUndefined();
+    expect(it.endsAt).toBe(it.stops[0].depart);
+  });
+
+  it('a deadline return point wins over the start point', () => {
+    const a = place('a', 0.004, short);
+    const deadline = { kind: 'ship' as const, returnPoint: { lat: 0, lng: 0.01 }, returnPointName: 'Pier', at: '16:00', bufferMinutes: 30 };
+    const it = plan({ attractions: [a], profile: profileFrom([[a, 'like']]), settings: settings({ deadline }) });
+    expect(it.returnLeg).toBeDefined();
+    // a (0.004) to the pier (0.01) is farther than a back to the start.
+    expect(it.returnLeg!.durationMinutes).toBeGreaterThan(it.stops[0].legIn.durationMinutes);
+  });
+
+  it('orders a loop with the walk home in mind', () => {
+    // Two stops just west of the start, two far east. The shortest loop does
+    // each pair back to back instead of zig-zagging across the start.
+    const pts = [
+      place('w1', -0.002, { ...short, lat: 0.001 }),
+      place('w2', -0.002, { ...short, lat: -0.001 }),
+      place('e1', 0.012, { ...short, lat: 0.002 }),
+      place('e2', 0.012, { ...short, lat: -0.002 }),
+    ];
+    const profile = profileFrom(pts.map((a) => [a, 'like']));
+    const it = plan({ attractions: pts, profile, settings: settings({ endTime: '18:00' }) });
+    expect(it.stops).toHaveLength(4);
+    // The east pair is visited back to back, and so is the west pair (no zig-zag).
+    const order = it.stops.map((st) => st.attractionId.slice(2, 3)).join('');
+    expect(['wwee', 'eeww']).toContain(order);
+  });
+
+  it('finds the best order of all on small days, not just a greedy one', () => {
+    // Greedy from the start takes the closest stop first (n1, just west),
+    // then has to cross back over the start to the eastern line. Going east
+    // first and picking n1 up on the way home is shorter.
+    const pts = [
+      place('n1', -0.001, short),
+      place('e1', 0.003, short),
+      place('e2', 0.006, short),
+      place('e3', 0.009, short),
+    ];
+    const profile = profileFrom(pts.map((a) => [a, 'like']));
+    const it = plan({ attractions: pts, profile, settings: settings({ endTime: '18:00' }) });
+    const ids = it.stops.map((st) => st.attractionId);
+    expect(ids).toHaveLength(4);
+    // Try every order and check none is shorter on foot.
+    const perms = (xs: string[]): string[][] =>
+      xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+    const byId = new Map(pts.map((p) => [p.id, p]));
+    const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.hypot(a.lat - b.lat, a.lng - b.lng);
+    const start = { lat: 0, lng: 0 };
+    const loop = (o: string[]) => {
+      let d = 0;
+      let prev = start;
+      for (const id of o) {
+        d += km(prev, byId.get(id)!.location);
+        prev = byId.get(id)!.location;
+      }
+      return d + km(prev, start);
+    };
+    const best = Math.min(...perms(pts.map((p) => p.id)).map(loop));
+    expect(loop(ids)).toBeCloseTo(best, 9);
+    expect(legMinutes(it)).toBeGreaterThan(0);
+  });
+
+  it('still respects opening hours when ordering the loop', () => {
+    // 'late' only opens at 12:00, so it can't come first even though it is on the way.
+    const late = place('late', 0.003, { ...short, hours: { weekly: { tue: [{ open: '12:00', close: '18:00' }] } } });
+    const early = place('early', 0.006, short);
+    const profile = profileFrom([[late, 'like'], [early, 'like']]);
+    const it = plan({ attractions: [late, early], profile, settings: settings({ endTime: '18:00' }) });
+    const lateStop = it.stops.find((st) => st.attractionId === late.id)!;
+    expect(toMinutes(lateStop.start)).toBeGreaterThanOrEqual(toMinutes('12:00'));
   });
 });

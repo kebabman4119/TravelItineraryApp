@@ -4,6 +4,7 @@
  * One link can carry an origin, a destination and up to 9 waypoints, so long
  * days are split into several links, each starting where the last one ended.
  */
+import { endPointOf } from './endPoint';
 import type { Attraction, Itinerary, LatLng, LegMode } from './types';
 
 export const MAX_WAYPOINTS = 9;
@@ -30,7 +31,8 @@ export function googleMapsLinks(plan: Itinerary, byId: Map<string, Attraction>):
   const stops = plan.stops.map((st) => byId.get(st.attractionId)).filter((a): a is Attraction => !!a);
   if (!stops.length) return [];
   const points: LatLng[] = [s.startPoint, ...stops.map((a) => a.location)];
-  if (plan.returnLeg && s.deadline) points.push(s.deadline.returnPoint);
+  const end = endPointOf(s);
+  if (plan.returnLeg && end) points.push(end.location);
   const anyRide = [...plan.stops.map((st) => st.legIn.mode), plan.returnLeg?.mode].some(
     (m: LegMode | undefined) => m && m !== 'walk',
   );

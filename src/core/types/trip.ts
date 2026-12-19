@@ -52,4 +52,10 @@ export interface TripSettings {
    * them; the app still shows the warning.
    */
   avoidFlaggedAreas: boolean;
+  /**
+   * End the day back at the start point (a round trip home). Default true:
+   * only an explicit false makes the day end at the last stop. A deadline's
+   * return point always wins.
+   */
+  roundTrip?: boolean;
 }
