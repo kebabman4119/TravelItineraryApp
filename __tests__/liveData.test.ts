@@ -22,7 +22,7 @@ import {
   type OsmElement,
 } from '../src/data/sources/live/overpass';
 import { cleanExtract, parseExtracts, splitWikipediaTag } from '../src/data/sources/live/wikipedia';
-import { destinationCatalog, loadDestinationData } from '../src/data/sources';
+import { destinationCatalog, loadDestinationData, waitForPhotos } from '../src/data/sources';
 import { buildItinerary } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
 import { validateAttractions, validateDestination, validateNeighborhoods } from '../src/data/validateSeed';
@@ -355,7 +355,8 @@ describe('loading a live city', () => {
     expect(liked.every((id) => accounted.has(id))).toBe(true);
     expect(plan.warnings.some((w) => w.code === 'elevated-caution-on-route')).toBe(false);
 
-    // Second time: no network at all.
+    // Second time: no network at all (once the background photo lookups are done).
+    await waitForPhotos('osm-r1407');
     const again = fakeNetwork({ overpassDown: true });
     await prepareLiveCity(PORTO);
     expect(again).toEqual([]);
