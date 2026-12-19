@@ -91,6 +91,8 @@ export interface Attraction {
   facts?: string[];
   /** Wikidata item ("Q123"), used to find a photo and a description later. */
   wikidata?: string;
+  /** Wikimedia Commons category with pictures of the place (from OSM or Wikidata), without "Category:". */
+  commonsCategory?: string;
   location: LatLng;
   /** Id of the neighborhood polygon it sits in, if any. */
   neighborhoodId?: string;

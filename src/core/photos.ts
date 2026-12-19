@@ -137,14 +137,68 @@ export function commonsNearUrl(lat: number, lng: number, radiusMeters = 80): str
     ggscoord: `${lat}|${lng}`,
     ggsradius: String(radiusMeters),
     ggslimit: '30',
-    prop: 'imageinfo',
+    prop: 'imageinfo|coordinates',
     iiprop: 'url',
     iiurlwidth: '640',
   });
 }
 
 interface CommonsJson {
-  query?: { pages?: { title: string; imageinfo?: { thumburl?: string; descriptionurl?: string }[] }[] };
+  query?: { pages?: { title: string; imageinfo?: { thumburl?: string; descriptionurl?: string }[]; coordinates?: { lat: number; lon: number }[] }[] };
+}
+
+const isPhotoFile = (title: string) => /\.(jpe?g|png|webp)$/i.test(title) && !isLikelyNotAPhoto(title);
+
+/**
+ * The Commons photo taken closest to the place (within `maxMeters`), when none
+ * names it. Labelled "Photo taken near here": it shows the spot, maybe not the place.
+ */
+export function parseCommonsNearby(json: unknown, at: { lat: number; lng: number }, maxMeters = 40): PhotoHit | undefined {
+  let best: { p: PhotoHit; d: number } | undefined;
+  for (const p of (json as CommonsJson)?.query?.pages ?? []) {
+    const info = p.imageinfo?.[0];
+    const c = p.coordinates?.[0];
+    if (!info?.thumburl || !c || !isPhotoFile(p.title)) continue;
+    const dy = (c.lat - at.lat) * 111_320;
+    const dx = (c.lon - at.lng) * 111_320 * Math.cos((at.lat * Math.PI) / 180);
+    const d = Math.hypot(dx, dy);
+    if (d > maxMeters || (best && best.d <= d)) continue;
+    best = { d, p: { url: info.thumburl, page: info.descriptionurl ?? `${COMMONS}${encodeURIComponent(p.title.replace(/ /g, '_'))}`, credit: NEAR_HERE } };
+  }
+  return best?.p;
+}
+export const NEAR_HERE = 'Photo taken near here · Wikimedia Commons';
+
+/** "Category:Palácio da Bolsa" from OSM's wikimedia_commons tag, if it names a category. */
+export function commonsCategory(tags: Record<string, string | undefined>): string | undefined {
+  const raw = tags.wikimedia_commons?.split(';')[0].trim();
+  const m = raw?.match(/^Category:(.+)$/i);
+  return m ? m[1].trim() : undefined;
+}
+
+/** Photos filed in a Commons category (a place's own category holds pictures of it). */
+export function commonsCategoryUrl(category: string): string {
+  return api('commons.wikimedia.org', {
+    action: 'query',
+    generator: 'categorymembers',
+    gcmtitle: `Category:${category}`,
+    gcmtype: 'file',
+    gcmlimit: '15',
+    prop: 'imageinfo',
+    iiprop: 'url',
+    iiurlwidth: '640',
+  });
+}
+
+/** The first real photo in the category (not a logo, map or drawing). */
+export function parseCommonsCategory(json: unknown): PhotoHit | undefined {
+  const pages = ((json as CommonsJson)?.query?.pages ?? []).slice().sort((x, y) => x.title.localeCompare(y.title));
+  for (const p of pages) {
+    const info = p.imageinfo?.[0];
+    if (!info?.thumburl || !isPhotoFile(p.title)) continue;
+    return { url: info.thumburl, page: info.descriptionurl ?? `${COMMONS}${encodeURIComponent(p.title.replace(/ /g, '_'))}`, credit: 'Image via Wikimedia Commons' };
+  }
+  return undefined;
 }
 
 /**
@@ -167,8 +221,19 @@ export function wikidataImagesUrl(qids: string[]): string {
   return `https://www.wikidata.org/w/api.php?${new URLSearchParams({ action: 'wbgetentities', format: 'json', origin: '*', ids: qids.join('|'), props: 'claims' }).toString()}`;
 }
 
+type Claim = { mainsnak?: { datavalue?: { value?: string } } }[];
 interface ClaimsJson {
-  entities?: Record<string, { claims?: { P18?: { mainsnak?: { datavalue?: { value?: string } } }[] } }>;
+  entities?: Record<string, { claims?: { P18?: Claim; P373?: Claim } }>;
+}
+
+/** Each item's Commons category (P373), for items whose main image is missing. */
+export function parseWikidataCategories(json: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [id, e] of Object.entries((json as ClaimsJson)?.entities ?? {})) {
+    const cat = e.claims?.P373?.[0]?.mainsnak?.datavalue?.value;
+    if (cat) out.set(id, cat);
+  }
+  return out;
 }
 
 export function parseWikidataImages(json: unknown): Map<string, PhotoHit> {
