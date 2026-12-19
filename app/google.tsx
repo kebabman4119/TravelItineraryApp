@@ -120,26 +120,26 @@ export default function GoogleSettings() {
       <View style={[styles.row, { marginTop: 14 }]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.label}>Prefer Google photos</Text>
-          <Text style={styles.small}>Off: Google only fills places with no free photo, which saves your allowance.</Text>
+          <Text style={styles.small}>Off: the best free photos of a place come first and Google’s follow in the card’s gallery. A Google photo is only fetched (and counted) when you tap to it.</Text>
         </View>
         <Switch {...SWITCH_COLORS} value={state.settings.preferGoogle} onValueChange={(v) => void setGoogleSettings({ ...state.settings, preferGoogle: v })} accessibilityLabel="Prefer Google photos" />
       </View>
 
       <View style={[styles.row, { marginTop: 14 }]}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.label}>Google descriptions</Text>
-          <Text style={styles.small}>Google’s short summary for places with no description from Wikipedia, Wikivoyage or Wikidata. Only for the card on screen.</Text>
+          <Text style={styles.label}>Ratings, reviews and descriptions</Text>
+          <Text style={styles.small}>Google Maps stars, what people like (a review summary or a couple of reviews), and Google’s short description for places with none from Wikipedia, Wikivoyage or Wikidata. One request per card on screen.</Text>
         </View>
         <Switch
           value={state.settings.descriptions !== false}
           onValueChange={(v) => void setGoogleSettings({ ...state.settings, descriptions: v })}
-          accessibilityLabel="Google descriptions"
+          accessibilityLabel="Ratings, reviews and descriptions"
         />
       </View>
 
       <SectionTitle>About Google’s rules</SectionTitle>
       <Text style={styles.small}>
-        Google doesn’t allow saving its photos or descriptions, so they are kept in memory for the session only; offline, the free photos saved earlier show instead. Every Google photo shows its author and a link to it on Google Maps.
+        Google doesn’t allow saving its photos, ratings, reviews or descriptions, so they are kept in memory for the session only; offline, the free photos saved earlier show instead. Every Google photo shows its author and a link to it on Google Maps.
       </Text>
 
     </Screen>
