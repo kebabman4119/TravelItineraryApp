@@ -1,4 +1,8 @@
-/** Step 1: trip setup. Where, when, deadline, pace, budget and getting around. */
+/**
+ * Step 1: trip setup. Only three questions up front (city, where you start, until when);
+ * pace, budget, getting around, ending back at the start and a hard deadline sit under
+ * "More options" with sensible defaults. Avoiding flagged areas is always on.
+ */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
@@ -30,7 +34,7 @@ import {
   type TripSettings,
   type WalkingAbility,
 } from '../src/core/types';
-import { destinationCatalog, loadDestinationData, subscribeLiveUpdates } from '../src/data/sources';
+import { destinationCatalog, subscribeLiveUpdates } from '../src/data/sources';
 import { tripKey } from '../src/services/storage';
 import { useTrip } from '../src/state/TripContext';
 
@@ -48,6 +52,9 @@ const PACE_HINT: Record<WalkingAbility, string> = {
   moderate: 'Normal walks and 10 minutes to spare after each stop.',
   lots: 'Long walks and back-to-back stops. Fits the most in.',
 };
+
+const PACE_LABEL: Record<WalkingAbility, string> = { easy: 'Relaxed', moderate: 'Balanced', lots: 'Packed' };
+const BUDGET_LABEL: Record<BudgetLevel, string> = { low: '$ budget', medium: '$$ budget', high: '$$$ budget' };
 
 const LAST_START = 22 * 60 + 45; // leaves room for a one-hour window ending 23:45
 const LAST_END = 23 * 60 + 45;
@@ -72,13 +79,12 @@ export default function Setup() {
   const [buffer, setBuffer] = useState(DEFAULT_DEADLINE_BUFFER_MINUTES);
   const [walking, setWalking] = useState<WalkingAbility>('moderate');
   const [budget, setBudget] = useState<BudgetLevel>('medium');
-  const [transport, setTransport] = useState<TransportMode>('walk');
-  const [avoidFlagged, setAvoidFlagged] = useState(true);
+  const [transport, setTransport] = useState<TransportMode>('walk+transit');
   const [roundTrip, setRoundTrip] = useState(true);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string>();
   const [confirmClear, setConfirmClear] = useState(false);
-  const [flaggedCount, setFlaggedCount] = useState(0);
   const restored = useRef(false);
   // "New search" in the header sends a fresh value here: clear the city and open the search again.
   const { newSearch } = useLocalSearchParams<{ newSearch?: string }>();
@@ -109,7 +115,6 @@ export default function Setup() {
     setWalking(s.walking);
     setBudget(s.budget);
     setTransport(s.transport);
-    setAvoidFlagged(s.avoidFlaggedAreas !== false);
     setRoundTrip(s.roundTrip !== false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.ready]);
@@ -139,6 +144,7 @@ export default function Setup() {
         setEndTime(saved.endTime);
         const d = saved.deadline;
         setUseDeadline(!!d);
+        if (d) setMoreOpen(true);
         if (d) {
           setDeadlineKind(d.kind);
           setReturnPointId(byName(d.returnPointName)?.id);
@@ -167,18 +173,6 @@ export default function Setup() {
     setDayOffset(tooLate ? 1 : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destination?.id]);
-
-  const destinationId = destination?.id;
-  useEffect(() => {
-    if (!destinationId) return;
-    let alive = true;
-    loadDestinationData(destinationId)
-      .then((d) => alive && setFlaggedCount(d.neighborhoods.features.filter((f) => f.properties.visitorStatus.startsWith('avoid')).length))
-      .catch(() => alive && setFlaggedCount(0));
-    return () => {
-      alive = false;
-    };
-  }, [destinationId]);
 
   const startChoices = destination ? [...destination.presetPoints, ...(customStart ? [customStart] : [])] : [];
   const returnChoices = destination ? [...destination.presetPoints, ...(customReturn ? [customReturn] : [])] : [];
@@ -251,7 +245,8 @@ export default function Setup() {
       walking,
       budget,
       transport,
-      avoidFlaggedAreas: avoidFlagged,
+      // Always on: routes and picks skip neighborhoods official sources flag to avoid.
+      avoidFlaggedAreas: true,
       roundTrip,
       interests: trip.settings?.destinationId === destination.id ? trip.settings.interests : [],
     };
@@ -370,15 +365,9 @@ export default function Setup() {
                 setStartPointId(CUSTOM_START_ID);
               }}
             />
-            {!useDeadline ? (
-              <View style={styles.switchRow}>
-                <Text style={[styles.switchLabel, { flex: 1, paddingRight: space.md }]}>End the day back here</Text>
-                <Switch {...SWITCH_COLORS} value={roundTrip} onValueChange={setRoundTrip} accessibilityLabel="End the day back at the start" />
-              </View>
-            ) : null}
           </Field>
 
-          <Field label="When" hint={`Local time in ${destination.name} (now ${local?.time}). Tap a time to set it exactly.`}>
+          <Field label="Until when?" hint={`Local time in ${destination.name} (now ${local?.time}). Tap a time to set it exactly.`}>
             <Row>
               <Chip label="Today" selected={dayOffset === 0} onPress={() => chooseDay(0)} />
               <Chip label="Tomorrow" selected={dayOffset === 1} onPress={() => chooseDay(1)} />
@@ -399,7 +388,7 @@ export default function Setup() {
             </View>
             {!useDeadline ? (
               <View style={styles.timeRow}>
-                <Text style={styles.timeLabel}>End</Text>
+                <Text style={styles.timeLabel}>Until</Text>
                 <Stepper
                   label="end time"
                   value={endTime}
@@ -412,63 +401,9 @@ export default function Setup() {
                   plusDisabled={toMinutes(endTime) >= LAST_END}
                 />
               </View>
-            ) : null}
-          </Field>
-
-          <Field label="Something you can't miss?" hint="A flight, ship, train or meeting. Your day will end back there in time.">
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Hard deadline</Text>
-              <Switch {...SWITCH_COLORS} value={useDeadline} onValueChange={setUseDeadline} accessibilityLabel="Hard deadline" />
-            </View>
-            {useDeadline ? (
-              <View style={styles.deadlineBox}>
-                <Row>
-                  {DEADLINE_KINDS.map((k) => (
-                    <Chip key={k.value} label={k.label} selected={k.value === deadlineKind} onPress={() => setDeadlineKind(k.value)} />
-                  ))}
-                </Row>
-                <Text style={styles.subLabel}>Be back at</Text>
-                <Row>
-                  {returnChoices.map((p) => (
-                    <Chip key={p.id} label={p.name} icon={p.id === CUSTOM_RETURN_ID ? 'map-pin' : undefined} selected={p.id === returnPointId} onPress={() => setReturnPointId(p.id)} />
-                  ))}
-                </Row>
-                <AddressSearch
-                  bbox={destination.bbox}
-                  cityName={destination.name}
-                  label="Or be back at your own address"
-                  onPick={(a) => {
-                    setCustomReturn(customPoint(CUSTOM_RETURN_ID, a));
-                    setReturnPointId(CUSTOM_RETURN_ID);
-                  }}
-                />
-                <View style={styles.timeRow}>
-                  <Text style={styles.timeLabel}>By</Text>
-                  <Stepper
-                    label="deadline"
-                    value={deadlineAt}
-                    onMinus={() => moveDeadline(-1)}
-                    onPlus={() => moveDeadline(1)}
-                    onPick={setDeadline}
-                    min={fromMinutes(Math.min(toMinutes(startTime) + 60 + buffer, LAST_END))}
-                    max={fromMinutes(LAST_END)}
-                    minusDisabled={toMinutes(deadlineAt) <= toMinutes(startTime) + 60 + buffer}
-                    plusDisabled={toMinutes(deadlineAt) >= LAST_END}
-                  />
-                </View>
-                <View style={styles.timeRow}>
-                  <Text style={styles.timeLabel}>Buffer</Text>
-                  <Stepper
-                    label="buffer"
-                    value={formatDuration(buffer)}
-                    onMinus={() => setBuffer(Math.max(0, buffer - 15))}
-                    onPlus={() => setBuffer(Math.min(240, buffer + 15))}
-                    minusDisabled={buffer <= 0}
-                    plusDisabled={buffer >= 240}
-                  />
-                </View>
-              </View>
-            ) : null}
+            ) : (
+              <Text style={styles.subLabel}>Ends with your deadline below, under More options.</Text>
+            )}
             <Text style={[styles.available, available < 60 && styles.availableBad]}>
               {available >= 60
                 ? `You have ${formatDuration(available)} for sightseeing${deadline ? `, finishing by ${fromMinutes(toMinutes(deadlineAt) - buffer)}` : ''}.`
@@ -476,56 +411,124 @@ export default function Setup() {
             </Text>
           </Field>
 
-          <Field label="Pace" hint={PACE_HINT[walking]}>
-            <Segmented
-              value={walking}
-              onChange={setWalking}
-              options={[
-                { value: 'easy', label: 'Relaxed' },
-                { value: 'moderate', label: 'Balanced' },
-                { value: 'lots', label: 'Packed' },
-              ]}
-            />
-          </Field>
-
-          <Field label="Budget">
-            <Segmented
-              value={budget}
-              onChange={setBudget}
-              options={[
-                { value: 'low', label: '$ Low' },
-                { value: 'medium', label: '$$ Medium' },
-                { value: 'high', label: '$$$ High' },
-              ]}
-            />
-          </Field>
-
-          <Field label="Getting around">
-            <Segmented
-              value={transport}
-              onChange={setTransport}
-              options={[
-                { value: 'walk', label: 'Walking only' },
-                { value: 'walk+transit', label: 'Walk + transit/taxi' },
-              ]}
-            />
-          </Field>
-
-          <Field
-            label="Avoid flagged areas"
-            hint={
-              destination.origin === 'osm'
-                ? `No neighborhood-level safety source has been checked for ${destination.name}, so no areas are flagged and neighborhoods show "Caution unknown". The country-level UK travel advice is shown below. Check local advice.`
-                : 'Skip places in, and routes through, neighborhoods that official sources flag to avoid. Conditions change; use your own judgment.'
-            }
+          <Pressable
+            onPress={() => setMoreOpen((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: moreOpen }}
+            accessibilityLabel="More options"
+            style={(state) => [styles.moreToggle, focusRing(state)]}
           >
-            <View style={styles.switchRow}>
-              <Text style={[styles.switchLabel, { flex: 1, paddingRight: space.md }]}>
-                {flaggedCount ? `${flaggedCount} flagged area${flaggedCount > 1 ? 's' : ''} in ${destination.name}` : `No areas flagged in ${destination.name} right now`}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.moreTitle}>More options</Text>
+              <Text style={styles.moreSummary} numberOfLines={2}>
+                {[
+                  PACE_LABEL[walking],
+                  BUDGET_LABEL[budget],
+                  transport === 'walk' ? 'Walking only' : 'Walk + transit/taxi',
+                  useDeadline ? `${deadlineKind === 'other' ? 'Deadline' : DEADLINE_KINDS.find((k) => k.value === deadlineKind)?.label} at ${deadlineAt}` : roundTrip ? 'End back at start' : 'End anywhere',
+                ].join(' · ')}
               </Text>
-              <Switch {...SWITCH_COLORS} value={avoidFlagged} onValueChange={setAvoidFlagged} accessibilityLabel="Avoid flagged areas" />
             </View>
-          </Field>
+            <Icon name={moreOpen ? 'chevron-up' : 'chevron-down'} size={20} color={colors.muted} />
+          </Pressable>
+
+          {moreOpen ? (
+            <View style={styles.moreBox}>
+              <Field label="Pace" hint={PACE_HINT[walking]}>
+                <Segmented
+                  value={walking}
+                  onChange={setWalking}
+                  options={(['easy', 'moderate', 'lots'] as const).map((v) => ({ value: v, label: PACE_LABEL[v] }))}
+                />
+              </Field>
+
+              <Field label="Budget">
+                <Segmented
+                  value={budget}
+                  onChange={setBudget}
+                  options={[
+                    { value: 'low', label: '$ Low' },
+                    { value: 'medium', label: '$$ Medium' },
+                    { value: 'high', label: '$$$ High' },
+                  ]}
+                />
+              </Field>
+
+              <Field label="Getting around">
+                <Segmented
+                  value={transport}
+                  onChange={setTransport}
+                  options={[
+                    { value: 'walk', label: 'Walking only' },
+                    { value: 'walk+transit', label: 'Walk + transit/taxi' },
+                  ]}
+                />
+              </Field>
+
+              {!useDeadline ? (
+                <View style={[styles.switchRow, { marginBottom: space.lg }]}>
+                  <Text style={[styles.switchLabel, { flex: 1, paddingRight: space.md }]}>End the day back where I started</Text>
+                  <Switch {...SWITCH_COLORS} value={roundTrip} onValueChange={setRoundTrip} accessibilityLabel="End the day back at the start" />
+                </View>
+              ) : null}
+
+              <Field label="Something you can't miss?" hint="A flight, ship, train or meeting. Your day will end back there in time.">
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchLabel}>Hard deadline</Text>
+                  <Switch {...SWITCH_COLORS} value={useDeadline} onValueChange={setUseDeadline} accessibilityLabel="Hard deadline" />
+                </View>
+                {useDeadline ? (
+                  <View style={styles.deadlineBox}>
+                    <Row>
+                      {DEADLINE_KINDS.map((k) => (
+                        <Chip key={k.value} label={k.label} selected={k.value === deadlineKind} onPress={() => setDeadlineKind(k.value)} />
+                      ))}
+                    </Row>
+                    <Text style={styles.subLabel}>Be back at</Text>
+                    <Row>
+                      {returnChoices.map((p) => (
+                        <Chip key={p.id} label={p.name} icon={p.id === CUSTOM_RETURN_ID ? 'map-pin' : undefined} selected={p.id === returnPointId} onPress={() => setReturnPointId(p.id)} />
+                      ))}
+                    </Row>
+                    <AddressSearch
+                      bbox={destination.bbox}
+                      cityName={destination.name}
+                      label="Or be back at your own address"
+                      onPick={(a) => {
+                        setCustomReturn(customPoint(CUSTOM_RETURN_ID, a));
+                        setReturnPointId(CUSTOM_RETURN_ID);
+                      }}
+                    />
+                    <View style={styles.timeRow}>
+                      <Text style={styles.timeLabel}>By</Text>
+                      <Stepper
+                        label="deadline"
+                        value={deadlineAt}
+                        onMinus={() => moveDeadline(-1)}
+                        onPlus={() => moveDeadline(1)}
+                        onPick={setDeadline}
+                        min={fromMinutes(Math.min(toMinutes(startTime) + 60 + buffer, LAST_END))}
+                        max={fromMinutes(LAST_END)}
+                        minusDisabled={toMinutes(deadlineAt) <= toMinutes(startTime) + 60 + buffer}
+                        plusDisabled={toMinutes(deadlineAt) >= LAST_END}
+                      />
+                    </View>
+                    <View style={styles.timeRow}>
+                      <Text style={styles.timeLabel}>Buffer</Text>
+                      <Stepper
+                        label="buffer"
+                        value={formatDuration(buffer)}
+                        onMinus={() => setBuffer(Math.max(0, buffer - 15))}
+                        onPlus={() => setBuffer(Math.min(240, buffer + 15))}
+                        minusDisabled={buffer <= 0}
+                        plusDisabled={buffer >= 240}
+                      />
+                    </View>
+                  </View>
+                ) : null}
+              </Field>
+            </View>
+          ) : null}
 
           <AdvisoryNote country={destination.country} />
         </>
@@ -565,6 +568,10 @@ const styles = StyleSheet.create({
   subLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 6, marginBottom: 6 },
   available: { marginTop: space.md, color: colors.primary, fontWeight: '600', fontSize: 15 },
   availableBad: { color: colors.dangerText },
+  moreToggle: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, marginBottom: space.lg },
+  moreTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  moreSummary: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  moreBox: { marginBottom: space.md },
   footerNotice: { marginTop: 0, marginBottom: space.sm },
   footer: { marginTop: space.xxl, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   footerLabel: { fontSize: 12, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },

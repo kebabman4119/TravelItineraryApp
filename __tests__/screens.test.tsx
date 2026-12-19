@@ -78,14 +78,16 @@ describe('Budget screen', () => {
     expect(screen.getByLabelText('Total budget').props.value).toBe('150.00');
   });
 
-  it('renames a person when leaving the field', async () => {
+  it('adds an expense with just an amount and keeps it simple (no people or splitting)', async () => {
     await render(wrap(<Budget />));
     await startLisbon();
-    const first = extrasNow.extras.people[0];
-    const field = await screen.findByLabelText(`Name of ${first.name}`);
-    await fireEvent.changeText(field, 'Sam');
-    await fireEvent(field, 'blur', { nativeEvent: {} });
-    expect(extrasNow.extras.people[0].name).toBe('Sam');
+    await fireEvent.changeText(await screen.findByPlaceholderText('12.50'), '12.50');
+    await fireEvent.changeText(screen.getByLabelText('What the expense was for'), 'Lunch');
+    await fireEvent.press(screen.getByText('Add expense'));
+    expect(extrasNow.extras.expenses).toHaveLength(1);
+    expect(extrasNow.extras.expenses[0]).toMatchObject({ title: 'Lunch', amountCents: 1250, splitAmong: [] });
+    expect(screen.queryByText('People sharing costs')).toBeNull();
+    expect(screen.queryByText('Who owes whom')).toBeNull();
   });
 
   it('says to set up a trip when there is none', async () => {
@@ -184,5 +186,23 @@ describe('New search button', () => {
     await render(<NewSearchButton />);
     await user.press(screen.getByRole('button', { name: /New search/ }));
     expect(router.dismissTo).toHaveBeenCalledWith({ pathname: '/', params: { newSearch: expect.any(String) } });
+  });
+});
+
+describe('Setup screen: fewer choices up front', () => {
+  it('keeps pace, budget, getting around and the deadline under More options, and has no safety switch', async () => {
+    const user = userEvent.setup();
+    await render(wrap(<Setup />));
+    await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    expect(await screen.findByText('Until when?')).toBeTruthy();
+    expect(screen.queryByText('Pace')).toBeNull();
+    expect(screen.queryByText('Getting around')).toBeNull();
+    expect(screen.queryByLabelText('Hard deadline')).toBeNull();
+    expect(screen.queryByLabelText('Avoid flagged areas')).toBeNull();
+    // The closed section still says what the defaults are.
+    expect(screen.getByText('Balanced · $$ budget · Walk + transit/taxi · End back at start')).toBeTruthy();
+    await user.press(screen.getByLabelText('More options'));
+    expect(screen.getByText('Pace')).toBeTruthy();
+    expect(screen.getByLabelText('Hard deadline')).toBeTruthy();
   });
 });
