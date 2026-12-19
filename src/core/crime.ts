@@ -64,8 +64,8 @@ export function ringAreaKm2(ring: Position[]): number {
   const ky = 110.57;
   let sum = 0;
   for (let i = 0; i < ring.length - 1; i++) {
-    const [x1, y1] = [ring[i][0] * kx, ring[i][1] * ky];
-    const [x2, y2] = [ring[i + 1][0] * kx, ring[i + 1][1] * ky];
+    const x1 = ring[i][0] * kx, y1 = ring[i][1] * ky;
+    const x2 = ring[i + 1][0] * kx, y2 = ring[i + 1][1] * ky;
     sum += x1 * y2 - x2 * y1;
   }
   return Math.abs(sum) / 2;

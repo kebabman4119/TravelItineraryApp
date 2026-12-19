@@ -12,6 +12,12 @@ const APP_HEADERS: Record<string, string> =
 export async function fetchJson<T = unknown>(url: string, init: RequestInit = {}, timeoutMs = 30_000): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  // A caller's own signal (e.g. "another server already answered") cancels the request too.
+  const outer = init.signal;
+  if (outer) {
+    if (outer.aborted) ctrl.abort();
+    else outer.addEventListener('abort', () => ctrl.abort(), { once: true });
+  }
   const host = new URL(url).host;
   let res: Response;
   try {

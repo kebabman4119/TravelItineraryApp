@@ -88,30 +88,34 @@ export function parseExtracts(json: QueryJson, lang: string, requested: string[]
 
 async function englishTitlesFor(qids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (const ids of chunk(qids, 50)) {
-    const q = new URLSearchParams({ action: 'wbgetentities', format: 'json', origin: '*', ids: ids.join('|'), props: 'sitelinks', sitefilter: 'enwiki' });
-    try {
-      const json = await fetchJson<{ entities?: Record<string, { sitelinks?: { enwiki?: { title: string } } }> }>(
-        `https://www.wikidata.org/w/api.php?${q.toString()}`,
-      );
-      for (const [id, e] of Object.entries(json.entities ?? {})) if (e.sitelinks?.enwiki) out.set(id, e.sitelinks.enwiki.title);
-    } catch {
-      /* fine: fall back to the tag's own language */
-    }
-  }
+  // Batches go out together: one slow answer no longer holds up the rest.
+  await Promise.all(
+    chunk(qids, 50).map(async (ids) => {
+      const q = new URLSearchParams({ action: 'wbgetentities', format: 'json', origin: '*', ids: ids.join('|'), props: 'sitelinks', sitefilter: 'enwiki' });
+      try {
+        const json = await fetchJson<{ entities?: Record<string, { sitelinks?: { enwiki?: { title: string } } }> }>(
+          `https://www.wikidata.org/w/api.php?${q.toString()}`,
+        );
+        for (const [id, e] of Object.entries(json.entities ?? {})) if (e.sitelinks?.enwiki) out.set(id, e.sitelinks.enwiki.title);
+      } catch {
+        /* fine: fall back to the tag's own language */
+      }
+    }),
+  );
   return out;
 }
 
 async function fetchExtracts(lang: string, titles: string[]): Promise<Map<string, WikiSummary>> {
   const out = new Map<string, WikiSummary>();
-  for (const batch of chunk([...new Set(titles)], 20)) {
-    try {
-      const json = await fetchJson<QueryJson>(extractsUrl(lang, batch));
-      parseExtracts(json, lang, batch).forEach((v, k) => out.set(k, v));
-    } catch {
-      /* skip this batch */
-    }
-  }
+  const parts = await Promise.all(
+    chunk([...new Set(titles)], 20).map((batch) =>
+      fetchJson<QueryJson>(extractsUrl(lang, batch)).then(
+        (json) => parseExtracts(json, lang, batch),
+        () => undefined, // skip this batch
+      ),
+    ),
+  );
+  for (const part of parts) part?.forEach((v, k) => out.set(k, v));
   return out;
 }
 
@@ -133,7 +137,8 @@ export async function wikiSummaries(refs: Map<string, WikiRef>): Promise<Map<str
   const byLang = new Map<string, string[]>();
   want.forEach((cands) => cands.forEach((c) => byLang.set(c.lang, [...(byLang.get(c.lang) ?? []), c.title])));
   const results = new Map<string, Map<string, WikiSummary>>();
-  for (const [lang, titles] of byLang) results.set(lang, await fetchExtracts(lang, titles));
+  // Every language at once (each is its own Wikipedia server).
+  await Promise.all([...byLang].map(async ([lang, titles]) => results.set(lang, await fetchExtracts(lang, titles))));
 
   const out = new Map<string, WikiSummary>();
   want.forEach((cands, id) => {

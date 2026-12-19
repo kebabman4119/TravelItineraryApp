@@ -204,6 +204,8 @@ export async function withBetterCenter(city: CityResult): Promise<CityResult> {
 }
 
 async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<LiveCityBundle> {
+  // The time zone doesn't change with a center that moves a kilometer or two: ask while the center is refined.
+  const tzP = timeZoneFor(rawCity);
   const city = await withBetterCenter(rawCity);
   const id = city.id;
   const radius = config.liveRadiusMeters;
@@ -211,7 +213,6 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
 
   onProgress('Finding sights on OpenStreetMap… (this can take a minute; the free servers are often busy)');
   // Time zone, sights and start/return points don't depend on each other.
-  const tzP = timeZoneFor(city);
   const presetsP = runOverpass(presetsQuery(city.center, radius)).then(
     (ok) => ({ ok, err: undefined as unknown }),
     (err: unknown) => ({ ok: [] as OsmElement[], err }),
@@ -334,8 +335,12 @@ async function enrich(rawCity: CityResult): Promise<void> {
       (err: unknown) => ({ ok: [] as OsmElement[], err }),
     );
   let destination = saved.destination;
-  if (todo.has('presets')) {
-    const r = await (presetsInFlight.get(id) ?? ask(presetsQuery(city.center, radius)));
+  // Restaurants and the neighborhood list don't depend on the start points: ask for all three at once.
+  const presetsP = todo.has('presets') ? (presetsInFlight.get(id) ?? ask(presetsQuery(city.center, radius))) : undefined;
+  const foodP = todo.has('food') ? ask(foodQuery(city.center, radius)) : undefined;
+  const listP = todo.has('areas') ? ask(areasListQuery(city.center, radius), 45_000) : undefined;
+  if (presetsP) {
+    const r = await presetsP;
     presetsInFlight.delete(id);
     if (r.err) notes.push(`Airports and stations couldn't load: ${(r.err as Error).message}`);
     else {
@@ -343,8 +348,6 @@ async function enrich(rawCity: CityResult): Promise<void> {
       todo.delete('presets');
     }
   }
-  const foodP = todo.has('food') ? ask(foodQuery(city.center, radius)) : undefined;
-  const listP = todo.has('areas') ? ask(areasListQuery(city.center, radius), 45_000) : undefined;
 
   if (foodP) {
     const r = await foodP;
