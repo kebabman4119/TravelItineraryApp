@@ -1,6 +1,7 @@
 /** Reservations pinned to the day: a time, a length, a confirmation code. The plan shows which stops they overlap. */
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '../src/components/Text';
 
 import { colors, space } from '../src/components/theme';
 import { Button, Centered, IconButton, Notice, Pill, Screen, SectionTitle, TextField, Toast } from '../src/components/ui';
@@ -69,7 +70,7 @@ export default function Reservations() {
               {e.reservation.notes ? <Text style={styles.sub}>{e.reservation.notes}</Text> : null}
               {e.conflictsWith.length ? <Text style={styles.warn}>⚠ Overlaps with {e.conflictsWith.map(name).join(', ')}. Move a stop or change the time.</Text> : null}
             </View>
-            <IconButton label={`Delete reservation ${e.reservation.title}`} glyph="✕" onPress={() => removeReservation(e.reservation.id)} />
+            <IconButton label={`Delete reservation ${e.reservation.title}`} icon="x" onPress={() => removeReservation(e.reservation.id)} />
           </View>
         ) : null,
       )}

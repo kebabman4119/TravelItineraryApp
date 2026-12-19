@@ -1,7 +1,8 @@
 /** Step 3: the swipe deck. Like / nope / must-do / undo, then "Build my day". */
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '../src/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GoogleMeterChip } from '../src/components/GoogleMeter';
@@ -9,7 +10,8 @@ import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { SwipeCard } from '../src/components/SwipeCard';
 import { SwipeDeck, SwipeHint } from '../src/components/SwipeDeck';
-import { colors, space } from '../src/components/theme';
+import { Icon, type IconName } from '../src/components/Icon';
+import { colors, fonts, shadow, space } from '../src/components/theme';
 import { focusRing } from '../src/components/ui';
 import type { RankedCard } from '../src/core/deck';
 import { canBuild, likedIds, MIN_LIKES_TO_BUILD, mustDoIds } from '../src/core/scoring';
@@ -72,10 +74,18 @@ export default function Swipe() {
   return (
     <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
       <View style={styles.header}>
-        <Text style={styles.counter}>
-          {likes} liked{mustDos ? ` · ${mustDos} must-do` : ''}
-          <Text style={styles.counterSub}> · {deck.length} left</Text>
-        </Text>
+        <View style={{ flexShrink: 1 }}>
+          <View style={styles.counterRow}>
+            <Icon name="heart" size={16} color={colors.primary} fill={likes ? colors.primary : undefined} />
+            <Text style={styles.counter}>
+              {likes} liked{mustDos ? ` · ${mustDos} must-do` : ''}
+              <Text style={styles.counterSub}> · {deck.length} left</Text>
+            </Text>
+          </View>
+          <View style={styles.meter} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={[styles.meterFill, { width: `${Math.min(1, likes / MIN_LIKES_TO_BUILD) * 100}%` }]} />
+          </View>
+        </View>
         <Pressable
           onPress={() => router.push('/plan')}
           disabled={likes === 0}
@@ -83,6 +93,7 @@ export default function Swipe() {
           accessibilityRole="button"
         >
           <Text style={[styles.buildText, ready && styles.buildTextReady]}>Build my day</Text>
+          <Icon name="arrow-right" size={16} color={ready ? colors.primaryText : colors.primary} style={{ marginLeft: 6 }} />
         </Pressable>
       </View>
       {rain.rainExpected ? (
@@ -129,10 +140,10 @@ export default function Swipe() {
 
       {compact ? null : <SwipeHint />}
       <View style={styles.actions}>
-        <RoundButton label="↶" a11y="Undo" caption="Undo" color={colors.muted} onPress={trip.undo} disabled={!canUndo} small compact={compact} />
-        <RoundButton label="✕" a11y="Skip" caption="Skip" color={colors.nope} onPress={() => press('dislike')} disabled={!deck.length} compact={compact} />
-        <RoundButton label="★" a11y="Must-do" caption="Must-do" color={colors.star} onPress={() => press('superlike')} disabled={!deck.length} small compact={compact} />
-        <RoundButton label="♥" a11y="Like" caption="Like" color={colors.like} onPress={() => press('like')} disabled={!deck.length} compact={compact} />
+        <RoundButton icon="undo-2" a11y="Undo" caption="Undo" color={colors.muted} onPress={trip.undo} disabled={!canUndo} small compact={compact} />
+        <RoundButton icon="x" a11y="Skip" caption="Skip" color={colors.nope} onPress={() => press('dislike')} disabled={!deck.length} compact={compact} />
+        <RoundButton icon="star" a11y="Must-do" caption="Must-do" color={colors.star} onPress={() => press('superlike')} disabled={!deck.length} small compact={compact} />
+        <RoundButton icon="heart" a11y="Like" caption="Like" color={colors.like} onPress={() => press('like')} disabled={!deck.length} compact={compact} filled />
       </View>
     </View>
   );
@@ -140,7 +151,9 @@ export default function Swipe() {
 
 /** A round swipe action with a word under it, so the symbol never has to be guessed. */
 function RoundButton(props: {
-  label: string;
+  icon: IconName;
+  /** The main action: a solid circle. */
+  filled?: boolean;
   a11y: string;
   caption: string;
   color: string;
@@ -163,11 +176,19 @@ function RoundButton(props: {
           <View
             style={[
               styles.round,
-              { width: size, height: size, borderRadius: size / 2, borderColor: props.color },
-              state.pressed && { backgroundColor: colors.surface, transform: [{ scale: 0.94 }] },
+              { width: size, height: size, borderRadius: size / 2 },
+              props.filled && { backgroundColor: props.color, borderColor: props.color },
+              state.pressed && { transform: [{ scale: 0.92 }] },
+              state.pressed && !props.filled && { backgroundColor: colors.surface },
             ]}
           >
-            <Text style={{ color: props.color, fontSize: props.small ? 22 : 30, fontWeight: '700' }}>{props.label}</Text>
+            <Icon
+              name={props.icon}
+              size={props.small ? 22 : 30}
+              color={props.filled ? '#fff' : props.color}
+              strokeWidth={2.4}
+              fill={props.filled ? '#fff' : props.icon === 'star' ? props.color : undefined}
+            />
           </View>
           {props.compact ? null : <Text style={styles.roundCaption}>{props.caption}</Text>}
         </>
@@ -179,9 +200,12 @@ function RoundButton(props: {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16, paddingTop: 12, maxWidth: 520, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  counterRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   counter: { color: colors.text, fontWeight: '700', fontSize: 16, flexShrink: 1 },
+  meter: { height: 4, borderRadius: 2, backgroundColor: colors.border, marginTop: 8, width: 150, overflow: 'hidden' },
+  meterFill: { height: 4, borderRadius: 2, backgroundColor: colors.primary },
   counterSub: { color: colors.muted, fontWeight: '400' },
-  build: { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1.5, borderColor: colors.primary },
+  build: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1.5, borderColor: colors.primary },
   buildReady: { backgroundColor: colors.primary },
   buildDisabled: { opacity: 0.35 },
   buildText: { color: colors.primary, fontWeight: '700' },
@@ -191,9 +215,9 @@ const styles = StyleSheet.create({
   deckArea: { flex: 1, marginVertical: 12, minHeight: 0 },
   actions: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-end', marginTop: 6 },
   roundWrap: { alignItems: 'center', borderRadius: 12, padding: 2 },
-  round: { borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  round: { borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, ...shadow.card },
   roundCaption: { marginTop: 4, fontSize: 12, fontWeight: '600', color: colors.muted },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   empty: { color: colors.muted, textAlign: 'center', marginBottom: 16, fontSize: 15 },
-  emptyTitle: { color: colors.text, fontSize: 20, fontWeight: '800', marginBottom: 6, textAlign: 'center' },
+  emptyTitle: { color: colors.text, fontSize: 24, fontFamily: fonts.display, marginBottom: 6, textAlign: 'center' },
 });

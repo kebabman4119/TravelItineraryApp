@@ -1,6 +1,7 @@
 /** Shows this month's Google Places usage against the free allowance. */
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { useSyncExternalStore } from 'react';
 
 import { currentUsage, meter, worstState, type MeterRow } from '../core/googlePlaces';

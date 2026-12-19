@@ -3,9 +3,10 @@
  * people, see who owes whom. Everything is saved on the device (works offline).
  */
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '../src/components/Text';
 
-import { colors, space } from '../src/components/theme';
+import { colors, fonts, space } from '../src/components/theme';
 import { Button, Centered, CommitField, IconButton, Notice, Pill, Screen, SectionTitle, TextField, Toast } from '../src/components/ui';
 import {
   budgetStatus, EXPENSE_CATEGORIES, formatMoney, parseAmount, settle, type ExpenseCategory,
@@ -167,7 +168,7 @@ export default function Budget() {
             </Text>
           </View>
           <Text style={styles.expAmt}>{money(e.amountCents)}</Text>
-          <IconButton label={`Delete expense ${e.title}`} glyph="✕" onPress={() => x.removeExpense(e.id)} />
+          <IconButton label={`Delete expense ${e.title}`} icon="x" onPress={() => x.removeExpense(e.id)} />
         </View>
       ))}
 
@@ -232,7 +233,7 @@ export default function Budget() {
             {extras.people.length > 1 ? (
               <IconButton
                 label={`Remove ${p.name}`}
-                glyph="✕"
+                icon="x"
                 onPress={() => {
                   if (!x.removePerson(p.id)) setToast(`${p.name} is part of an expense, so can’t be removed. Delete those expenses first.`);
                 }}
@@ -266,7 +267,7 @@ export default function Budget() {
 
 const styles = StyleSheet.create({
   kicker: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.6 },
-  title: { fontSize: 32, fontWeight: '800', color: colors.text, marginTop: 2 },
+  title: { fontSize: 34, fontFamily: fonts.display, color: colors.text, marginTop: 2 },
   empty: { color: colors.muted, fontSize: 15 },
   status: { marginTop: 6, fontSize: 15, color: colors.primary, fontWeight: '600' },
   near: { color: colors.warnText, backgroundColor: colors.warnBg, padding: 8, borderRadius: 8 },

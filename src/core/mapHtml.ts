@@ -25,17 +25,17 @@ import { modeWord, rideTitle, VEHICLE_INFO } from './transitRides';
 import type { Attraction, CautionLevel, Itinerary, LatLng, NeighborhoodFeature, RouteLeg } from './types';
 
 /** Color of real transit rides, on the map and the schedule. */
-export const RIDE_COLOR = '#7B3FA0';
+export const RIDE_COLOR = '#1F4E5F';
 
 export const MAPLIBRE_VERSION = '5.24.1';
 export const MAPLIBRE_JS = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.js`;
 export const MAPLIBRE_CSS = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.css`;
 
 export const CAUTION_COLORS: Record<CautionLevel, string> = {
-  low: '#1E9E5A',
-  elevated: '#E0A100',
-  high: '#D64545',
-  unknown: '#8A96A3',
+  low: '#2F7D55',
+  elevated: '#C98A12',
+  high: '#B23A3A',
+  unknown: '#8C8077',
 };
 
 export interface MapPoint {
@@ -188,32 +188,32 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
 <link rel="stylesheet" href="${MAPLIBRE_CSS}" media="print" onload="this.media='all'" />
 <style>
   html, body, #map, #offline { margin: 0; padding: 0; height: 100%; width: 100%; font-family: -apple-system, system-ui, Segoe UI, Roboto, sans-serif; }
-  #offline { display: none; position: absolute; inset: 0; background: #EEF1EC; }
+  #offline { display: none; position: absolute; inset: 0; background: #F1E9DC; }
   #offline svg { width: 100%; height: 100%; display: block; }
-  .off-note { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(22,32,42,.85); color: #fff; font-size: 11px;
+  .off-note { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(35,28,23,.85); color: #fff; font-size: 11px;
               border-radius: 8px; padding: 5px 8px; pointer-events: none; }
-  .pin { width: 26px; height: 26px; border-radius: 13px; background: #0B6E4F; color: #fff; font: 700 13px/26px system-ui, sans-serif;
+  .pin { width: 26px; height: 26px; border-radius: 13px; background: #B4462F; color: #fff; font: 700 13px/26px system-ui, sans-serif;
          text-align: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: pointer; }
-  .pin.start { background: #16202A; }
-  .pin.return { background: #7E57C2; }
+  .pin.start { background: #231C17; }
+  .pin.return { background: #1F4E5F; }
   .pin.board, .pin.alight { width: 22px; height: 22px; border-radius: 11px; background: #fff; color: ${RIDE_COLOR};
     border: 2px solid ${RIDE_COLOR}; font: 700 12px/20px system-ui, sans-serif; }
   .legend { position: absolute; left: 8px; top: 8px; background: rgba(255,255,255,.92); border-radius: 8px; padding: 6px 8px;
-            font-size: 11px; color: #16202A; box-shadow: 0 1px 4px rgba(0,0,0,.2); z-index: 3; }
+            font-size: 11px; color: #231C17; box-shadow: 0 1px 4px rgba(0,0,0,.2); z-index: 3; }
   .legend span { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 8px; vertical-align: -1px; }
   .legend span:first-child { margin-left: 0; }
-  .area-label { font: 600 11px system-ui, sans-serif; color: #16202A; background: rgba(255,255,255,.8); padding: 1px 5px;
+  .area-label { font: 600 11px system-ui, sans-serif; color: #231C17; background: rgba(255,255,255,.8); padding: 1px 5px;
                 border-radius: 4px; white-space: nowrap; pointer-events: none; border-left: 3px solid; }
   .info { display: none; position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 62%; overflow-y: auto;
-          background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.25); z-index: 5; }
-  .info-x { position: absolute; top: 4px; right: 6px; border: 0; background: none; font-size: 20px; line-height: 20px; color: #5E6B78; cursor: pointer; }
-  .area-pop { font-size: 12px; line-height: 1.35; color: #16202A; }
+          background: #FFFDF9; border-radius: 14px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.25); z-index: 5; }
+  .info-x { position: absolute; top: 4px; right: 6px; border: 0; background: none; font-size: 20px; line-height: 20px; color: #6E6259; cursor: pointer; }
+  .area-pop { font-size: 12px; line-height: 1.35; color: #231C17; }
   .ap-name { font-weight: 800; font-size: 14px; padding-right: 14px; }
-  .ap-char { color: #0B6E4F; font-weight: 600; margin: 2px 0 6px; }
+  .ap-char { color: #1F4E5F; font-weight: 600; margin: 2px 0 6px; }
   .ap-desc { margin-bottom: 6px; }
-  .ap-hl { color: #5E6B78; margin-bottom: 6px; }
+  .ap-hl { color: #6E6259; margin-bottom: 6px; }
   .ap-caution { border-left: 3px solid; padding-left: 6px; margin-bottom: 4px; }
-  .ap-note { color: #5E6B78; font-size: 12px; }
+  .ap-note { color: #6E6259; font-size: 12px; }
 </style>
 </head><body>
 <div id="map"></div>
@@ -281,7 +281,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     panel.scrollTop = 0;
   }
   function showStop(p) {
-    showInfo({ name: p.name, character: p.time ? 'At ' + p.time : '', caution: 'low', color: '#0B6E4F', reason: '', status: '' });
+    showInfo({ name: p.name, character: p.time ? 'At ' + p.time : '', caution: 'low', color: '#2F7D55', reason: '', status: '' });
     var c = document.querySelector('#info .ap-caution'); if (c) c.remove();
     var n = document.querySelector('#info .ap-note'); if (n) n.remove();
   }
@@ -320,13 +320,13 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     d.legs.forEach(function (l) {
       var pts = l.path.map(function (q) { return X(q.lng).toFixed(1) + ',' + Y(q.lat).toFixed(1); }).join(' ');
       if (l.mode === 'walk' || l.line) el('polyline', { points: pts, fill: 'none', stroke: '#fff', 'stroke-width': l.line ? 8 : 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-      el('polyline', { points: pts, fill: 'none', stroke: l.line ? RIDE : '#1565C0', 'stroke-width': l.line ? 5 : l.mode === 'walk' ? 4 : 3,
+      el('polyline', { points: pts, fill: 'none', stroke: l.line ? RIDE : '#B4462F', 'stroke-width': l.line ? 5 : l.mode === 'walk' ? 4 : 3,
         'stroke-dasharray': l.mode === 'walk' || l.line ? '' : '6 6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
     });
     d.neighborhoods.features.forEach(function (f) {
       if (!f.properties.onRoute) return;
       var c = centroid(f);
-      var t = el('text', { x: X(c[0]), y: Y(c[1]), 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: '#16202A',
+      var t = el('text', { x: X(c[0]), y: Y(c[1]), 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: '#231C17',
         stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke' });
       t.textContent = f.properties.name;
       t.style.pointerEvents = 'none';
@@ -336,7 +336,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
       g.style.cursor = 'pointer';
       var small = p.kind === 'board' || p.kind === 'alight';
       el('circle', { cx: X(p.location.lng), cy: Y(p.location.lat), r: small ? 10 : 13, stroke: small ? RIDE : '#fff', 'stroke-width': 2,
-        fill: small ? '#fff' : p.kind === 'start' ? '#16202A' : p.kind === 'return' ? '#7E57C2' : '#0B6E4F' }, g);
+        fill: small ? '#fff' : p.kind === 'start' ? '#231C17' : p.kind === 'return' ? '#1F4E5F' : '#B4462F' }, g);
       var t = el('text', { x: X(p.location.lng), y: Y(p.location.lat) + 4.5, 'text-anchor': 'middle', 'font-size': small ? 11 : 13, 'font-weight': 700, fill: small ? RIDE : '#fff' }, g);
       t.textContent = p.label;
       g.addEventListener('click', function () { showStop(p); });
@@ -449,6 +449,19 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     }
   }
 
+  // Tint the base map toward the app's warm paper palette. Best effort: style layers differ between map styles.
+  function warmBaseMap() {
+    try {
+      map.getStyle().layers.forEach(function (l) {
+        var id = l.id.toLowerCase();
+        if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#F4EEE4');
+        else if (l.type === 'fill' && id.indexOf('water') >= 0) map.setPaintProperty(l.id, 'fill-color', '#BFD7DA');
+        else if (l.type === 'fill' && /park|wood|grass|forest|green/.test(id)) map.setPaintProperty(l.id, 'fill-color', '#DCE5CC');
+        else if (l.type === 'fill' && /building/.test(id)) map.setPaintProperty(l.id, 'fill-color', '#E9DFD1');
+      });
+    } catch (e) {}
+  }
+
   map.on('load', function () {
     if (mode === 'offline') {
       mode = 'gl';
@@ -459,6 +472,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     }
     glReady = true;
     signalReady();
+    warmBaseMap();
     var empty = { type: 'FeatureCollection', features: [] };
     map.addSource('areas', { type: 'geojson', data: empty });
     map.addLayer({ id: 'areas-fill', type: 'fill', source: 'areas', paint: {
@@ -473,9 +487,9 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     map.addLayer({ id: 'walk-casing', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': '#ffffff', 'line-width': 7 } });
     map.addLayer({ id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#1565C0', 'line-width': 4 } });
+      paint: { 'line-color': '#B4462F', 'line-width': 4 } });
     map.addLayer({ id: 'ride', type: 'line', source: 'ride', layout: { 'line-cap': 'round' },
-      paint: { 'line-color': '#1565C0', 'line-width': 3, 'line-dasharray': [2, 2] } });
+      paint: { 'line-color': '#6E6259', 'line-width': 3, 'line-dasharray': [2, 2] } });
     map.addSource('line', { type: 'geojson', data: empty });
     map.addLayer({ id: 'line-casing', type: 'line', source: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': '#ffffff', 'line-width': 8 } });

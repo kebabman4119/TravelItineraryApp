@@ -1,6 +1,7 @@
 /** Notes, links and a checklist for one stop. Saved on the device as you type. */
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 
 import { newId, normalizeLink } from '../core/tripExtras';
 import { useExtras } from '../state/ExtrasContext';
@@ -45,7 +46,7 @@ export function StopNotes({ attractionId, name }: { attractionId: string; name: 
           <Pressable onPress={() => Linking.openURL(url)} accessibilityRole="link" style={(state) => [{ flex: 1, minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
             <Text style={styles.link} numberOfLines={1}>{url.replace(/^https?:\/\//, '')}</Text>
           </Pressable>
-          <IconButton label={`Remove link ${url}`} glyph="✕" onPress={() => setNote(attractionId, { ...note, links: note.links.filter((l) => l !== url) })} />
+          <IconButton label={`Remove link ${url}`} icon="x" onPress={() => setNote(attractionId, { ...note, links: note.links.filter((l) => l !== url) })} />
         </View>
       ))}
       <View style={styles.row}>
@@ -74,7 +75,7 @@ export function StopNotes({ attractionId, name }: { attractionId: string; name: 
           >
             <Text style={[styles.item, c.done && styles.itemDone]}>{c.done ? '☑' : '☐'} {c.text}</Text>
           </Pressable>
-          <IconButton label={`Remove ${c.text}`} glyph="✕" onPress={() => setNote(attractionId, { ...note, checklist: note.checklist.filter((x) => x.id !== c.id) })} />
+          <IconButton label={`Remove ${c.text}`} icon="x" onPress={() => setNote(attractionId, { ...note, checklist: note.checklist.filter((x) => x.id !== c.id) })} />
         </View>
       ))}
       <View style={styles.row}>

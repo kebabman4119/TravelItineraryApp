@@ -1,6 +1,7 @@
 /** "Use my own address": search an address in the city and pick it as a start or return point. */
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 
 import type { AddressResult } from '../core/address';
 import type { BBox } from '../core/types';

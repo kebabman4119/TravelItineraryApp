@@ -4,11 +4,13 @@
  * places once (Overpass + Wikipedia) and saves them on the device.
  */
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from './Text';
 
 import type { Destination } from '../core/types';
 import { PREBUILT, prepareLiveCity, searchCities, type CityResult } from '../data/sources';
-import { colors } from './theme';
+import { colors, fonts, radius } from './theme';
+import { Icon } from './Icon';
 import { Notice, focusRing } from './ui';
 
 interface Props {
@@ -81,6 +83,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
   return (
     <View>
       <View style={styles.searchRow}>
+        <Icon name="search" size={18} color={colors.muted} style={styles.searchIcon} />
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -153,6 +156,7 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
       <View style={styles.chips}>
         {ready.map((p) => (
           <Pressable key={p.city.id} disabled={!!loading} style={(state) => [styles.chip, !!loading && { opacity: 0.5 }, focusRing(state)]} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
+            <Icon name="map-pin" size={14} color={colors.primary} style={{ marginRight: 5 }} />
             <Text style={styles.chipText}>{p.city.name}</Text>
           </Pressable>
         ))}
@@ -183,23 +187,24 @@ function CityCard({ d, selected, onPress, tag }: { d: Destination; selected: boo
 
 const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: '#fff' },
-  searchBtn: { marginLeft: 8, backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', minWidth: 84, alignItems: 'center' },
+  searchIcon: { position: 'absolute', left: 14, zIndex: 1 },
+  input: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingLeft: 42, paddingRight: 12, paddingVertical: 12, fontSize: 16, fontFamily: fonts.regular, color: colors.text, backgroundColor: colors.card, minHeight: 50 },
+  searchBtn: { marginLeft: 8, backgroundColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 16, minHeight: 50, justifyContent: 'center', minWidth: 84, alignItems: 'center' },
   searchText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   small: { color: colors.muted, fontSize: 12, marginTop: 6 },
-  progress: { flexDirection: 'row', alignItems: 'center', marginTop: 10, borderLeftWidth: 4, borderLeftColor: colors.primary, padding: 10, borderRadius: 10, backgroundColor: colors.surface },
+  progress: { flexDirection: 'row', alignItems: 'center', marginTop: 10, padding: 12, borderRadius: radius.md, backgroundColor: colors.surface },
   progressText: { marginLeft: 8, color: colors.text, fontSize: 13, flex: 1 },
-  results: { marginTop: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden' },
-  result: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: '#fff' },
+  results: { marginTop: 8, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: 'hidden' },
+  result: { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.card },
   resultName: { fontSize: 15, fontWeight: '600', color: colors.text },
   resultMeta: { fontSize: 12, color: colors.muted, marginTop: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
-  chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', marginRight: 8, marginBottom: 8 },
+  chip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', marginRight: 8, marginBottom: 8 },
   chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  groupLabel: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 20, marginBottom: 8 },
-  city: { padding: 14, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10, borderWidth: 2, borderColor: 'transparent' },
+  groupLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 22, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 1 },
+  city: { padding: 16, borderRadius: radius.lg, backgroundColor: colors.card, marginBottom: 10, borderWidth: 1.5, borderColor: colors.border },
   citySelected: { borderColor: colors.primary, backgroundColor: colors.selectedBg },
-  cityName: { fontSize: 17, fontWeight: '700', color: colors.text },
+  cityName: { fontSize: 19, fontFamily: fonts.display, color: colors.text },
   tag: { fontSize: 12, fontWeight: '700', color: colors.muted },
   citySummary: { marginTop: 3, color: colors.muted, fontSize: 13 },
 });

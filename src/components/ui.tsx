@@ -8,7 +8,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type PressableProps,
@@ -17,9 +16,11 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { Text } from './Text';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import { colors, space, TOUCH, type } from './theme';
+import { Icon, type IconName } from './Icon';
+import { colors, fonts, radius, shadow, space, TOUCH, type } from './theme';
 
 type PressState = { pressed: boolean; focused?: boolean; hovered?: boolean };
 
@@ -41,8 +42,11 @@ export function Button({
   small,
   accessibilityLabel,
   style,
+  icon,
 }: {
   title: string;
+  /** Icon after the label (e.g. arrow-right on a "Next" button). */
+  icon?: IconName;
   onPress: () => void;
   disabled?: boolean;
   variant?: Variant;
@@ -79,6 +83,14 @@ export function Button({
       >
         {title}
       </Text>
+      {icon ? (
+        <Icon
+          name={icon}
+          size={small ? 16 : 18}
+          color={variant === 'solid' ? colors.primaryText : variant === 'danger' ? colors.nope : colors.primary}
+          style={{ marginLeft: 8 }}
+        />
+      ) : null}
     </Pressable>
   );
 }
@@ -90,8 +102,10 @@ export function Pill({
   onPress,
   role = 'checkbox',
   disabled,
+  icon,
 }: {
   label: string;
+  icon?: IconName;
   on: boolean;
   onPress: () => void;
   role?: 'checkbox' | 'radio' | 'button';
@@ -105,21 +119,22 @@ export function Pill({
       accessibilityState={role === 'radio' ? { checked: on, disabled } : role === 'checkbox' ? { checked: on, disabled } : { selected: on, disabled }}
       style={(state) => [styles.pill, on && styles.pillOn, disabled && styles.disabled, focusRing(state)]}
     >
+      {icon ? <Icon name={icon} size={15} color={on ? colors.primaryText : colors.primary} style={{ marginRight: 6 }} /> : null}
       <Text style={[styles.pillText, on && { color: colors.primaryText, fontWeight: '600' }]}>{label}</Text>
     </Pressable>
   );
 }
 
-/** A small symbol button (✕, ↑, ↓) with a 44-point touch area. */
+/** A small icon button (close, up, down) with a 44-point touch area. */
 export function IconButton({
   label,
-  glyph,
+  icon,
   onPress,
   disabled,
   color,
 }: {
   label: string;
-  glyph: string;
+  icon: IconName;
   onPress: () => void;
   disabled?: boolean;
   color?: string;
@@ -133,7 +148,7 @@ export function IconButton({
       hitSlop={4}
       style={(state) => [styles.icon, disabled && styles.disabled, focusRing(state)]}
     >
-      <Text style={{ color: color ?? colors.muted, fontSize: 18 }}>{glyph}</Text>
+      <Icon name={icon} size={18} color={color ?? colors.muted} />
     </Pressable>
   );
 }
@@ -275,7 +290,7 @@ export function Toast({
           </Pressable>
         ) : null}
         <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Dismiss" style={styles.toastX}>
-          <Text style={{ color: '#fff', fontSize: 16 }}>✕</Text>
+          <Icon name="x" size={18} color="#fff" />
         </Pressable>
       </View>
     </View>
@@ -350,11 +365,11 @@ export function SectionTitle({ children, style }: { children: ReactNode; style?:
 }
 
 export type Tone = 'info' | 'success' | 'warn' | 'danger';
-const TONES: Record<Tone, { bg: string; fg: string; bar: string; glyph: string }> = {
-  info: { bg: colors.surface, fg: colors.text, bar: colors.muted, glyph: 'ℹ' },
-  success: { bg: colors.successBg, fg: colors.successText, bar: colors.primary, glyph: '✓' },
-  warn: { bg: colors.warnBg, fg: colors.warnText, bar: colors.warn, glyph: '!' },
-  danger: { bg: colors.dangerBg, fg: colors.dangerText, bar: colors.nope, glyph: '!' },
+const TONES: Record<Tone, { bg: string; fg: string; bar: string; icon: IconName }> = {
+  info: { bg: colors.accentSoft, fg: colors.accent, bar: colors.accent, icon: 'info' },
+  success: { bg: colors.successBg, fg: colors.successText, bar: colors.like, icon: 'check' },
+  warn: { bg: colors.warnBg, fg: colors.warnText, bar: colors.warn, icon: 'triangle-alert' },
+  danger: { bg: colors.dangerBg, fg: colors.dangerText, bar: colors.nope, icon: 'circle-alert' },
 };
 
 /**
@@ -376,13 +391,11 @@ export function Notice({
   const t = TONES[tone];
   return (
     <View
-      style={[styles.notice, { backgroundColor: t.bg, borderLeftColor: t.bar }, style]}
+      style={[styles.notice, { backgroundColor: t.bg }, style]}
       accessibilityRole={alert ? 'alert' : undefined}
       accessibilityLiveRegion={alert ? 'polite' : undefined}
     >
-      <Text style={[styles.noticeGlyph, { color: t.fg }]} accessibilityElementsHidden importantForAccessibility="no">
-        {t.glyph}
-      </Text>
+      <Icon name={t.icon} size={17} color={t.fg} style={styles.noticeGlyph} />
       <Text style={[styles.noticeText, { color: t.fg }]}>{children}</Text>
     </View>
   );
@@ -407,10 +420,11 @@ export type { PressableProps };
 const styles = StyleSheet.create({
   btn: {
     backgroundColor: colors.primary,
-    minHeight: TOUCH,
+    minHeight: 52,
     paddingVertical: 12,
     paddingHorizontal: space.lg,
-    borderRadius: 12,
+    borderRadius: radius.md,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -419,10 +433,12 @@ const styles = StyleSheet.create({
   soft: { backgroundColor: colors.selectedBg },
   danger: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.nope },
   disabled: { opacity: 0.4 },
-  btnText: { color: colors.primaryText, fontSize: 16, fontWeight: '700' },
+  btnText: { color: colors.primaryText, fontSize: 16, fontWeight: '700', letterSpacing: 0.1 },
   btnTextSmall: { fontSize: 14 },
   pill: {
     minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
@@ -431,20 +447,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     marginRight: space.sm,
     marginBottom: space.sm,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.card,
   },
   pillOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  pillText: { color: colors.text, fontSize: 14 },
+  pillText: { color: colors.text, fontSize: 14, fontWeight: '500' },
   icon: { minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
   chipBtn: {
     minHeight: 40,
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: radius.sm,
     paddingHorizontal: space.md,
     marginRight: space.sm,
     marginBottom: space.sm,
+    backgroundColor: colors.card,
   },
   chipBtnOn: { backgroundColor: colors.selectedBg, borderColor: colors.primary },
   chipBtnText: { fontSize: 14, color: colors.text, fontWeight: '600' },
@@ -452,12 +469,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
-    paddingVertical: 10,
+    paddingVertical: 12,
     fontSize: 16,
+    fontFamily: fonts.regular,
     color: colors.text,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.card,
     marginBottom: space.sm,
   },
   toastWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: space.md, alignItems: 'center' },
@@ -465,27 +483,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.ink,
-    borderRadius: 12,
+    borderRadius: radius.md,
     paddingLeft: space.lg,
     paddingVertical: space.sm,
     maxWidth: 560,
     width: '100%',
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 6,
+    ...shadow.raised,
   },
   toastText: { color: '#fff', fontSize: 14, flex: 1, paddingVertical: space.xs },
   toastAction: { minHeight: 40, justifyContent: 'center', paddingHorizontal: space.md },
-  toastActionText: { color: '#9BE3C0', fontWeight: '800', fontSize: 14 },
+  toastActionText: { color: '#F5C77E', fontWeight: '800', fontSize: 14 },
   toastX: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   inputLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, marginBottom: space.xs },
   footer: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.bg, paddingTop: space.md, paddingHorizontal: space.lg },
   footerInner: { maxWidth: 608, width: '100%', alignSelf: 'center' },
-  step: { ...type.caption, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: space.xs },
-  section: { ...type.heading, color: colors.text, marginTop: space.xl, marginBottom: space.sm },
-  notice: { flexDirection: 'row', alignItems: 'flex-start', borderRadius: 10, borderLeftWidth: 4, paddingVertical: 10, paddingHorizontal: space.md, marginTop: space.sm },
-  noticeGlyph: { fontWeight: '800', fontSize: 14, width: 18, lineHeight: 20 },
+  step: { ...type.micro, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: 6 },
+  section: { fontFamily: fonts.display, fontSize: 20, letterSpacing: -0.2, color: colors.text, marginTop: space.xl, marginBottom: space.sm },
+  notice: { flexDirection: 'row', alignItems: 'flex-start', borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: space.md, marginTop: space.sm },
+  noticeGlyph: { marginRight: 10, marginTop: 1 },
   noticeText: { flex: 1, fontSize: 14, lineHeight: 20 },
   screenContent: { padding: space.lg, paddingBottom: 96, maxWidth: 640, width: '100%', alignSelf: 'center' },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },

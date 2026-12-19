@@ -1,7 +1,11 @@
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../src/components/Text';
 
-import { colors } from '../src/components/theme';
+import { useFonts } from 'expo-font';
+
+import { Wordmark } from '../src/components/Logo';
+import { colors, fonts } from '../src/components/theme';
 
 import { NewSearchButton } from '../src/components/NewSearchButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
@@ -14,7 +18,7 @@ import { TripProvider } from '../src/state/TripContext';
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }} accessibilityRole="alert">
-      <Text style={{ fontSize: 22, fontWeight: '800', marginBottom: 8, color: colors.text }} accessibilityRole="header">
+      <Text style={{ fontSize: 24, fontFamily: fonts.display, marginBottom: 8, color: colors.text }} accessibilityRole="header">
         Something went wrong
       </Text>
       <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: 16, fontSize: 15, maxWidth: 420 }}>
@@ -25,7 +29,19 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
+const FONT_FILES = {
+  [fonts.display]: require('@expo-google-fonts/fraunces/600SemiBold/Fraunces_600SemiBold.ttf'),
+  [fonts.displayBold]: require('@expo-google-fonts/fraunces/700Bold/Fraunces_700Bold.ttf'),
+  [fonts.regular]: require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),
+  [fonts.medium]: require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'),
+  [fonts.semibold]: require('@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf'),
+  [fonts.bold]: require('@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf'),
+};
+
 export default function RootLayout() {
+  // Wait for the brand fonts (they ship with the app, so this is a blink). If they fail, the system font is used.
+  const [fontsLoaded, fontError] = useFonts(FONT_FILES);
+  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <TripProvider>
       <ExtrasProvider>
@@ -33,13 +49,15 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerTintColor: colors.text,
-          headerTitleStyle: { fontWeight: '700', fontSize: 17 },
+          headerStyle: { backgroundColor: colors.bg },
+          headerShadowVisible: false,
+          headerTitleStyle: { fontFamily: fonts.display, fontSize: 19, color: colors.text },
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.bg },
           headerRight: () => <NewSearchButton />,
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Plan your free time' }} />
+        <Stack.Screen name="index" options={{ title: 'Plan your free time', headerTitle: () => <Wordmark /> }} />
         <Stack.Screen name="taste" options={{ title: 'Interests' }} />
         <Stack.Screen name="swipe" options={{ title: 'Pick places' }} />
         <Stack.Screen name="plan" options={{ title: 'Your day' }} />

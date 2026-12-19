@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 
 import { colors } from './theme';
 import { focusRing } from './ui';
@@ -33,9 +34,9 @@ export function Segmented<T extends string>({ options, value, onChange }: Props<
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 10, padding: 3 },
-  seg: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 8 },
-  active: { backgroundColor: colors.bg, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 },
+  row: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 14, padding: 4 },
+  seg: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 10 },
+  active: { backgroundColor: colors.card, shadowColor: '#3A2A1A', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 },
   text: { color: colors.muted, fontSize: 14 },
   activeText: { color: colors.text, fontWeight: '600' },
 });

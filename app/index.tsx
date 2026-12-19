@@ -1,7 +1,8 @@
 /** Step 1: trip setup. Where, when, deadline, pace, budget and getting around. */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '../src/components/Text';
 
 import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { customPoint, CUSTOM_RETURN_ID, CUSTOM_START_ID } from '../src/core/address';
@@ -14,7 +15,8 @@ import { PrimaryButton } from '../src/components/PrimaryButton';
 import { SampleDataBanner } from '../src/components/SampleDataBanner';
 import { Segmented } from '../src/components/Segmented';
 import { Stepper } from '../src/components/Stepper';
-import { colors, space } from '../src/components/theme';
+import { Icon } from '../src/components/Icon';
+import { colors, fonts, radius, shadow, space, SWITCH_COLORS } from '../src/components/theme';
 import { AddressSearch } from '../src/components/AddressSearch';
 import { Button, Centered, Notice, PageTitle, Screen, focusRing } from '../src/components/ui';
 import { likedIds } from '../src/core/scoring';
@@ -304,15 +306,17 @@ export default function Setup() {
           accessibilityLabel={`Continue your day in ${trip.data.destination.name}`}
           style={(state) => [styles.resume, focusRing(state)]}
         >
+          <View style={styles.resumeIcon}>
+            <Icon name="map" size={22} color="#fff" />
+          </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.resumeTitle}>Continue your day in {trip.data.destination.name}</Text>
+            <Text style={styles.resumeKicker}>Continue your day</Text>
+            <Text style={styles.resumeTitle}>{trip.data.destination.name}</Text>
             <Text style={styles.resumeSub}>
               {likes} liked · {trip.settings.date} · {trip.settings.startTime}–{trip.settings.endTime}
             </Text>
           </View>
-          <Text style={styles.resumeArrow} accessibilityElementsHidden importantForAccessibility="no">
-            →
-          </Text>
+          <Icon name="chevron-right" size={22} color="#fff" />
         </Pressable>
       ) : null}
 
@@ -354,7 +358,7 @@ export default function Setup() {
           <Field label="Starting from" hint={startPoint ? undefined : 'Pick a place below or search for your own address.'}>
             <Row>
               {startChoices.map((p) => (
-                <Chip key={p.id} label={p.id === CUSTOM_START_ID ? `📍 ${p.name}` : p.name} selected={p.id === startPointId} onPress={() => setStartPointId(p.id)} />
+                <Chip key={p.id} label={p.name} icon={p.id === CUSTOM_START_ID ? 'map-pin' : undefined} selected={p.id === startPointId} onPress={() => setStartPointId(p.id)} />
               ))}
             </Row>
             <AddressSearch
@@ -369,7 +373,7 @@ export default function Setup() {
             {!useDeadline ? (
               <View style={styles.switchRow}>
                 <Text style={[styles.switchLabel, { flex: 1, paddingRight: space.md }]}>End the day back here</Text>
-                <Switch value={roundTrip} onValueChange={setRoundTrip} accessibilityLabel="End the day back at the start" />
+                <Switch {...SWITCH_COLORS} value={roundTrip} onValueChange={setRoundTrip} accessibilityLabel="End the day back at the start" />
               </View>
             ) : null}
           </Field>
@@ -414,7 +418,7 @@ export default function Setup() {
           <Field label="Something you can't miss?" hint="A flight, ship, train or meeting. Your day will end back there in time.">
             <View style={styles.switchRow}>
               <Text style={styles.switchLabel}>Hard deadline</Text>
-              <Switch value={useDeadline} onValueChange={setUseDeadline} accessibilityLabel="Hard deadline" />
+              <Switch {...SWITCH_COLORS} value={useDeadline} onValueChange={setUseDeadline} accessibilityLabel="Hard deadline" />
             </View>
             {useDeadline ? (
               <View style={styles.deadlineBox}>
@@ -426,7 +430,7 @@ export default function Setup() {
                 <Text style={styles.subLabel}>Be back at</Text>
                 <Row>
                   {returnChoices.map((p) => (
-                    <Chip key={p.id} label={p.id === CUSTOM_RETURN_ID ? `📍 ${p.name}` : p.name} selected={p.id === returnPointId} onPress={() => setReturnPointId(p.id)} />
+                    <Chip key={p.id} label={p.name} icon={p.id === CUSTOM_RETURN_ID ? 'map-pin' : undefined} selected={p.id === returnPointId} onPress={() => setReturnPointId(p.id)} />
                   ))}
                 </Row>
                 <AddressSearch
@@ -519,7 +523,7 @@ export default function Setup() {
               <Text style={[styles.switchLabel, { flex: 1, paddingRight: space.md }]}>
                 {flaggedCount ? `${flaggedCount} flagged area${flaggedCount > 1 ? 's' : ''} in ${destination.name}` : `No areas flagged in ${destination.name} right now`}
               </Text>
-              <Switch value={avoidFlagged} onValueChange={setAvoidFlagged} accessibilityLabel="Avoid flagged areas" />
+              <Switch {...SWITCH_COLORS} value={avoidFlagged} onValueChange={setAvoidFlagged} accessibilityLabel="Avoid flagged areas" />
             </View>
           </Field>
 
@@ -545,12 +549,13 @@ export default function Setup() {
 }
 
 const styles = StyleSheet.create({
-  resume: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary, borderRadius: 14, padding: space.lg, marginBottom: space.xl },
-  resumeArrow: { color: colors.primaryText, fontSize: 22, fontWeight: '800', marginLeft: space.md },
-  resumeTitle: { color: colors.primaryText, fontSize: 17, fontWeight: '800' },
-  resumeSub: { color: colors.primaryText, fontSize: 13, marginTop: 2, opacity: 0.9 },
-  cityRow: { flexDirection: 'row', alignItems: 'center', padding: space.md, borderRadius: 12, backgroundColor: colors.selectedBg, borderWidth: 2, borderColor: colors.primary },
-  cityName: { fontSize: 17, fontWeight: '700', color: colors.text },
+  resume: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.accent, borderRadius: radius.lg, padding: space.lg, marginBottom: space.xl, ...shadow.card },
+  resumeIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center', marginRight: space.md },
+  resumeKicker: { color: '#CFE3E8', fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },
+  resumeTitle: { color: '#FFFFFF', fontSize: 20, fontFamily: fonts.display },
+  resumeSub: { color: '#E3EEF0', fontSize: 13, marginTop: 2 },
+  cityRow: { flexDirection: 'row', alignItems: 'center', padding: space.md, borderRadius: radius.md, backgroundColor: colors.selectedBg },
+  cityName: { fontSize: 20, fontFamily: fonts.display, color: colors.text },
   citySummary: { marginTop: 3, color: colors.muted, fontSize: 13 },
   timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
   timeLabel: { fontSize: 15, color: colors.text, width: 70 },

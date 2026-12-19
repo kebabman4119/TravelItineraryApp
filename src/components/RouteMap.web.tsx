@@ -3,7 +3,8 @@
  * route changes are posted into it, so edits redraw without a reload.
  */
 import { createElement, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 
 import { buildMapHtml, MAP_MESSAGE_TYPE, MAP_READY_TYPE, type MapData, type MapSource } from '../core/mapHtml';
 
@@ -48,6 +49,6 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
 }
 
 const styles = StyleSheet.create({
-  loading: { position: 'absolute', left: 0, right: 0, top: '45%', textAlign: 'center', color: '#5E6B78', fontSize: 14 },
-  box: { borderRadius: 14, overflow: 'hidden', backgroundColor: '#F3F5F7' },
+  loading: { position: 'absolute', left: 0, right: 0, top: '45%', textAlign: 'center', color: '#6E6259', fontSize: 14 },
+  box: { borderRadius: 18, overflow: 'hidden', backgroundColor: '#F1E9DC', borderWidth: 1, borderColor: '#E7DDD0' },
 });

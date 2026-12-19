@@ -3,10 +3,11 @@
  * used, and set when the app should stop calling Google. The key stays on this device.
  */
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '../src/components/Text';
 
 import { MeterBars, useMeter } from '../src/components/GoogleMeter';
-import { colors, space } from '../src/components/theme';
+import { colors, space, SWITCH_COLORS } from '../src/components/theme';
 import { Button, CommitField, Notice, Screen, SectionTitle, TextField, focusRing } from '../src/components/ui';
 import { capFor, DEFAULT_CAP_SHARE, GOOGLE_SKUS, GOOGLE_SKU_IDS, KEY_STEPS, type GoogleSku } from '../src/core/googlePlaces';
 import { checkGoogleKey, setGoogleKey, setGoogleSettings } from '../src/services/googlePlaces';
@@ -121,7 +122,7 @@ export default function GoogleSettings() {
           <Text style={styles.label}>Prefer Google photos</Text>
           <Text style={styles.small}>Off: Google only fills places with no free photo, which saves your allowance.</Text>
         </View>
-        <Switch value={state.settings.preferGoogle} onValueChange={(v) => void setGoogleSettings({ ...state.settings, preferGoogle: v })} accessibilityLabel="Prefer Google photos" />
+        <Switch {...SWITCH_COLORS} value={state.settings.preferGoogle} onValueChange={(v) => void setGoogleSettings({ ...state.settings, preferGoogle: v })} accessibilityLabel="Prefer Google photos" />
       </View>
 
       <SectionTitle>About Google’s rules</SectionTitle>
