@@ -165,7 +165,7 @@ On the trip date the plan screen shows a live card, using the destination's loca
 - Tap **Done ✓** on each stop as you leave it. The first stop not done is highlighted as NOW.
 - If the clock passes a stop's planned leave time, you're behind by that much. Waits built into the plan (for places that open later) absorb some of it. The card turns amber if you'd eat into your buffer and red if you'd miss the deadline itself.
 - When behind, it suggests later stops to skip (never must-dos), and one tap skips them. Skipped stops go to Didn't fit, where you can add them back.
-- Before the trip day, **Try it now (simulate the day)** starts a pretend clock at your start time with +15 / +60 min buttons.
+- Before the trip day, the plan screen only shows a one-line note that live mode starts on the trip date.
 
 The logic is `liveStatus` in `src/core/live.ts`, with unit tests.
 
