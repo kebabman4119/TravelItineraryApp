@@ -1,7 +1,7 @@
-import { getGoogleState, googlePhoto, resetGoogleForTests, setGoogleKey, setGoogleSettings, checkGoogleKey } from '../src/services/googlePlaces';
+import { getGoogleState, googlePhoto, googleSummary, resetGoogleForTests, setGoogleKey, setGoogleSettings, checkGoogleKey } from '../src/services/googlePlaces';
 
 const place = { id: 'p1', name: 'Livraria Lello', location: { lat: 41.1469, lng: -8.6149 } };
-const searchOk = { places: [{ displayName: { text: 'Livraria Lello' }, location: { latitude: 41.1469, longitude: -8.6149 }, googleMapsUri: 'https://maps.google.com/?cid=1', photos: [{ name: 'places/X/photos/Y', authorAttributions: [{ displayName: 'Ana' }] }] }] };
+const searchOk = { places: [{ id: 'ChIJ1', displayName: { text: 'Livraria Lello' }, location: { latitude: 41.1469, longitude: -8.6149 }, googleMapsUri: 'https://maps.google.com/?cid=1', photos: [{ name: 'places/X/photos/Y', authorAttributions: [{ displayName: 'Ana' }] }] }] };
 const resp = (status: number, body: unknown) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
 
 let calls: { url: string; init: RequestInit }[] = [];
@@ -10,6 +10,7 @@ function fakeGoogle(opts: { search?: number } = {}) {
   global.fetch = jest.fn(async (url: string, init: RequestInit) => {
     calls.push({ url: String(url), init });
     if (String(url).includes('searchText')) return resp(opts.search ?? 200, opts.search && opts.search !== 200 ? { error: { message: 'API not enabled' } } : searchOk);
+    if (String(url).endsWith('/places/ChIJ1')) return resp(200, { editorialSummary: { text: 'Neo-Gothic bookshop with a famous red staircase.' } });
     return resp(200, { photoUri: 'https://lh3.googleusercontent.com/abc' });
   }) as never;
 }
@@ -77,4 +78,25 @@ it('never stores Google content, only the key, settings and counters', async () 
   const keys: string[] = await AsyncStorage.getAllKeys();
   const stored = (await Promise.all(keys.map((k) => AsyncStorage.getItem(k)))).join('|');
   expect(stored).not.toMatch(/googleusercontent|Livraria Lello|maps\.google/);
+});
+
+it('shares one search between the photo and the description, and counts the description product', async () => {
+  fakeGoogle();
+  await setGoogleKey('K');
+  await googlePhoto(place, 'Porto');
+  const s = await googleSummary(place, 'Porto');
+  expect(s).toEqual({ text: 'Neo-Gothic bookshop with a famous red staircase.', mapsUri: 'https://maps.google.com/?cid=1' });
+  expect(getGoogleState().usage.counts).toEqual({ 'text-search-pro': 1, 'place-photos': 1, 'place-details-atmosphere': 1 });
+  const details = calls.find((c) => c.url.endsWith('/places/ChIJ1'))!;
+  expect((details.init.headers as Record<string, string>)['X-Goog-FieldMask']).toBe('editorialSummary');
+  await googleSummary(place, 'Porto');
+  expect(calls).toHaveLength(3);
+});
+
+it('asks Google for no description when descriptions are switched off', async () => {
+  fakeGoogle();
+  await setGoogleKey('K');
+  await setGoogleSettings({ preferGoogle: false, caps: {}, descriptions: false });
+  expect(await googleSummary(place, 'Porto')).toBeNull();
+  expect(calls).toHaveLength(0);
 });

@@ -66,6 +66,14 @@ export interface SourceRef {
   verified: boolean;
 }
 
+/** Where a card's text came from, so the card can credit it. */
+export interface TextSource {
+  /** 'osm-facts' = built by the app from OpenStreetMap tags (no source wrote it as prose). */
+  kind: 'seed' | 'wikipedia' | 'wikivoyage' | 'wikidata' | 'osm' | 'osm-facts' | 'google';
+  /** Page to credit (article, listing page, OSM element). */
+  url?: string;
+}
+
 export interface Attraction {
   /** Stable, globally unique id: "<destinationId>:<slug>". */
   id: string;
@@ -77,6 +85,12 @@ export interface Attraction {
   tags: string[];
   /** 1-2 sentences for the swipe card. */
   description: string;
+  /** Where `description` came from. Missing on seed data and older saved cities. */
+  descriptionSource?: TextSource;
+  /** Short facts mappers recorded ("Outdoor seating", "From 1890"), shown as chips. */
+  facts?: string[];
+  /** Wikidata item ("Q123"), used to find a photo and a description later. */
+  wikidata?: string;
   location: LatLng;
   /** Id of the neighborhood polygon it sits in, if any. */
   neighborhoodId?: string;
@@ -92,6 +106,8 @@ export interface Attraction {
   photoCredit?: string;
   /** Page that shows the photo's author and license (a Wikipedia article or Commons file page). */
   photoPage?: string;
+  /** 'nearby': a street-level picture taken near the place, not necessarily of it (labelled so on the card). */
+  photoKind?: 'place' | 'nearby';
   website?: string;
   /** When mappers last confirmed the place and its hours ("YYYY", "YYYY-MM" or "YYYY-MM-DD"), from OSM check_date tags. */
   checkedOn?: string;

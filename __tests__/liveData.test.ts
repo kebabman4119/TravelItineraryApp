@@ -137,7 +137,8 @@ describe('Overpass places', () => {
     expect(by('Miradouro da Vitória').hours.alwaysOpen).toBe(true);
     expect(by('Majestic Café').hours.unknown).toBe(true); // unreadable hours are not guessed
     expect(by('Castle of the Moors').cost).toBe(2);
-    expect(by('Tasca Velha').description).toContain('portuguese and seafood');
+    expect(by('Tasca Velha').description).toBe('Portuguese and seafood restaurant in Porto.');
+    expect(by('Tasca Velha').descriptionSource).toEqual({ kind: 'osm-facts', url: expect.stringContaining('openstreetmap.org/') });
     expect(by('Praia do Molhe').location).toEqual({ lat: C.lat + 0.01, lng: C.lng });
     expect(by('Praia do Molhe').source).toEqual({ kind: 'osm-overpass', ref: 'way/11', verified: false });
     expect(wiki.get(by('Castle of the Moors').id)).toEqual({ wikipedia: 'en:Castle of the Moors', wikidata: undefined });

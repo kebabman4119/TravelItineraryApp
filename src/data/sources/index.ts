@@ -62,5 +62,5 @@ export async function loadDestinationData(destinationId: string): Promise<Destin
     attractionSource.getAttractions(destination),
     neighborhoodSource.getNeighborhoods(destination),
   ]);
-  return { destination, attractions: await withPhotos(destination.id, attractions), neighborhoods };
+  return { destination, attractions: await withPhotos(destination, attractions), neighborhoods };
 }

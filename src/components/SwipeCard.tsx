@@ -5,7 +5,8 @@ import { openIntervals } from '../core/hours';
 import { walkingKm } from '../core/scoring';
 import { formatDuration, fromMinutes } from '../core/time';
 import type { Attraction, NeighborhoodFeature, TripSettings } from '../core/types';
-import { useGooglePhoto } from '../state/useGooglePhoto';
+import { hasRealDescription, textCredit } from '../core/describe';
+import { useGooglePhoto, useGoogleSummary } from '../state/useGooglePhoto';
 import { useTrip } from '../state/TripContext';
 import { CautionBadge } from './CautionBadge';
 import { CATEGORY_STYLE, colors, COST_LABEL } from './theme';
@@ -34,6 +35,12 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   const nb = neighborhood?.properties;
   const trip = useTrip();
   const g = useGooglePhoto(a, trip.data?.destination.name);
+  const gText = useGoogleSummary(a, trip.data?.destination.name);
+  const text = gText?.text ?? a.description;
+  const credit = gText ? 'Text: Google Maps' : textCredit(a.descriptionSource);
+  const creditUrl = gText ? gText.mapsUri : a.descriptionSource?.url;
+  // Facts are already in a line built from them; next to real text they add something.
+  const facts = hasRealDescription(a) || gText ? (a.facts ?? []).slice(0, 4) : [];
   const { height } = useWindowDimensions();
   const [more, setMore] = useState(false);
   const artHeight = height < 720 ? 104 : 150;
@@ -89,12 +96,30 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
         <Text style={styles.categories}>{a.categories.map((c) => CATEGORY_STYLE[c].label).join(' · ')}</Text>
         {nb ? <CautionBadge neighborhood={nb} /> : null}
         <Text style={styles.desc} numberOfLines={more ? undefined : 3}>
-          {a.description}
+          {text}
         </Text>
-        {a.description.length > 110 ? (
-          <Pressable onPress={() => setMore((m) => !m)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
-            <Text style={styles.more}>{more ? 'Show less' : 'More'}</Text>
-          </Pressable>
+        <View style={styles.textFoot}>
+          {text.length > 110 ? (
+            <Pressable onPress={() => setMore((m) => !m)} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.more}>{more ? 'Show less' : 'More'}</Text>
+            </Pressable>
+          ) : null}
+          {credit ? (
+            <Pressable
+              disabled={!creditUrl}
+              onPress={() => creditUrl && Linking.openURL(creditUrl)}
+              accessibilityRole={creditUrl ? 'link' : 'text'}
+              accessibilityLabel={creditUrl ? `${credit}. Opens the source.` : credit}
+              hitSlop={8}
+            >
+              <Text style={styles.textCredit}>{credit}{creditUrl ? ' ↗' : ''}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {facts.length ? (
+          <Text style={styles.chips} numberOfLines={1}>
+            {facts.join(' · ')}
+          </Text>
         ) : null}
 
         <View style={styles.facts}>
@@ -149,7 +174,10 @@ const styles = StyleSheet.create({
   },
   art: { alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 56 },
-  more: { color: colors.link, fontSize: 13, fontWeight: '700', marginTop: 2 },
+  more: { color: colors.link, fontSize: 13, fontWeight: '700', marginRight: 14 },
+  textFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 },
+  textCredit: { color: colors.muted, fontSize: 12 },
+  chips: { marginTop: 6, color: colors.text, fontSize: 13, fontWeight: '600' },
   badges: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', flexWrap: 'wrap' },
   badge: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
   badgeText: { color: '#fff', fontSize: 12, fontWeight: '600' },

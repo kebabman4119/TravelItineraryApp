@@ -128,3 +128,14 @@ function pickVariety(pool: RankedCard[], exposure: Map<Category, number>, profil
   }
   return best;
 }
+
+/**
+ * Pure: when the deck is re-ranked without a swipe (photos or texts arrived in
+ * the background), the card already on screen stays on top.
+ */
+export function keepTop(ranked: RankedCard[], shown: { id: string; swipes: number } | undefined, swipes: number): RankedCard[] {
+  if (!shown || shown.swipes !== swipes || ranked[0]?.attraction.id === shown.id) return ranked;
+  const i = ranked.findIndex((c) => c.attraction.id === shown.id);
+  if (i < 0) return ranked;
+  return [ranked[i], ...ranked.slice(0, i), ...ranked.slice(i + 1)];
+}

@@ -5,7 +5,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { rankDeck, type RankedCard } from '../core/deck';
+import { keepTop, rankDeck, type RankedCard } from '../core/deck';
 import { buildItinerary, DEFAULT_SUNSET_MINUTES, nextBestReplacement } from '../core/scheduler';
 import {
   applySwipe,
@@ -296,12 +296,18 @@ export function TripProvider({ children }: { children: ReactNode }) {
     [settings, data, rain],
   );
 
+  // The card on screen stays put when photos or texts arrive in the background and re-rank the deck.
+  const shownTop = useRef<{ id: string; swipes: number } | undefined>(undefined);
   const deck = useMemo(() => {
     if (!settings) return [];
     const swiped = new Set(profile.swipes.map((s) => s.attractionId));
     const remaining = eligible.filter((a) => !swiped.has(a.id));
-    return rankDeck(remaining, profile, scoreContextFrom(settings, rain.rainExpected), { swipedCount: profile.swipes.length }, byId);
+    const ranked = rankDeck(remaining, profile, scoreContextFrom(settings, rain.rainExpected), { swipedCount: profile.swipes.length }, byId);
+    return keepTop(ranked, shownTop.current, profile.swipes.length);
   }, [settings, eligible, profile, rain, byId]);
+  useEffect(() => {
+    shownTop.current = deck[0] ? { id: deck[0].attraction.id, swipes: profile.swipes.length } : undefined;
+  }, [deck, profile.swipes.length]);
 
   const neighborhoodOf = useCallback(
     (a: Attraction) => data?.neighborhoods.features.find((f) => f.properties.id === a.neighborhoodId),

@@ -6,7 +6,7 @@
  * in memory for the session only, as Google's policies require.
  */
 import {
-  canSpend, currentUsage, DEFAULT_GOOGLE_SETTINGS, GOOGLE_CREDIT, KEY_CHECK_FIELD_MASK, parseSearch, photoMediaUrl, PLACES_SEARCH_URL,
+  canSpend, currentUsage, DETAILS_SUMMARY_FIELD_MASK, matchPlace, parseEditorial, placeDetailsUrl, DEFAULT_GOOGLE_SETTINGS, GOOGLE_CREDIT, KEY_CHECK_FIELD_MASK, parseSearch, photoMediaUrl, PLACES_SEARCH_URL,
   recordCall, redactKey, searchBody, SEARCH_FIELD_MASK, type GooglePhoto, type GoogleSettings, type GoogleSku, type GoogleUsage,
 } from '../core/googlePlaces';
 import type { Attraction } from '../core/types';
@@ -51,6 +51,8 @@ export function resetGoogleForTests() {
   loading = undefined;
   session.clear();
   inflight.clear();
+  searches.clear();
+  summaries.clear();
 }
 
 export async function setGoogleKey(key: string | undefined): Promise<void> {
@@ -58,6 +60,8 @@ export async function setGoogleKey(key: string | undefined): Promise<void> {
   const k = key?.trim() || undefined;
   state = { ...state, key: k, problem: undefined };
   session.clear();
+  searches.clear();
+  summaries.clear();
   if (k) await saveJson(StorageKeys.googleKey, k);
   else await removeKey(StorageKeys.googleKey);
   emit();
@@ -138,6 +142,43 @@ export interface GoogleShot {
 /** In memory only: Google's rules don't allow saving this content. */
 const session = new Map<string, GoogleShot | null>();
 const inflight = new Map<string, Promise<GoogleShot | null>>();
+/** One Text Search per place per session, shared by the photo and the description. */
+const searches = new Map<string, Promise<unknown | null>>();
+
+function refuse(status: number, json: unknown) {
+  state = { ...state, problem: explain(status, json) };
+  emit();
+}
+
+/** The Text Search answer for a place (counted once), or null if off, capped, refused or offline. */
+function searchFor(a: Pick<Attraction, 'id' | 'name' | 'location'>, cityName: string): Promise<unknown | null> {
+  const known = searches.get(a.id);
+  if (known) return known;
+  const job = (async () => {
+    await loadGoogleState();
+    const key = state.key;
+    if (!key || state.problem) return null;
+    if (!spend('text-search-pro')) return null;
+    try {
+      const r = await post(
+        PLACES_SEARCH_URL,
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': SEARCH_FIELD_MASK }, body: JSON.stringify(searchBody(a, cityName)) },
+        key,
+      );
+      if (r.status !== 200) {
+        refuse(r.status, r.json);
+        return null;
+      }
+      return r.json ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  searches.set(a.id, job);
+  // A failed or capped search may work later (next month, back online): don't keep it.
+  void job.then((j) => j === null && searches.get(a.id) === job && searches.delete(a.id));
+  return job;
+}
 
 /** A Google photo for the place, or null if Google is off, capped, has no match, or failed. Never throws. */
 export function googlePhoto(a: Pick<Attraction, 'id' | 'name' | 'location'>, cityName: string): Promise<GoogleShot | null> {
@@ -146,35 +187,20 @@ export function googlePhoto(a: Pick<Attraction, 'id' | 'name' | 'location'>, cit
   const running = inflight.get(a.id);
   if (running) return running;
   const job = (async () => {
-    await loadGoogleState();
+    const json = await searchFor(a, cityName);
     const key = state.key;
-    if (!key || state.problem) return null;
-    if (!spend('text-search-pro')) return null; // at the safety cap: don't remember, so it works again next month
-    let hit: GooglePhoto | undefined;
+    if (!json || !key) return null;
+    const hit: GooglePhoto | undefined = parseSearch(json, a);
+    if (!hit) {
+      session.set(a.id, null);
+      return null;
+    }
     try {
-      const r = await post(
-        PLACES_SEARCH_URL,
-        { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': SEARCH_FIELD_MASK }, body: JSON.stringify(searchBody(a, cityName)) },
-        key,
-      );
-      if (r.status !== 200) {
-        state = { ...state, problem: explain(r.status, r.json) };
-        emit();
-        return null;
-      }
-      hit = parseSearch(r.json, a);
-      if (!hit) {
-        session.set(a.id, null);
-        return null;
-      }
-      if (!spend('place-photos')) return null;
+      if (!spend('place-photos')) return null; // at the safety cap: don't remember, so it works again next month
       const m = await post(photoMediaUrl(hit.photoName), { method: 'GET', headers: { 'X-Goog-Api-Key': key } }, key);
       const uri = (m.json as { photoUri?: string } | undefined)?.photoUri;
       if (m.status !== 200 || !uri) {
-        if (m.status === 429 || m.status === 403) {
-          state = { ...state, problem: explain(m.status, m.json) };
-          emit();
-        }
+        if (m.status === 429 || m.status === 403) refuse(m.status, m.json);
         return null;
       }
       const shot: GoogleShot = { uri, credit: GOOGLE_CREDIT, authorName: hit.authorName, authorUri: hit.authorUri, mapsUri: hit.googleMapsUri };
@@ -185,5 +211,47 @@ export function googlePhoto(a: Pick<Attraction, 'id' | 'name' | 'location'>, cit
     }
   })().finally(() => inflight.delete(a.id));
   inflight.set(a.id, job);
+  return job;
+}
+
+export interface GoogleSummary {
+  text: string;
+  /** Opens the place on Google Maps (required credit). */
+  mapsUri: string;
+}
+
+const summaries = new Map<string, Promise<GoogleSummary | null>>();
+
+/**
+ * Google's editorial summary for a place, only when the user left Google
+ * descriptions on. Null if off, capped, refused, offline or Google has none.
+ * Kept in memory for the session only. Never throws.
+ */
+export function googleSummary(a: Pick<Attraction, 'id' | 'name' | 'location'>, cityName: string): Promise<GoogleSummary | null> {
+  const known = summaries.get(a.id);
+  if (known) return known;
+  const job = (async (): Promise<GoogleSummary | null> => {
+    await loadGoogleState();
+    if (state.settings.descriptions === false) return null;
+    const json = await searchFor(a, cityName);
+    const key = state.key;
+    if (!json || !key) return null;
+    const match = matchPlace(json, a);
+    if (!match) return null;
+    if (!spend('place-details-atmosphere')) return null;
+    try {
+      const r = await post(placeDetailsUrl(match.placeId), { method: 'GET', headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': DETAILS_SUMMARY_FIELD_MASK } }, key);
+      if (r.status !== 200) {
+        if (r.status === 429 || r.status === 403) refuse(r.status, r.json);
+        return null;
+      }
+      const text = parseEditorial(r.json);
+      return text ? { text, mapsUri: match.googleMapsUri } : null;
+    } catch {
+      return null;
+    }
+  })();
+  summaries.set(a.id, job);
+  void job.then((r) => r === null && state.settings.descriptions === false && summaries.delete(a.id));
   return job;
 }

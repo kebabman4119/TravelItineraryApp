@@ -86,17 +86,25 @@ export function parseExtracts(json: QueryJson, lang: string, requested: string[]
   return out;
 }
 
-async function englishTitlesFor(qids: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+interface WikidataBasics {
+  /** English Wikipedia title. */
+  enTitle?: string;
+  /** Wikidata's one-line English description. */
+  description?: string;
+}
+
+/** English article title and English one-line description per Wikidata item (one small request per 50 items). */
+export async function wikidataBasics(qids: string[]): Promise<Map<string, WikidataBasics>> {
+  const out = new Map<string, WikidataBasics>();
   // Batches go out together: one slow answer no longer holds up the rest.
   await Promise.all(
     chunk(qids, 50).map(async (ids) => {
-      const q = new URLSearchParams({ action: 'wbgetentities', format: 'json', origin: '*', ids: ids.join('|'), props: 'sitelinks', sitefilter: 'enwiki' });
+      const q = new URLSearchParams({ action: 'wbgetentities', format: 'json', origin: '*', ids: ids.join('|'), props: 'sitelinks|descriptions', languages: 'en', sitefilter: 'enwiki' });
       try {
-        const json = await fetchJson<{ entities?: Record<string, { sitelinks?: { enwiki?: { title: string } } }> }>(
+        const json = await fetchJson<{ entities?: Record<string, { sitelinks?: { enwiki?: { title: string } }; descriptions?: { en?: { value: string } } }> }>(
           `https://www.wikidata.org/w/api.php?${q.toString()}`,
         );
-        for (const [id, e] of Object.entries(json.entities ?? {})) if (e.sitelinks?.enwiki) out.set(id, e.sitelinks.enwiki.title);
+        for (const [id, e] of Object.entries(json.entities ?? {})) out.set(id, { enTitle: e.sitelinks?.enwiki?.title, description: e.descriptions?.en?.value });
       } catch {
         /* fine: fall back to the tag's own language */
       }
@@ -119,18 +127,24 @@ async function fetchExtracts(lang: string, titles: string[]): Promise<Map<string
   return out;
 }
 
-/** Look up summaries for many places. Never throws; places without a match are left out. */
-export async function wikiSummaries(refs: Map<string, WikiRef>): Promise<Map<string, WikiSummary>> {
+/**
+ * Look up summaries for many places. Never throws; places without a match are left out.
+ * Pass `descriptions` to also collect Wikidata's English one-line description per item id.
+ */
+export async function wikiSummaries(refs: Map<string, WikiRef>, descriptions?: Map<string, string>): Promise<Map<string, WikiSummary>> {
   const want = new Map<string, { lang: string; title: string }[]>(); // item id -> candidates, best first
   const needEn: string[] = [];
   refs.forEach((r, id) => {
     const tag = splitWikipediaTag(r.wikipedia);
     want.set(id, tag ? [tag] : []);
-    if ((!tag || tag.lang !== 'en') && r.wikidata) needEn.push(r.wikidata);
+    if (r.wikidata && (descriptions || !tag || tag.lang !== 'en')) needEn.push(r.wikidata);
   });
-  const en = await englishTitlesFor([...new Set(needEn)]);
+  const basics = await wikidataBasics([...new Set(needEn)]);
   refs.forEach((r, id) => {
-    const t = r.wikidata ? en.get(r.wikidata) : undefined;
+    const b = r.wikidata ? basics.get(r.wikidata) : undefined;
+    if (b?.description) descriptions?.set(id, b.description);
+    const tag = want.get(id)![0];
+    const t = tag?.lang === 'en' ? undefined : b?.enTitle;
     if (t) want.get(id)!.unshift({ lang: 'en', title: t });
   });
 

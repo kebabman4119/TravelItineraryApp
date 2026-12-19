@@ -33,6 +33,12 @@ export const config = {
    */
   nominatimUrl: process.env.EXPO_PUBLIC_NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org',
   overpassUrl: process.env.EXPO_PUBLIC_OVERPASS_URL ?? 'https://overpass-api.de/api/interpreter',
+  /**
+   * Optional: a free Mapillary client token (mapillary.com/dashboard/developers).
+   * With it, places with no other photo get a street-level picture taken near
+   * them, labelled "Street view near here". Empty = off.
+   */
+  mapillaryToken: process.env.EXPO_PUBLIC_MAPILLARY_TOKEN ?? '',
   /** Radius around the city center to look for attractions and neighborhoods. */
   liveRadiusMeters: Number(process.env.EXPO_PUBLIC_LIVE_RADIUS_METERS ?? 3500),
 } as const;

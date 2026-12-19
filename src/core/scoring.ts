@@ -3,6 +3,7 @@
  * every swipe. Pure functions; the profile is always rebuildable from the
  * interests plus the swipe log, which makes "undo" exact.
  */
+import { hasRealDescription } from './describe';
 import { haversineMeters } from './geo';
 import { canVisitDuring } from './hours';
 import { effectiveEndMinutes, toMinutes } from './time';
@@ -23,6 +24,11 @@ import type {
 export const WEIGHTS = {
   /** Bonus for places that aren't famous landmarks. Tunable; there is deliberately no setting for it. */
   localLean: 0.8,
+  /**
+   * Taken off places with neither a photo nor a real description (only a line built
+   * from map tags), so cards people can judge come first. Tunable.
+   */
+  bareCard: 1,
   /** Head start for each interest chip picked in taste setup. */
   interestChip: 2,
   like: 1,
@@ -153,7 +159,9 @@ export function scoreAttraction(profile: PreferenceProfile, a: Attraction, ctx: 
   // bonus, lesser-known places get a small one, so the deck isn't only the big tourist sights.
   const localBoost = a.tags.includes('notable') ? 0 : WEIGHTS.localLean;
 
-  return { preference, tags, weather, budget, distance, localBoost, total: preference + tags + weather + budget + distance + localBoost };
+  const media = !a.photoUrl && !hasRealDescription(a) ? -WEIGHTS.bareCard : 0;
+
+  return { preference, tags, weather, budget, distance, localBoost, media, total: preference + tags + weather + budget + distance + localBoost + media };
 }
 
 /**

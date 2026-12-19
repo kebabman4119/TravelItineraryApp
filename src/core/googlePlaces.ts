@@ -22,6 +22,8 @@ import type { Attraction } from './types';
 export const GOOGLE_SKUS = {
   'text-search-pro': { label: 'Place search (Text Search Pro)', freeMonthly: 5000, pricePer1000: 32 },
   'place-photos': { label: 'Place photos (Place Details Photos)', freeMonthly: 1000, pricePer1000: 7 },
+  // Checked 2026-12-19 on the same page: Place Details Enterprise + Atmosphere, 1,000 free then $25 per 1,000.
+  'place-details-atmosphere': { label: 'Place descriptions (Place Details Enterprise + Atmosphere)', freeMonthly: 1000, pricePer1000: 25 },
 } as const;
 export type GoogleSku = keyof typeof GOOGLE_SKUS;
 export const GOOGLE_SKU_IDS = Object.keys(GOOGLE_SKUS) as GoogleSku[];
@@ -34,6 +36,11 @@ export const WARN_SHARE = 0.8;
 export interface GoogleSettings {
   /** Photos from Google even when a free photo exists. Off: Google only fills gaps (saves allowance). */
   preferGoogle: boolean;
+  /**
+   * Google's short editorial summary for places that have no description from a
+   * free source (only a line built from map details). Missing = on.
+   */
+  descriptions?: boolean;
   /** The user's own stop-at limits per product (calls per month). Missing = default share of the free allowance. */
   caps: Partial<Record<GoogleSku, number>>;
 }
@@ -129,6 +136,7 @@ export interface GooglePhoto {
 
 interface SearchJson {
   places?: {
+    id?: string;
     displayName?: { text?: string };
     location?: { latitude: number; longitude: number };
     googleMapsUri?: string;
@@ -154,6 +162,30 @@ export function parseSearch(json: unknown, a: Pick<Attraction, 'name' | 'locatio
     };
   }
   return undefined;
+}
+
+export interface GoogleMatch {
+  placeId: string;
+  googleMapsUri: string;
+}
+
+/** The first result that is really this place (same name, within 400 m), photo or not. */
+export function matchPlace(json: unknown, a: Pick<Attraction, 'name' | 'location'>): GoogleMatch | undefined {
+  for (const p of (json as SearchJson)?.places ?? []) {
+    if (!p.id || !p.googleMapsUri) continue;
+    const near = p.location ? haversineMeters(a.location, { lat: p.location.latitude, lng: p.location.longitude }) : Infinity;
+    if (nameMatches(a.name, p.displayName?.text ?? '') && near <= 400) return { placeId: p.id, googleMapsUri: p.googleMapsUri };
+  }
+  return undefined;
+}
+
+/** Place Details asking only for the editorial summary (billed as Enterprise + Atmosphere). */
+export const placeDetailsUrl = (placeId: string) => `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`;
+export const DETAILS_SUMMARY_FIELD_MASK = 'editorialSummary';
+
+export function parseEditorial(json: unknown): string | undefined {
+  const t = (json as { editorialSummary?: { text?: string } } | undefined)?.editorialSummary?.text?.trim();
+  return t && t.length >= 15 ? t : undefined;
 }
 
 /** Asks for the photo's address as JSON instead of a redirect, so we can show it in an <Image>. */

@@ -2,6 +2,7 @@
 import type { AttractionSource, DestinationCatalog, NeighborhoodSource } from '../types';
 import { loadSavedCity, prepareLiveCity, savedLiveCities, startEnrichment } from './liveCity';
 import { isChainName, isFoodOrDrink } from '../../../core/chains';
+import { isLikelyNotAPhoto } from '../../../core/describe';
 import type { Destination } from '../../../core/types';
 
 export { searchCities, type CityResult } from './nominatim';
@@ -50,7 +51,10 @@ export const liveAttractionSource: AttractionSource = {
   supports: isLive,
   async getAttractions(d) {
     // Saved and shipped cities were loaded before the chain filter existed: apply the name list here too.
-    return (await bundleFor(d.id)).attractions.filter((a) => !(isFoodOrDrink(a.categories) && isChainName(a.name)));
+    // Older copies also kept Wikipedia lead images that are logos or maps: those aren't photos of the place.
+    return (await bundleFor(d.id)).attractions
+      .filter((a) => !(isFoodOrDrink(a.categories) && isChainName(a.name)))
+      .map((a) => (a.photoUrl && a.photoCredit === 'Image via Wikipedia' && isLikelyNotAPhoto(a.photoUrl) ? { ...a, photoUrl: undefined, photoCredit: undefined, photoPage: undefined } : a));
   },
 };
 

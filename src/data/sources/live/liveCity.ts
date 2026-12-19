@@ -25,7 +25,8 @@ import {
   sightsQuery,
   type OsmElement,
 } from './overpass';
-import { wikiSummaries } from './wikipedia';
+import { wikiSummaries, type WikiSummary } from './wikipedia';
+import { fromWikidataDescription, hasRealDescription, isLikelyNotAPhoto, usefulWikidataDescription, withArea } from '../../../core/describe';
 import { applyCrime, hasPoliceData, loadCrime } from './crime';
 import { PREBUILT } from '../../prebuilt';
 import { chooseCenter, parseWikidataCoord, wikidataCoordUrl } from '../../../core/cityCenter';
@@ -40,7 +41,7 @@ export const LIVE_TUNING = {
 };
 
 export const LIVE_DISCLAIMER =
-  'Live data from OpenStreetMap and Wikipedia. Places, hours and descriptions can be missing or out of date. ' +
+  'Live data from OpenStreetMap, Wikipedia, Wikidata, Wikivoyage and Wikimedia Commons (each card credits its source). Places, hours and descriptions can be missing or out of date. ' +
   'Neighborhoods show "Caution unknown" unless an official open crime source covers the city (then the source is cited). Country-level travel advice is shown separately.';
 
 export interface LiveCityBundle {
@@ -233,7 +234,8 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
   onProgress('Adding descriptions and photos from Wikipedia…');
   const refs = new Map(wiki);
   if (city.wikipedia) refs.set(id, { wikipedia: city.wikipedia });
-  const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
+  const wdText = new Map<string, string>();
+  const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs, wdText), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
   const pending: NonNullable<LiveCityBundle['pending']> = ['food', 'areas'];
   if (hasPoliceData(city.country)) pending.push('crime');
   if (!presets) {
@@ -244,17 +246,7 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
     notes.push(`Airports and stations couldn't load: ${(presets.err as Error).message}`);
     pending.unshift('presets');
   }
-  for (const a of attractions) {
-    const s = summaries.get(a.id);
-    if (!s) continue;
-    // Only English text replaces the generic line; other languages still give a photo.
-    if (s.lang === 'en') a.description = s.extract;
-    if (s.thumbnail && !a.photoUrl) {
-      a.photoUrl = s.thumbnail;
-      a.photoCredit = 'Image via Wikipedia';
-      a.photoPage = s.url;
-    }
-  }
+  applyWikiText(attractions, summaries, wdText);
 
   const destination: Destination = {
     id,
@@ -290,6 +282,31 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
     notes,
     pending,
   };
+}
+
+/**
+ * Pure: put Wikipedia text and photos onto places. English Wikipedia text wins;
+ * otherwise Wikidata's English one-line description (with the tag facts) replaces
+ * a line built from tags. Other languages still give a photo. Logos, maps and
+ * coats of arms don't count as photos.
+ */
+export function applyWikiText(attractions: Attraction[], summaries: Map<string, WikiSummary>, wdText: Map<string, string>): void {
+  for (const a of attractions) {
+    const s = summaries.get(a.id);
+    const desc = wdText.get(a.id);
+    if (s?.lang === 'en') {
+      a.description = s.extract;
+      a.descriptionSource = { kind: 'wikipedia', url: s.url };
+    } else if (!hasRealDescription(a) && usefulWikidataDescription(desc) && a.wikidata) {
+      a.description = fromWikidataDescription(desc!, a.facts);
+      a.descriptionSource = { kind: 'wikidata', url: `https://www.wikidata.org/wiki/${a.wikidata}` };
+    }
+    if (s?.thumbnail && !a.photoUrl && !isLikelyNotAPhoto(s.thumbnail)) {
+      a.photoUrl = s.thumbnail;
+      a.photoCredit = 'Image via Wikipedia';
+      a.photoPage = s.url;
+    }
+  }
 }
 
 /** Areas without a Wikipedia text get a plain, true description built from this app's own data. */
@@ -354,7 +371,13 @@ async function enrich(rawCity: CityResult): Promise<void> {
     if (r.err) notes.push(`Restaurants and bars couldn't load: ${(r.err as Error).message}`);
     else {
       const have = new Set(attractions.map((a) => a.id));
-      attractions.push(...parseAttractions(r.ok, id, city.name, { max: 30, perCategory: 15 }).items.filter((a) => !have.has(a.id)));
+      const food = parseAttractions(r.ok, id, city.name, { max: 30, perCategory: 15 });
+      const fresh = food.items.filter((a) => !have.has(a.id));
+      if (food.wiki.size) {
+        const wdText = new Map<string, string>();
+        applyWikiText(fresh, await wikiSummaries(food.wiki, wdText), wdText);
+      }
+      attractions.push(...fresh);
       todo.delete('food');
     }
   }
@@ -406,6 +429,8 @@ async function enrich(rawCity: CityResult): Promise<void> {
 
   assignAreas(attractions, areas);
   finishAreaText(areas, attractions, city.name);
+  const areaName = new Map(areas.map((f) => [f.properties.id, f.properties.name]));
+  for (const a of attractions) a.description = withArea(a, a.neighborhoodId ? areaName.get(a.neighborhoodId) : undefined, city.name);
   const bundle: LiveCityBundle = {
     ...saved,
     destination,
