@@ -101,22 +101,44 @@ interface Stop {
 
 const walkMin = (m: number) => ((m * ROUTING.detourFactor) / 1000 / ROUTING.walkKmh) * 60;
 
+/** How each kind of vehicle is shown. */
+export const VEHICLE_INFO: Record<TransitVehicle, { word: string; icon: string }> = {
+  subway: { word: 'Metro', icon: '🚇' },
+  light_rail: { word: 'Light rail', icon: '🚈' },
+  train: { word: 'Train', icon: '🚆' },
+  monorail: { word: 'Monorail', icon: '🚝' },
+  tram: { word: 'Tram', icon: '🚊' },
+  bus: { word: 'Bus', icon: '🚌' },
+  trolleybus: { word: 'Trolleybus', icon: '🚎' },
+  ferry: { word: 'Ferry', icon: '⛴️' },
+};
+
+/** The kind of ride in words: "Bus", "Tram", or the local name for the metro ("Underground", "U-Bahn") when the network says so. */
+export function modeWord(ride: Pick<TransitRide, 'vehicle' | 'network'>): string {
+  if (ride.vehicle === 'subway' && ride.network) {
+    const m = /\b(Underground|U-Bahn|Subway|Metro|Métro|Metropolitano|Tube)\b/i.exec(ride.network);
+    if (m) return m[1].charAt(0).toUpperCase() + m[1].slice(1);
+  }
+  return VEHICLE_INFO[ride.vehicle].word;
+}
+
+/**
+ * One-line title for a ride: "🚌 Bus 15 towards Algés", "🚇 Underground: Jubilee line towards Stratford".
+ * The kind of vehicle is always named, so a bare line name never leaves it unclear.
+ */
+export function rideTitle(ride: Pick<TransitRide, 'vehicle' | 'network' | 'line' | 'towards'>): string {
+  const word = modeWord(ride);
+  const head = ride.line.toLowerCase().includes(word.toLowerCase()) ? ride.line : `${word}: ${ride.line}`;
+  return `${VEHICLE_INFO[ride.vehicle].icon} ${head}${ride.towards ? ` towards ${ride.towards}` : ''}`;
+}
+
 /** A line's short label: "Bus 15", "Jubilee line", "Tram 28E". */
 export function lineLabel(tags: Record<string, string>, vehicle: TransitVehicle): string {
-  const word: Record<TransitVehicle, string> = {
-    subway: 'Metro',
-    light_rail: 'Light rail',
-    train: 'Train',
-    monorail: 'Monorail',
-    tram: 'Tram',
-    bus: 'Bus',
-    trolleybus: 'Trolleybus',
-    ferry: 'Ferry',
-  };
+  const word = VEHICLE_INFO[vehicle].word;
   // Route names are usually "Jubilee line: Stanmore → Stratford" or "Bus 15: A => B".
   const name = tags.name?.split(/[:(]/)[0].trim();
-  if (tags.ref && !(name && name.includes(tags.ref))) return `${word[vehicle]} ${tags.ref}`;
-  return name || (tags.ref ? `${word[vehicle]} ${tags.ref}` : word[vehicle]);
+  if (tags.ref && !(name && name.includes(tags.ref))) return `${word} ${tags.ref}`;
+  return name || (tags.ref ? `${word} ${tags.ref}` : word);
 }
 
 /**
@@ -168,6 +190,7 @@ export function pickRide(elements: El[], from: LatLng, to: LatLng, radiusM = TRA
         best = {
           vehicle,
           line: lineLabel(r.tags, vehicle),
+          network: r.tags.network,
           towards: r.tags.to,
           board: stops[i].at,
           boardName: stops[i].name ?? nearestName(stops, i, nodes) ?? 'the stop',
