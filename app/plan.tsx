@@ -10,7 +10,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../src/components/Text';
 
-import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
+import { CautionBadge, cautionStyle, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
 import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { LivePanel } from '../src/components/LivePanel';
@@ -624,7 +624,7 @@ function Leg({
           <View style={styles.viaRow}>
             <Text style={styles.legSub}>via </Text>
             {via.map((p) => {
-              const c = CAUTION_STYLE[p.cautionLevel];
+              const c = cautionStyle(p);
               return (
                 <View key={p.id} style={[styles.viaChip, { backgroundColor: c.bg }]} accessibilityLabel={`${p.name}, ${c.label}`}>
                   <View style={[styles.viaDot, { backgroundColor: c.dot }]} />

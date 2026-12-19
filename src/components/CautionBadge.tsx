@@ -11,6 +11,7 @@ import type { CautionLevel, NeighborhoodProperties } from '../core/types';
 import { Icon, type IconName } from './Icon';
 import { radius } from './theme';
 import { focusRing } from './ui';
+import { checkedNoWarning } from '../core/safetyGuide';
 
 export const CAUTION_STYLE: Record<CautionLevel, { label: string; bg: string; fg: string; dot: string; icon: IconName }> = {
   low: { label: 'Low caution', bg: '#E5F0E8', fg: '#1E5A3A', dot: '#2F7D55', icon: 'shield-check' },
@@ -19,12 +20,21 @@ export const CAUTION_STYLE: Record<CautionLevel, { label: string; bg: string; fg
   unknown: { label: 'Caution unknown', bg: '#EFEAE3', fg: '#4A4039', dot: '#8C8077', icon: 'shield-question' },
 };
 
+/** An area whose sources were checked and name no concern: still no level, but not a blank either. */
+export const CHECKED_STYLE = { label: 'No area warnings found', bg: '#EFEAE3', fg: '#4A4039', dot: '#8C8077', icon: 'shield' as IconName };
+
+/** The badge style for an area, telling "checked, nothing found" apart from "never checked". */
+export function cautionStyle(p: Pick<NeighborhoodProperties, 'cautionLevel' | 'statusSources'>) {
+  return checkedNoWarning(p) ? CHECKED_STYLE : CAUTION_STYLE[p.cautionLevel];
+}
+
 export const CONDITIONS_DISCLAIMER = 'Based on cited public sources. Conditions change: use your own judgment.';
 export const UNKNOWN_DISCLAIMER = 'No safety source has been checked for this city. Conditions change: check local advice and use your own judgment.';
 
 export function CautionBadge({ neighborhood, compact }: { neighborhood: NeighborhoodProperties; compact?: boolean }) {
   const [open, setOpen] = useState(false);
-  const s = CAUTION_STYLE[neighborhood.cautionLevel];
+  const s = cautionStyle(neighborhood);
+  const checked = checkedNoWarning(neighborhood);
   const afterDark = neighborhood.visitorStatus === 'avoid-after-dark';
   const avoid = neighborhood.visitorStatus === 'avoid';
   const source = neighborhood.statusSources[0];
@@ -54,7 +64,7 @@ export function CautionBadge({ neighborhood, compact }: { neighborhood: Neighbor
             </Text>
           ) : null}
           <Text style={[styles.small, { color: s.fg }]}>
-            {neighborhood.cautionLevel === 'unknown' ? UNKNOWN_DISCLAIMER : CONDITIONS_DISCLAIMER}
+            {checked ? neighborhood.statusNote : neighborhood.cautionLevel === 'unknown' ? UNKNOWN_DISCLAIMER : CONDITIONS_DISCLAIMER}
           </Text>
         </View>
       ) : null}

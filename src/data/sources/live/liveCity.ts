@@ -28,6 +28,8 @@ import {
 import { wikiSummaries, type WikiSummary } from './wikipedia';
 import { fromWikidataDescription, hasRealDescription, isLikelyNotAPhoto, usefulWikidataDescription, withArea } from '../../../core/describe';
 import { applyCrime, hasPoliceData, loadCrime } from './crime';
+import { loadSafetyGuide } from './safetyGuide';
+import { applyGuide } from '../../../core/safetyGuide';
 import { PREBUILT } from '../../prebuilt';
 import { chooseCenter, parseWikidataCoord, wikidataCoordUrl } from '../../../core/cityCenter';
 
@@ -42,7 +44,7 @@ export const LIVE_TUNING = {
 
 export const LIVE_DISCLAIMER =
   'Live data from OpenStreetMap, Wikipedia, Wikidata, Wikivoyage and Wikimedia Commons (each card credits its source). Places, hours and descriptions can be missing or out of date. ' +
-  'Neighborhoods show "Caution unknown" unless an official open crime source covers the city (then the source is cited). Country-level travel advice is shown separately.';
+  'Neighborhood caution comes from official open crime data where it exists, otherwise from the Wikivoyage travel guide\'s "Stay safe" section (each quoted and cited). Areas no source names say what was checked. Country-level travel advice is shown separately.';
 
 export interface LiveCityBundle {
   destination: Destination;
@@ -56,7 +58,9 @@ export interface LiveCityBundle {
    * Parts still to load in the background after the city became usable:
    * "food" (restaurants, cafés, bars) and "areas" (neighborhood outlines).
    */
-  pending?: ('presets' | 'food' | 'areas' | 'crime')[];
+  pending?: ('presets' | 'food' | 'areas' | 'crime' | 'safety')[];
+  /** ISO time the travel-guide safety check ran (see core/safetyGuide.ts). Missing on cities saved before it existed. */
+  safetyCheckedAt?: string;
 }
 
 const KEY_INDEX = 'live:index';
@@ -157,12 +161,15 @@ export async function prepareLiveCity(city: CityResult, onProgress: Progress = (
   if (!saved && shipped) {
     // First time on this device: use the copy that came with the app, no servers needed.
     if (!force && Date.now() - Date.parse(shipped.fetchedAt) < PREBUILT_MAX_AGE_DAYS * 86_400_000) {
+      const add = needsSafety(shipped);
       await remember(shipped, city);
+      if (add) startEnrichment(city);
       return shipped;
     }
     saved = shipped;
   }
   if (saved && !force && isFresh(saved.fetchedAt)) {
+    if (needsSafety(saved)) await remember(saved, city);
     if (saved.pending?.length) startEnrichment(city);
     return saved;
   }
@@ -177,6 +184,16 @@ export async function prepareLiveCity(city: CityResult, onProgress: Progress = (
     if (saved) return saved;
     throw e;
   }
+}
+
+/**
+ * Cities saved (or shipped) before the travel-guide safety check existed get it
+ * queued as a background part. Mutates the bundle; true if it changed.
+ */
+export function needsSafety(bundle: LiveCityBundle): boolean {
+  if (bundle.safetyCheckedAt || bundle.pending?.includes('safety') || !bundle.neighborhoods.features.length) return false;
+  bundle.pending = [...(bundle.pending ?? []), 'safety'];
+  return true;
 }
 
 /** Continue loading a saved city's missing parts, once per app session. */
@@ -238,6 +255,7 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
   const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs, wdText), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
   const pending: NonNullable<LiveCityBundle['pending']> = ['food', 'areas'];
   if (hasPoliceData(city.country)) pending.push('crime');
+  pending.push('safety');
   if (!presets) {
     // Slow server: don't make the user wait for airports and stations. They arrive with the background part.
     presetsInFlight.set(id, presetsP);
@@ -274,7 +292,7 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
         sampleData: false,
         notice: LIVE_DISCLAIMER,
         disclaimer:
-          'Area outlines come from OpenStreetMap. No safety guidance has been checked for them, and none is ever based on demographic data. Conditions change: check current local advice and use your own judgment.',
+          'Area outlines come from OpenStreetMap. Caution levels are only given where a cited source (official crime data or the Wikivoyage travel guide) names the area, and none is ever based on demographic data. Conditions change: check current local advice and use your own judgment.',
       },
       features: [],
     },
@@ -414,7 +432,7 @@ async function enrich(rawCity: CityResult): Promise<void> {
   }
 
   // Relative street-crime caution, only where an official open source exists (see crime.ts).
-  const crimeWanted = hasPoliceData(city.country) && !todo.has('areas') && areas.length > 0 && !areas.some((f) => f.properties.statusSources.length);
+  const crimeWanted = hasPoliceData(city.country) && !todo.has('areas') && areas.length > 0 && !areas.some((f) => f.properties.statusSources.some((src) => src.publisher.startsWith('data.police.uk')));
   if (crimeWanted) {
     try {
       const result = await loadCrime(areas);
@@ -427,6 +445,23 @@ async function enrich(rawCity: CityResult): Promise<void> {
     }
   } else if (todo.has('crime') && (!hasPoliceData(city.country) || (!todo.has('areas') && areas.length === 0))) todo.delete('crime');
 
+  // Travel-guide caution for areas no crime source rated (see core/safetyGuide.ts). Runs after crime, which rewrites areas it rates.
+  let safetyCheckedAt = saved.safetyCheckedAt;
+  if (todo.has('safety') && !todo.has('areas') && !todo.has('crime')) {
+    if (!areas.length) todo.delete('safety');
+    else {
+      try {
+        const guide = await loadSafetyGuide(city.name, city.center);
+        applyGuide(areas, guide, city.name);
+        if (!guide) notes.push('Safety: Wikivoyage has no "Stay safe" section for this city, so unrated areas stay "Caution unknown".');
+        safetyCheckedAt = new Date().toISOString();
+        todo.delete('safety');
+      } catch (e) {
+        notes.push(`Safety guide couldn't load: ${(e as Error).message}`);
+      }
+    }
+  }
+
   assignAreas(attractions, areas);
   finishAreaText(areas, attractions, city.name);
   const areaName = new Map(areas.map((f) => [f.properties.id, f.properties.name]));
@@ -436,8 +471,9 @@ async function enrich(rawCity: CityResult): Promise<void> {
     destination,
     attractions,
     neighborhoods: { ...saved.neighborhoods, features: areas },
-    notes: [...(saved.notes ?? []).filter((n) => !/^(Airports|Restaurants|Neighborhoods|No usable|Neighborhood outlines|Crime data)/.test(n)), ...notes],
+    notes: [...(saved.notes ?? []).filter((n) => !/^(Airports|Restaurants|Neighborhoods|No usable|Neighborhood outlines|Crime data|Safety)/.test(n)), ...notes],
     pending: [...todo],
+    ...(safetyCheckedAt ? { safetyCheckedAt } : {}),
   };
   await remember(bundle, city);
 }
