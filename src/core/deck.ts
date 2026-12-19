@@ -1,5 +1,7 @@
 /**
- * Deck ordering. After every swipe the remaining cards are re-ranked by score.
+ * Deck ordering. Touristy places (the city's famous sights, see fame.ts) come
+ * first; lesser-known local places follow once they have all been swiped.
+ * Within each group, after every swipe the remaining cards are re-ranked by score.
  * Three guards stop the deck from pigeonholing the user into one category:
  *  1. Category weights are capped (WEIGHTS.max in scoring.ts).
  *  2. Streak damping: once STREAK_FREE cards in a row share a primary category,
@@ -86,14 +88,17 @@ export function rankDeck(
   let position = opts.swipedCount;
   while (pool.length) {
     position += 1;
-    const isVarietySlot = every > 0 && position % every === 0 && pool.length > 1;
+    // Famous sights first: only once none is left do the local places get a turn.
+    const touristyLeft = pool.some((c) => c.attraction.touristy);
+    const group = touristyLeft ? pool.filter((c) => c.attraction.touristy) : pool;
+    const isVarietySlot = every > 0 && position % every === 0 && group.length > 1;
     let idx = 0;
     if (isVarietySlot) {
-      idx = pickVariety(pool, exposure, profile);
+      idx = pickVariety(group, exposure, profile);
     } else {
-      for (let i = 1; i < pool.length; i++) if (damped(pool[i]) > damped(pool[idx])) idx = i;
+      for (let i = 1; i < group.length; i++) if (damped(group[i]) > damped(group[idx])) idx = i;
     }
-    const [card] = pool.splice(idx, 1);
+    const [card] = pool.splice(pool.indexOf(group[idx]), 1);
     const picked = { ...card, variety: isVarietySlot && idx !== 0 };
     out.push(picked);
     const c = picked.attraction.categories[0];

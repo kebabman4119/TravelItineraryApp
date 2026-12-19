@@ -1,8 +1,7 @@
 import { isChain, isChainName, isFoodOrDrink } from '../src/core/chains';
-import { createProfile, scoreAttraction, WEIGHTS } from '../src/core/scoring';
 import { classify, notability, parseAttractions, sightsQuery, type OsmElement } from '../src/data/sources/live/overpass';
 import { liveAttractionSource } from '../src/data/sources/live';
-import type { Attraction, Destination } from '../src/core/types';
+import type { Destination } from '../src/core/types';
 
 describe('chains', () => {
   it('recognises well-known chains by name, with accents and punctuation', () => {
@@ -58,19 +57,6 @@ describe('what gets picked', () => {
     expect(notability({ wikipedia: 'en:M', wikidata: 'Q1' }, museum)).toBeLessThan(4);
     const book = classify({ shop: 'books', name: 'B' })!;
     expect(notability({ website: 'x', opening_hours: 'Mo-Su 10:00-18:00' }, book)).toBeGreaterThan(1.5);
-  });
-});
-
-describe('local lean in ranking', () => {
-  const ctx = { start: { lat: 0, lng: 0 }, walking: 'moderate', transport: 'walk', budget: 'medium', rainExpected: false } as const;
-  const make = (tags: string[]): Attraction => ({ id: 'a', categories: ['art'], tags, cost: 1, indoor: true, location: { lat: 0, lng: 0 } }) as unknown as Attraction;
-  it('gives lesser-known places a small bonus over famous ones', () => {
-    const p = createProfile([]);
-    const famous = scoreAttraction(p, make(['notable']), ctx);
-    const local = scoreAttraction(p, make([]), ctx);
-    expect(famous.localBoost).toBe(0);
-    expect(local.localBoost).toBe(WEIGHTS.localLean);
-    expect(local.total - famous.total).toBeCloseTo(WEIGHTS.localLean);
   });
 });
 

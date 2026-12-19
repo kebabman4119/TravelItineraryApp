@@ -93,6 +93,10 @@ export interface Attraction {
   wikidata?: string;
   /** Wikimedia Commons category with pictures of the place (from OSM or Wikidata), without "Category:". */
   commonsCategory?: string;
+  /** How many Wikipedia languages have an article on it (from Wikidata). A measure of how famous it is. */
+  fame?: number;
+  /** One of the city's big, famous sights (see core/fame.ts). Shown first in the deck, tagged "Touristy". */
+  touristy?: boolean;
   location: LatLng;
   /** Id of the neighborhood polygon it sits in, if any. */
   neighborhoodId?: string;
