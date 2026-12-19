@@ -9,6 +9,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { loadSavedCity, prepareLiveCity, waitForEnrichment } from '../src/data/sources/live/liveCity';
 import { searchCities, type CityResult } from '../src/data/sources/live/nominatim';
+import { isFindingPhotos, loadDestinationData, waitForPhotos } from '../src/data/sources';
+import { PREBUILT } from '../src/data/prebuilt';
+import { politeFetch } from '../testing/curlFetch';
 
 jest.setTimeout(6 * 3600_000);
 
@@ -46,7 +49,8 @@ function nodeFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Re
     req.end();
   });
 }
-global.fetch = nodeFetch as typeof fetch;
+// PREBUILD_CURL=1: go through curl (needed behind an HTTPS proxy, e.g. in a cloud container).
+global.fetch = (process.env.PREBUILD_CURL ? politeFetch : nodeFetch) as typeof fetch;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,29 +73,39 @@ it('downloads the popular cities', async () => {
   const only = process.env.PREBUILD_ONLY?.split(",").map((s: string) => s.trim().toLowerCase());
   const force = !!process.env.PREBUILD_FORCE;
   const report: string[] = [];
+  const note = (line: string) => (report.push(line), process.stderr.write(line + '\n'));
   for (const name of CITIES) {
     if (only && !only.some((o: string) => name.toLowerCase().startsWith(o))) continue;
     let ok = false;
     for (let attempt = 1; attempt <= 4 && !ok; attempt++) {
       try {
-        await sleep(1500); // Nominatim: at most one request per second
-        const [city] = await searchCities(name);
+        // Cities already shipped keep their search result, so a refresh needs no Nominatim.
+        const known = PREBUILT.find((p) => name.toLowerCase().startsWith(p.city.name.toLowerCase()) || p.city.label.toLowerCase().startsWith(name.toLowerCase()))?.city;
+        if (!known) await sleep(1500); // Nominatim: at most one request per second
+        const city = known ?? (await searchCities(name))[0];
         if (!city) throw new Error('no search result');
         const file = path.join(dir, `${city.id}.json`);
         if (!force && fs.existsSync(file)) {
-          report.push(`${name}: already there`);
+          note(`${name}: already there`);
           ok = true;
           break;
         }
         await prepareLiveCity(city, () => {}, true);
         await waitForEnrichment(city.id);
-        const bundle = (await loadSavedCity(city.id))!;
+        let bundle = (await loadSavedCity(city.id))!;
+        // Bake the background photo and description lookups into the shipped copy, so it has them offline.
+        await loadDestinationData(city.id);
+        for (let i = 0; i < 20 && isFindingPhotos(city.id); i++) await waitForPhotos(city.id);
+        bundle = { ...bundle, attractions: (await loadDestinationData(city.id)).attractions };
+        // Without Open-Meteo (blocked in some build environments) the time zone falls back to this machine's: keep the shipped one.
+        const shippedTz = PREBUILT.find((p) => p.city.id === city.id)?.load().destination.timeZone;
+        if (shippedTz && bundle.destination.timeZone === Intl.DateTimeFormat().resolvedOptions().timeZone) bundle = { ...bundle, destination: { ...bundle.destination, timeZone: shippedTz } };
         if (bundle.pending?.length || bundle.neighborhoods.features.length === 0) throw new Error(`incomplete (pending: ${bundle.pending?.join(',') ?? 'none'}, areas: ${bundle.neighborhoods.features.length})`);
         fs.writeFileSync(file, JSON.stringify({ city, bundle }));
-        report.push(`${name}: ok, ${bundle.attractions.length} places, ${bundle.neighborhoods.features.length} areas, ${Math.round(JSON.stringify(bundle).length / 1024)} KB`);
+        note(`${name}: ok, ${bundle.attractions.length} places, ${bundle.neighborhoods.features.length} areas, ${Math.round(JSON.stringify(bundle).length / 1024)} KB`);
         ok = true;
       } catch (e) {
-        report.push(`${name}: attempt ${attempt} failed: ${(e as Error).message}`);
+        note(`${name}: attempt ${attempt} failed: ${(e as Error).message}`);
         await sleep(30_000 * attempt);
       }
     }

@@ -6,7 +6,8 @@ import { openIntervals } from '../core/hours';
 import { walkingKm } from '../core/scoring';
 import { formatDuration, fromMinutes } from '../core/time';
 import type { Attraction, NeighborhoodFeature, TripSettings } from '../core/types';
-import { useGooglePhoto } from '../state/useGooglePhoto';
+import { hasRealDescription, textCredit } from '../core/describe';
+import { useGooglePhoto, useGoogleSummary } from '../state/useGooglePhoto';
 import { useTrip } from '../state/TripContext';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -38,6 +39,12 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   const nb = neighborhood?.properties;
   const trip = useTrip();
   const g = useGooglePhoto(a, trip.data?.destination.name);
+  const gText = useGoogleSummary(a, trip.data?.destination.name);
+  const text = gText?.text ?? a.description;
+  const tCredit = gText ? 'Text: Google Maps' : textCredit(a.descriptionSource);
+  const creditUrl = gText ? gText.mapsUri : a.descriptionSource?.url;
+  // Facts are already in a line built from them; next to real text they add something.
+  const facts = hasRealDescription(a) || gText ? (a.facts ?? []).slice(0, 4) : [];
   const { height } = useWindowDimensions();
   const [more, setMore] = useState(false);
   const artHeight = height < 720 ? 170 : Math.min(280, Math.round(height * 0.31));
@@ -102,12 +109,30 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
         </View>
         {nb ? <CautionBadge neighborhood={nb} /> : null}
         <Text style={styles.desc} numberOfLines={more ? undefined : 3}>
-          {a.description}
+          {text}
         </Text>
-        {a.description.length > 110 ? (
-          <Pressable onPress={() => setMore((m) => !m)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
-            <Text style={styles.more}>{more ? 'Show less' : 'More'}</Text>
-          </Pressable>
+        <View style={styles.textFoot}>
+          {text.length > 110 ? (
+            <Pressable onPress={() => setMore((m) => !m)} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.more}>{more ? 'Show less' : 'More'}</Text>
+            </Pressable>
+          ) : null}
+          {tCredit ? (
+            <Pressable
+              disabled={!creditUrl}
+              onPress={() => creditUrl && Linking.openURL(creditUrl)}
+              accessibilityRole={creditUrl ? 'link' : 'text'}
+              accessibilityLabel={creditUrl ? `${tCredit}. Opens the source.` : tCredit}
+              hitSlop={8}
+            >
+              <Text style={styles.textCredit}>{tCredit}{creditUrl ? ' ↗' : ''}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {facts.length ? (
+          <Text style={styles.chips} numberOfLines={1}>
+            {facts.join(' · ')}
+          </Text>
         ) : null}
         <View style={styles.metaRow}>
           <Icon name="clock" size={14} color={colors.muted} />
@@ -159,7 +184,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   art: { overflow: 'hidden' },
-  more: { color: colors.link, fontSize: 13, fontWeight: '700', marginTop: 4, textDecorationLine: 'underline' },
+  more: { color: colors.link, fontSize: 13, fontWeight: '700', marginTop: 4, marginRight: 14, textDecorationLine: 'underline' },
   badges: { position: 'absolute', top: 10, left: 10, right: 120, flexDirection: 'row', flexWrap: 'wrap' },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, marginRight: 6, marginBottom: 6 },
   badgeText: { color: colors.text, fontSize: 12, fontWeight: '700' },
@@ -172,6 +197,9 @@ const styles = StyleSheet.create({
   desc: { marginTop: 10, fontSize: 15, lineHeight: 22, color: colors.text },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  textFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 },
+  textCredit: { color: colors.muted, fontSize: 12 },
+  chips: { marginTop: 6, color: colors.text, fontSize: 13, fontWeight: '600' },
   factValue: { fontSize: 14, fontWeight: '600', color: colors.text },
   metaRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 8 },
   meta: { flex: 1, color: colors.muted, fontSize: 13, lineHeight: 18 },

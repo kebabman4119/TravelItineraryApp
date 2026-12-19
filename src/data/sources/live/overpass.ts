@@ -9,6 +9,7 @@
 import { isChain, isFoodOrDrink } from '../../../core/chains';
 import { isClosedForGood, osmCheckDate } from '../../../core/placeCheck';
 import { commonsPhoto } from '../../../core/photos';
+import { factsLine, osmFacts } from '../../../core/describe';
 import { haversineMeters } from '../../../core/geo';
 import { parseOsmOpeningHours } from '../../../core/osmHours';
 import { DAYS_OF_WEEK } from '../../../core/types';
@@ -321,22 +322,12 @@ function costFor(tags: Record<string, string>, kind: Kind): CostLevel {
   return kind.cost;
 }
 
-function describe(tags: Record<string, string>, kind: Kind, cityName: string): string {
+/** The mapper's own description if usable, else a line built from tags. Never invented. */
+function describe(tags: Record<string, string>, kind: Kind, cityName: string, ref: string): Pick<Attraction, 'description' | 'descriptionSource'> {
   const own = tags['description:en'] ?? tags.description;
-  if (own && own.length >= 20 && own.length <= 240) return own;
-  const cuisine = tags.cuisine ? ` serving ${tags.cuisine.split(';').slice(0, 2).join(' and ').replace(/_/g, ' ')} food` : '';
-  const facts: string[] = [];
-  const year = (tags.start_date ?? '').match(/^\d{4}/)?.[0];
-  if (year) facts.push(`Dates from ${year}.`);
-  const maker = tags.architect ?? tags.artist_name;
-  if (maker && maker.length <= 60) facts.push(`${tags.architect ? 'Architect' : 'Artist'}: ${maker}.`);
-  if (tags.heritage) facts.push('Heritage-listed.');
-  if (tags.fee === 'no') facts.push('Free to enter.');
-  else if (tags.fee === 'yes') facts.push('Admission is charged.');
-  if (tags.wheelchair === 'yes') facts.push('Wheelchair accessible.');
-  const street = tags['addr:street'] ? `${tags['addr:street']}${tags['addr:housenumber'] ? ' ' + tags['addr:housenumber'] : ''}` : '';
-  if (street) facts.push(`Address: ${street}.`);
-  return `${kind.label} in ${cityName}${cuisine}. ${facts.join(' ')} Listed on OpenStreetMap; details come from its contributors.`.replace(/\s+/g, ' ');
+  const url = `https://www.openstreetmap.org/${ref}`;
+  if (own && own.length >= 20 && own.length <= 240 && !/^https?:/.test(own)) return { description: own, descriptionSource: { kind: 'osm', url } };
+  return { description: factsLine(tags, kind.label, cityName), descriptionSource: { kind: 'osm-facts', url } };
 }
 
 const slug = (s: string) =>
@@ -380,7 +371,9 @@ export function parseAttractions(
         name,
         categories: kind.categories,
         tags: extraTags,
-        description: describe(tags, kind, cityName),
+        ...describe(tags, kind, cityName, elementRef(e)),
+        facts: osmFacts(tags),
+        wikidata: /^Q\d+$/.test(tags.wikidata ?? '') ? tags.wikidata : undefined,
         location: loc,
         visitMinutes: kind.visit,
         cost: costFor(tags, kind),

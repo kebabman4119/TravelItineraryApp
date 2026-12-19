@@ -114,7 +114,7 @@ export default function GoogleSettings() {
         </View>
       ))}
       <Text style={styles.small}>
-        Free allowances and prices are constants in src/core/googlePlaces.ts (last checked 2026-12-15). Each photo uses one search and one photo request.
+        Free allowances and prices are constants in src/core/googlePlaces.ts (last checked 2026-12-19). A place uses one search, then one photo request and, only when no free description exists, one description request.
       </Text>
 
       <View style={[styles.row, { marginTop: 14 }]}>
@@ -125,9 +125,21 @@ export default function GoogleSettings() {
         <Switch {...SWITCH_COLORS} value={state.settings.preferGoogle} onValueChange={(v) => void setGoogleSettings({ ...state.settings, preferGoogle: v })} accessibilityLabel="Prefer Google photos" />
       </View>
 
+      <View style={[styles.row, { marginTop: 14 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>Google descriptions</Text>
+          <Text style={styles.small}>Google’s short summary for places with no description from Wikipedia, Wikivoyage or Wikidata. Only for the card on screen.</Text>
+        </View>
+        <Switch
+          value={state.settings.descriptions !== false}
+          onValueChange={(v) => void setGoogleSettings({ ...state.settings, descriptions: v })}
+          accessibilityLabel="Google descriptions"
+        />
+      </View>
+
       <SectionTitle>About Google’s rules</SectionTitle>
       <Text style={styles.small}>
-        Google doesn’t allow saving its photos, so they are kept in memory for the session only; offline, the free photos saved earlier show instead. Every Google photo shows its author and a link to it on Google Maps.
+        Google doesn’t allow saving its photos or descriptions, so they are kept in memory for the session only; offline, the free photos saved earlier show instead. Every Google photo shows its author and a link to it on Google Maps.
       </Text>
 
     </Screen>

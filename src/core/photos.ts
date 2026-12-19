@@ -3,6 +3,7 @@
  * Commons files that OpenStreetMap points to, and Wikipedia articles whose title
  * matches the place's name and that sit right next to it. Pure helpers.
  */
+import { isLikelyNotAPhoto } from './describe';
 
 export interface PhotoHit {
   url: string;
@@ -14,7 +15,7 @@ export interface PhotoHit {
 const COMMONS = 'https://commons.wikimedia.org/wiki/';
 
 /** Special:FilePath redirects to the image file at a given width. No API call needed. */
-const filePathUrl = (file: string) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file.replace(/ /g, '_'))}?width=640`;
+export const filePathUrl = (file: string) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file.replace(/ /g, '_'))}?width=640`;
 
 /** A photo from the `wikimedia_commons` or `image` tags, if they name a Commons file. Anything else is ignored (unknown license). */
 export function commonsPhoto(tags: Record<string, string | undefined>): PhotoHit | undefined {
@@ -80,4 +81,122 @@ export function parseGeosearch(json: unknown, attractionName: string, lang = 'en
     page: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(hit.title.replace(/ /g, '_'))}`,
     credit: 'Image via Wikipedia',
   };
+}
+
+// ---------- More free sources (used by the background lookup in src/data/sources/photos.ts) ----------
+
+const api = (host: string, params: Record<string, string>) => `https://${host}/w/api.php?${new URLSearchParams({ format: 'json', formatversion: '2', origin: '*', ...params }).toString()}`;
+
+/** A text found for a place, with where it came from. */
+export interface TextHit {
+  text: string;
+  kind: 'wikipedia' | 'wikivoyage';
+  url: string;
+}
+
+/** English Wikipedia articles near a point, with their lead photo and first sentences. */
+export function articleSearchUrl(lat: number, lng: number, radiusMeters = 150): string {
+  return api('en.wikipedia.org', {
+    action: 'query',
+    generator: 'geosearch',
+    ggscoord: `${lat}|${lng}`,
+    ggsradius: String(radiusMeters),
+    ggslimit: '8',
+    prop: 'pageimages|extracts',
+    piprop: 'thumbnail',
+    pithumbsize: '640',
+    exintro: '1',
+    explaintext: '1',
+    exsentences: '3',
+    exlimit: '8',
+  });
+}
+
+interface ArticleJson {
+  query?: { pages?: { title: string; extract?: string; thumbnail?: { source: string } }[] };
+}
+
+/** The nearby article that is this place (same name), with its photo and text. `clean` trims the text. */
+export function parseArticleSearch(json: unknown, attractionName: string, clean: (s: string) => string): { photo?: PhotoHit; text?: TextHit } {
+  const page = ((json as ArticleJson)?.query?.pages ?? []).find((p) => nameMatches(attractionName, p.title));
+  if (!page) return {};
+  const url = `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`;
+  const thumb = page.thumbnail?.source;
+  return {
+    photo: thumb && !isLikelyNotAPhoto(thumb) ? { url: thumb, page: url, credit: 'Image via Wikipedia' } : undefined,
+    text: page.extract && page.extract.length >= 30 ? { text: clean(page.extract), kind: 'wikipedia', url } : undefined,
+  };
+}
+
+/** Photos on Wikimedia Commons taken within a few dozen meters of a point. */
+export function commonsNearUrl(lat: number, lng: number, radiusMeters = 80): string {
+  return api('commons.wikimedia.org', {
+    action: 'query',
+    generator: 'geosearch',
+    ggsnamespace: '6',
+    ggscoord: `${lat}|${lng}`,
+    ggsradius: String(radiusMeters),
+    ggslimit: '30',
+    prop: 'imageinfo',
+    iiprop: 'url',
+    iiurlwidth: '640',
+  });
+}
+
+interface CommonsJson {
+  query?: { pages?: { title: string; imageinfo?: { thumburl?: string; descriptionurl?: string }[] }[] };
+}
+
+/**
+ * A nearby Commons photo whose file name names this place ("Livraria Lello 2019.jpg").
+ * A photo that is only nearby is not used: it could show anything.
+ */
+export function parseCommonsNear(json: unknown, attractionName: string): PhotoHit | undefined {
+  for (const p of (json as CommonsJson)?.query?.pages ?? []) {
+    const info = p.imageinfo?.[0];
+    const title = p.title.replace(/^File:/, '').replace(/\.[a-z0-9]{2,5}$/i, '');
+    if (!info?.thumburl || !/\.(jpe?g|png|webp)$/i.test(p.title) || isLikelyNotAPhoto(p.title)) continue;
+    if (!nameMatches(attractionName, title)) continue;
+    return { url: info.thumburl, page: info.descriptionurl ?? `${COMMONS}${encodeURIComponent(p.title.replace(/ /g, '_'))}`, credit: 'Image via Wikimedia Commons' };
+  }
+  return undefined;
+}
+
+/** Wikidata items' main image (property P18). */
+export function wikidataImagesUrl(qids: string[]): string {
+  return `https://www.wikidata.org/w/api.php?${new URLSearchParams({ action: 'wbgetentities', format: 'json', origin: '*', ids: qids.join('|'), props: 'claims' }).toString()}`;
+}
+
+interface ClaimsJson {
+  entities?: Record<string, { claims?: { P18?: { mainsnak?: { datavalue?: { value?: string } } }[] } }>;
+}
+
+export function parseWikidataImages(json: unknown): Map<string, PhotoHit> {
+  const out = new Map<string, PhotoHit>();
+  for (const [id, e] of Object.entries((json as ClaimsJson)?.entities ?? {})) {
+    const file = e.claims?.P18?.[0]?.mainsnak?.datavalue?.value;
+    if (!file || !/\.(jpe?g|png|webp|tiff?)$/i.test(file) || isLikelyNotAPhoto(file)) continue;
+    out.set(id, { url: filePathUrl(file), page: `${COMMONS}File:${encodeURIComponent(file.replace(/ /g, '_'))}`, credit: 'Image via Wikimedia Commons' });
+  }
+  return out;
+}
+
+/** Mapillary street-level pictures around a point (needs a free client token). */
+export function mapillaryUrl(lat: number, lng: number, token: string, meters = 25): string {
+  const d = meters / 111_320;
+  const dl = meters / (111_320 * Math.cos((lat * Math.PI) / 180));
+  const bbox = [lng - dl, lat - d, lng + dl, lat + d].map((n) => n.toFixed(6)).join(',');
+  return `https://graph.mapillary.com/images?${new URLSearchParams({ access_token: token, fields: 'id,thumb_1024_url,creator,captured_at', bbox, limit: '5' }).toString()}`;
+}
+
+interface MapillaryJson {
+  data?: { id: string; thumb_1024_url?: string; creator?: { username?: string } }[];
+}
+
+/** The first street-level picture near the place. Labelled "near here": it may not show the place itself. */
+export function parseMapillary(json: unknown): PhotoHit | undefined {
+  const img = (json as MapillaryJson)?.data?.find((d) => d.thumb_1024_url);
+  if (!img) return undefined;
+  const who = img.creator?.username ? `${img.creator.username} · ` : '';
+  return { url: img.thumb_1024_url!, page: `https://www.mapillary.com/app/?pKey=${img.id}`, credit: `Street view near here: ${who}Mapillary, CC BY-SA` };
 }

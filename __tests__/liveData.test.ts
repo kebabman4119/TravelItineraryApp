@@ -22,7 +22,7 @@ import {
   type OsmElement,
 } from '../src/data/sources/live/overpass';
 import { cleanExtract, parseExtracts, splitWikipediaTag } from '../src/data/sources/live/wikipedia';
-import { destinationCatalog, loadDestinationData } from '../src/data/sources';
+import { destinationCatalog, loadDestinationData, waitForPhotos } from '../src/data/sources';
 import { buildItinerary } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
 import { validateAttractions, validateDestination, validateNeighborhoods } from '../src/data/validateSeed';
@@ -137,7 +137,8 @@ describe('Overpass places', () => {
     expect(by('Miradouro da Vitória').hours.alwaysOpen).toBe(true);
     expect(by('Majestic Café').hours.unknown).toBe(true); // unreadable hours are not guessed
     expect(by('Castle of the Moors').cost).toBe(2);
-    expect(by('Tasca Velha').description).toContain('portuguese and seafood');
+    expect(by('Tasca Velha').description).toBe('Portuguese and seafood restaurant in Porto.');
+    expect(by('Tasca Velha').descriptionSource).toEqual({ kind: 'osm-facts', url: expect.stringContaining('openstreetmap.org/') });
     expect(by('Praia do Molhe').location).toEqual({ lat: C.lat + 0.01, lng: C.lng });
     expect(by('Praia do Molhe').source).toEqual({ kind: 'osm-overpass', ref: 'way/11', verified: false });
     expect(wiki.get(by('Castle of the Moors').id)).toEqual({ wikipedia: 'en:Castle of the Moors', wikidata: undefined });
@@ -354,7 +355,8 @@ describe('loading a live city', () => {
     expect(liked.every((id) => accounted.has(id))).toBe(true);
     expect(plan.warnings.some((w) => w.code === 'elevated-caution-on-route')).toBe(false);
 
-    // Second time: no network at all.
+    // Second time: no network at all (once the background photo lookups are done).
+    await waitForPhotos('osm-r1407');
     const again = fakeNetwork({ overpassDown: true });
     await prepareLiveCity(PORTO);
     expect(again).toEqual([]);
