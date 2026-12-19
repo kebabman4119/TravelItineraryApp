@@ -1,9 +1,38 @@
 import type { LatLng } from './geo';
 import type { LocalTime, TripSettings } from './trip';
 
-/** 'transit' means "transit or taxi"; the MVP doesn't pick a specific line. */
+/** 'transit' means "transit or taxi" unless the leg has a real `ride` (see transitRides.ts). */
 export type LegMode = 'walk' | 'transit' | 'taxi';
-export type RouteProvider = 'openrouteservice' | 'osrm' | 'estimate';
+export type RouteProvider = 'openrouteservice' | 'osrm' | 'osm-transit' | 'estimate';
+
+/** OSM route=* values the app rides. */
+export type TransitVehicle = 'subway' | 'light_rail' | 'train' | 'monorail' | 'tram' | 'bus' | 'trolleybus' | 'ferry';
+
+/** A direct ride on a real line from OpenStreetMap. Times are estimates (OSM has no timetables). */
+export interface TransitRide {
+  vehicle: TransitVehicle;
+  /** "Bus 15", "Jubilee line". */
+  line: string;
+  /** The line's end of the line in this direction, if mapped. */
+  towards?: string;
+  board: LatLng;
+  boardName: string;
+  alight: LatLng;
+  alightName: string;
+  /** Stops ridden (alight index minus board index). */
+  stopCount: number;
+  walkToMinutes: number;
+  waitMinutes: number;
+  rideMinutes: number;
+  walkFromMinutes: number;
+  totalMinutes: number;
+  rideMeters: number;
+  walkMeters: number;
+  /** Start, the stops ridden, end: drawn on the map. */
+  path: LatLng[];
+  /** OSM relation id of the line. */
+  osmRelation: number;
+}
 
 export interface RouteLeg {
   fromId: string;
@@ -18,9 +47,12 @@ export interface RouteLeg {
   /**
    * Walking legs: the estimate's path including both end points (and any detour
    * points). Street routing asks for a real route through exactly these points,
-   * and uses them as the cache key.
+   * and uses them as the cache key. Transit legs: just the two end points,
+   * used to look up a real ride.
    */
   points?: LatLng[];
+  /** Transit legs: the real line to take, when one was found. */
+  ride?: TransitRide;
   provider: RouteProvider;
   /** Neighborhood ids the leg passes through, for "via Alfama" labels and caution badges. */
   viaNeighborhoodIds?: string[];

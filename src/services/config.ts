@@ -14,6 +14,8 @@ export const config = {
    */
   osrmBaseUrl: process.env.EXPO_PUBLIC_OSRM_BASE_URL ?? 'https://routing.openstreetmap.de/routed-foot',
   streetRouting: process.env.EXPO_PUBLIC_STREET_ROUTING !== 'off',
+  /** Look up real transit lines and stops in OpenStreetMap for transit legs. */
+  transitRides: process.env.EXPO_PUBLIC_TRANSIT_RIDES !== 'off',
   /** Open-Meteo needs no key. */
   openMeteoBaseUrl: process.env.EXPO_PUBLIC_OPEN_METEO_BASE_URL ?? 'https://api.open-meteo.com/v1',
   /**

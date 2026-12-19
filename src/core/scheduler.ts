@@ -23,6 +23,7 @@ import { pointInArea } from './geo';
 import { openIntervals, type Interval } from './hours';
 import { estimateLeg, type RouteOptions } from './routing';
 import { applyStreetRoute, streetKey, type StreetLeg } from './streetRoutes';
+import { applyTransitRide, transitKey } from './transitRides';
 import { DUSK_MINUTES, eligibleForTrip, scoreAttraction, scoreContextFrom, walkingKm } from './scoring';
 import { effectiveEndMinutes, fromMinutes, toMinutes } from './time';
 import type {
@@ -36,6 +37,7 @@ import type {
   NeighborhoodFeature,
   PreferenceProfile,
   RouteLeg,
+  TransitRide,
   TripSettings,
 } from './types';
 
@@ -87,6 +89,8 @@ export interface PlanInput {
   manualOrder?: string[];
   /** Real walking routes by streetKey (see streetRoutes.ts). They replace the estimate for that walk. */
   streetLegs?: ReadonlyMap<string, StreetLeg>;
+  /** Real transit rides by transitKey (null: looked, no direct line). They replace the estimate for that ride. */
+  transitRides?: ReadonlyMap<string, TransitRide | null>;
   now?: Date;
 }
 
@@ -153,6 +157,8 @@ export function buildItinerary(input: PlanInput): Itinerary {
       };
       l = estimateLeg(from, pointOf(from), to, pointOf(to), opts);
       if (input.streetLegs?.size && l.points) l = applyStreetRoute(l, input.streetLegs.get(streetKey(l.points)), opts.avoid, neighborhoods);
+      if (input.transitRides?.size && l.mode === 'transit' && l.points)
+        l = applyTransitRide(l, input.transitRides.get(transitKey(l.points[0], l.points[l.points.length - 1])), opts.avoid, neighborhoods);
       legCache.set(key, l);
     }
     return l;

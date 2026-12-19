@@ -14,6 +14,8 @@ export const StorageKeys = {
   edits: 'edits',
   /** Street walking routes already fetched (see services/streetRoutes.ts). */
   streetRoutes: 'street-routes',
+  /** Transit rides already looked up (see services/transitRides.ts). */
+  transitRides: 'transit-rides',
   /** Stops ticked off in live mode. */
   progress: 'progress',
   /** Notes, expenses, people and reservations for one trip day (destination + date). */
