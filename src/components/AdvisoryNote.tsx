@@ -7,10 +7,10 @@ import { loadAdvisory, type AdvisoryResult } from '../services/advisory';
 import { colors } from './theme';
 
 const TONE = {
-  none: { bg: colors.successBg, fg: colors.successText },
-  parts: { bg: colors.warnBg, fg: colors.warnText },
-  'essential-only': { bg: colors.dangerBg, fg: colors.dangerText },
-  'avoid-all': { bg: colors.dangerBg, fg: colors.dangerText },
+  none: { bg: colors.successBg, fg: colors.successText, bar: colors.primary },
+  parts: { bg: colors.warnBg, fg: colors.warnText, bar: colors.warn },
+  'essential-only': { bg: colors.dangerBg, fg: colors.dangerText, bar: colors.nope },
+  'avoid-all': { bg: colors.dangerBg, fg: colors.dangerText, bar: colors.nope },
 } as const;
 
 export function AdvisoryNote({ country }: { country: string }) {
@@ -28,7 +28,7 @@ export function AdvisoryNote({ country }: { country: string }) {
   if (!res) return <Text style={styles.small}>Checking the UK government’s travel advice for {country}…</Text>;
   if (res.state === 'unavailable') {
     return (
-      <View style={[styles.box, { backgroundColor: colors.surface }]}>
+      <View style={[styles.box, { backgroundColor: colors.surface, borderLeftColor: colors.muted }]}>
         <Text style={styles.title}>Country travel advice</Text>
         <Text style={styles.text}>Couldn’t check it right now ({res.reason}). Read your government’s current advice before you go.</Text>
         <Pressable onPress={() => Linking.openURL(FCDO_INDEX_URL)} accessibilityRole="link"><Text style={styles.link}>UK travel advice, all countries ↗</Text></Pressable>
@@ -38,7 +38,7 @@ export function AdvisoryNote({ country }: { country: string }) {
   const a = res.advisory;
   const tone = TONE[a.level];
   return (
-    <View style={[styles.box, { backgroundColor: tone.bg }]}>
+    <View style={[styles.box, { backgroundColor: tone.bg, borderLeftColor: tone.bar }]}>
       <Text style={[styles.title, { color: tone.fg }]}>Country travel advice: {a.country}</Text>
       <Text style={[styles.text, { color: tone.fg }]}>{a.summary}</Text>
       <Pressable onPress={() => Linking.openURL(a.url)} accessibilityRole="link" accessibilityLabel={`Open the UK travel advice for ${a.country}`}>
@@ -53,9 +53,9 @@ export function AdvisoryNote({ country }: { country: string }) {
 }
 
 const styles = StyleSheet.create({
-  box: { borderRadius: 10, padding: 10, marginTop: 10 },
-  title: { fontSize: 13, fontWeight: '800', color: colors.text },
-  text: { fontSize: 13, marginTop: 3, color: colors.text },
+  box: { borderRadius: 10, borderLeftWidth: 4, paddingVertical: 10, paddingHorizontal: 12, marginTop: 12 },
+  title: { fontSize: 14, fontWeight: '800', color: colors.text },
+  text: { fontSize: 14, lineHeight: 20, marginTop: 3, color: colors.text },
   link: { color: colors.link, fontSize: 13, marginTop: 4, paddingVertical: 8, textDecorationLine: 'underline' },
   small: { fontSize: 12, color: colors.muted, marginTop: 4 },
 });

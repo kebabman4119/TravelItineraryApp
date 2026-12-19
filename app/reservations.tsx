@@ -1,9 +1,9 @@
 /** Reservations pinned to the day: a time, a length, a confirmation code. The plan shows which stops they overlap. */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { colors, space } from '../src/components/theme';
-import { Button, Centered, IconButton, Pill, Screen, TextField } from '../src/components/ui';
+import { Button, Centered, IconButton, Notice, Pill, Screen, SectionTitle, TextField, Toast } from '../src/components/ui';
 import { buildTimeline, isValidTime, normalizeTime } from '../src/core/tripExtras';
 import { formatDuration } from '../src/core/time';
 import { useExtras } from '../src/state/ExtrasContext';
@@ -19,6 +19,8 @@ export default function Reservations() {
   const [notes, setNotes] = useState('');
   const [attractionId, setAttractionId] = useState<string>();
   const [error, setError] = useState<string>();
+  const [toast, setToast] = useState<string>();
+  const dismissToast = useCallback(() => setToast(undefined), []);
   const plan = trip.plan;
 
   const timeline = useMemo(() => (plan ? buildTimeline(plan, extras.reservations) : []), [plan, extras.reservations]);
@@ -38,41 +40,22 @@ export default function Reservations() {
       notes: notes.trim() || undefined,
       attractionId,
     });
+    setToast(`Added ${title.trim()} at ${normalizeTime(time)}.`);
     setTitle(''); setTime(''); setCode(''); setNotes(''); setAttractionId(undefined);
   };
 
   if (!trip.ready) return <Centered><ActivityIndicator /></Centered>;
   if (!trip.settings) {
-    return <Centered><Text style={styles.sub}>Set up a trip first, then add reservations.</Text></Centered>;
+    return <Centered><Text style={[styles.sub, { textAlign: 'center', fontSize: 15 }]}>Set up a trip first, then add reservations.</Text></Centered>;
   }
   const mine = timeline.filter((e) => e.kind === 'reservation');
 
   return (
-    <Screen>
+    <Screen overlay={<Toast message={toast} onDismiss={dismissToast} />}>
       <Text style={styles.sub}>Times are local to {trip.data?.destination.name ?? 'the city'}. Your plan keeps its stops; any overlap is shown so you can decide.</Text>
 
-      <TextField value={title} onChangeText={setTitle} placeholder="What is it? (dinner, tour, tickets…)" accessibilityLabel="Reservation name" />
-      <View style={styles.row}>
-        <TextField value={time} onChangeText={setTime} placeholder="Time 19:30" keyboardType="numbers-and-punctuation" accessibilityLabel="Reservation time" style={{ flex: 1 }} />
-        <TextField value={minutes} onChangeText={setMinutes} placeholder="Minutes" keyboardType="number-pad" accessibilityLabel="Length in minutes" style={{ width: 110, marginLeft: space.sm }} />
-      </View>
-      <TextField value={code} onChangeText={setCode} placeholder="Confirmation code (optional)" autoCapitalize="characters" accessibilityLabel="Confirmation code" />
-      <TextField value={notes} onChangeText={setNotes} placeholder="Notes (optional)" accessibilityLabel="Notes" />
-      {plan?.stops.length ? (
-        <>
-          <Text style={styles.label}>It's at a stop in your plan (optional)</Text>
-          <View style={styles.wrap}>
-            {plan.stops.map((st) => (
-              <Pill key={st.attractionId} label={name(st.attractionId)} on={attractionId === st.attractionId} onPress={() => setAttractionId(attractionId === st.attractionId ? undefined : st.attractionId)} />
-            ))}
-          </View>
-        </>
-      ) : null}
-      {error ? <Text style={styles.err}>{error}</Text> : null}
-      <Button title="Add reservation" onPress={add} style={{ marginTop: space.xs }} />
-
-      <Text style={styles.h}>On your day ({mine.length})</Text>
-      {mine.length === 0 ? <Text style={styles.sub}>No reservations yet.</Text> : null}
+      <SectionTitle style={{ marginTop: space.sm }}>On your day ({mine.length})</SectionTitle>
+      {mine.length === 0 ? <Text style={styles.empty}>No reservations yet. Add a dinner, a tour or tickets below and it shows on your plan.</Text> : null}
       {mine.map((e) =>
         e.kind === 'reservation' ? (
           <View key={e.reservation.id} style={styles.card}>
@@ -84,23 +67,47 @@ export default function Reservations() {
                 {e.reservation.confirmation ? ` · ${e.reservation.confirmation}` : ''}
               </Text>
               {e.reservation.notes ? <Text style={styles.sub}>{e.reservation.notes}</Text> : null}
-              {e.conflictsWith.length ? <Text style={styles.warn}>Overlaps with {e.conflictsWith.map(name).join(', ')}. Move a stop or change the time.</Text> : null}
+              {e.conflictsWith.length ? <Text style={styles.warn}>⚠ Overlaps with {e.conflictsWith.map(name).join(', ')}. Move a stop or change the time.</Text> : null}
             </View>
             <IconButton label={`Delete reservation ${e.reservation.title}`} glyph="✕" onPress={() => removeReservation(e.reservation.id)} />
           </View>
         ) : null,
       )}
+      <SectionTitle>Add a reservation</SectionTitle>
+      <TextField label="What is it?" value={title} onChangeText={setTitle} placeholder="Dinner, tour, tickets…" accessibilityLabel="Reservation name" />
+      <View style={styles.row}>
+        <TextField label="Time (24 h)" containerStyle={{ flex: 1 }} value={time} onChangeText={setTime} placeholder="19:30" keyboardType="numbers-and-punctuation" accessibilityLabel="Reservation time" />
+        <TextField label="Lasts (minutes)" containerStyle={{ width: 130, marginLeft: space.sm }} value={minutes} onChangeText={setMinutes} placeholder="60" keyboardType="number-pad" accessibilityLabel="Length in minutes" />
+      </View>
+      <TextField label="Confirmation code (optional)" value={code} onChangeText={setCode} autoCapitalize="characters" accessibilityLabel="Confirmation code" />
+      <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} accessibilityLabel="Notes" />
+      {plan?.stops.length ? (
+        <>
+          <Text style={styles.label}>It's at a stop in your plan (optional)</Text>
+          <View style={styles.wrap}>
+            {plan.stops.map((st) => (
+              <Pill key={st.attractionId} label={name(st.attractionId)} on={attractionId === st.attractionId} onPress={() => setAttractionId(attractionId === st.attractionId ? undefined : st.attractionId)} />
+            ))}
+          </View>
+        </>
+      ) : null}
+      {error ? (
+        <Notice tone="danger" alert>
+          {error}
+        </Notice>
+      ) : null}
+      <Button title="Add reservation" onPress={add} style={{ marginTop: space.md }} />
+
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  h: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 24, marginBottom: space.sm },
+  empty: { color: colors.muted, fontSize: 15 },
   label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: space.xs, marginBottom: 6 },
   sub: { color: colors.muted, fontSize: 13, marginTop: 2, marginBottom: space.sm },
   row: { flexDirection: 'row' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  err: { color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, fontSize: 13, marginBottom: 6 },
   card: { flexDirection: 'row', alignItems: 'flex-start', padding: space.md, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   warn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 6, padding: 6, fontSize: 12, marginTop: 4 },

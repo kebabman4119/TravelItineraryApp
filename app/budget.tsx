@@ -2,11 +2,11 @@
  * Budget and expenses for the trip day: add what you spend, split it between
  * people, see who owes whom. Everything is saved on the device (works offline).
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { colors, space } from '../src/components/theme';
-import { Button, Centered, CommitField, IconButton, Pill, Screen, TextField } from '../src/components/ui';
+import { Button, Centered, CommitField, IconButton, Notice, Pill, Screen, SectionTitle, TextField, Toast } from '../src/components/ui';
 import {
   budgetStatus, EXPENSE_CATEGORIES, formatMoney, parseAmount, settle, type ExpenseCategory,
 } from '../src/core/tripExtras';
@@ -27,6 +27,8 @@ export default function Budget() {
   const [attractionId, setAttractionId] = useState<string>();
   const [personName, setPersonName] = useState('');
   const [error, setError] = useState<string>();
+  const [toast, setToast] = useState<string>();
+  const dismissToast = useCallback(() => setToast(undefined), []);
 
   const s = useMemo(() => settle(extras.expenses, extras.people), [extras.expenses, extras.people]);
   const status = budgetStatus(s.totalCents, extras.budgetCents);
@@ -48,6 +50,7 @@ export default function Budget() {
       splitAmong: sharers.filter((id) => extras.people.some((p) => p.id === id)),
       attractionId,
     });
+    setToast(`Added ${money(cents)}${title.trim() ? ` for ${title.trim()}` : ''}.`);
     setTitle('');
     setAmount('');
     setAttractionId(undefined);
@@ -63,14 +66,15 @@ export default function Budget() {
   if (!trip.settings) {
     return (
       <Centered>
-        <Text style={styles.sub}>Set up a trip first, then come back to track spending.</Text>
+        <Text style={[styles.sub, { textAlign: 'center', fontSize: 15 }]}>Set up a trip first, then come back to track spending.</Text>
       </Centered>
     );
   }
 
   return (
-    <Screen>
-      <Text style={styles.title}>Spent: {money(s.totalCents)}</Text>
+    <Screen overlay={<Toast message={toast} onDismiss={dismissToast} />}>
+      <Text style={styles.kicker}>Spent so far</Text>
+      <Text style={styles.title} accessibilityRole="header">{money(s.totalCents)}</Text>
       {status.state !== 'none' ? (
         <Text
           style={[styles.status, status.state === 'over' && styles.over, status.state === 'near' && styles.near]}
@@ -81,75 +85,30 @@ export default function Budget() {
             : `${money(status.remaining)} left of ${money(status.budget)}${status.state === 'near' ? ' (almost used up)' : ''}`}
         </Text>
       ) : (
-        <Text style={styles.sub}>No budget set. Add one below if you want a warning before you overspend.</Text>
+        <Text style={styles.sub}>No budget set. Add one at the bottom if you want a warning before you overspend.</Text>
       )}
 
-      <Text style={styles.h}>Budget</Text>
-      <View style={styles.row}>
+      <SectionTitle>Add an expense</SectionTitle>
+      <View style={[styles.row, { alignItems: 'flex-start' }]}>
         <TextField
-          value={extras.currency}
-          onChangeText={x.setCurrency}
-          placeholder="EUR"
-          autoCapitalize="characters"
-          maxLength={4}
-          accessibilityLabel="Currency"
-          style={{ width: 80 }}
-        />
-        <CommitField
-          value={budgetValue}
-          onCommit={(text) => {
-            if (!text.trim()) return x.setBudget(undefined);
-            const c = parseAmount(text);
-            if (c) {
-              setError(undefined);
-              x.setBudget(c);
-            } else setError('Enter the budget as a number, like 150 or 150.50.');
-          }}
-          placeholder="Total budget, e.g. 150"
+          label={`Amount (${extras.currency || 'any currency'})`}
+          containerStyle={{ width: 140 }}
+          value={amount}
+          onChangeText={setAmount}
+          placeholder="12.50"
           keyboardType="decimal-pad"
-          returnKeyType="done"
-          accessibilityLabel="Total budget"
-          style={{ flex: 1, marginLeft: space.sm }}
+          onSubmitEditing={add}
         />
-      </View>
-
-      <Text style={styles.h}>People</Text>
-      <View style={styles.wrap}>
-        {extras.people.map((p) => (
-          <View key={p.id} style={styles.person}>
-            <CommitField
-              value={p.name}
-              onCommit={(text) => x.renamePerson(p.id, text)}
-              accessibilityLabel={`Name of ${p.name}`}
-              style={styles.personInput}
-            />
-            {extras.people.length > 1 ? (
-              <IconButton
-                label={`Remove ${p.name}`}
-                glyph="✕"
-                onPress={() => {
-                  if (!x.removePerson(p.id)) setError(`${p.name} is part of an expense, so can't be removed. Delete or edit those expenses first.`);
-                }}
-              />
-            ) : null}
-          </View>
-        ))}
-      </View>
-      <View style={styles.row}>
         <TextField
-          value={personName}
-          onChangeText={setPersonName}
-          onSubmitEditing={() => { x.addPerson(personName); setPersonName(''); }}
-          placeholder="Add a person"
-          accessibilityLabel="Add a person"
-          style={{ flex: 1 }}
+          label="What for? (optional)"
+          containerStyle={{ flex: 1, marginLeft: space.sm }}
+          value={title}
+          onChangeText={setTitle}
+          placeholder="Lunch, tickets…"
+          accessibilityLabel="What the expense was for"
+          onSubmitEditing={add}
         />
-        <Button title="Add" small onPress={() => { x.addPerson(personName); setPersonName(''); }} style={{ marginLeft: space.sm, marginBottom: space.sm }} />
       </View>
-
-      <Text style={styles.h}>Add an expense</Text>
-      <TextField value={title} onChangeText={setTitle} placeholder="What for? (optional)" accessibilityLabel="Expense description" />
-      <TextField value={amount} onChangeText={setAmount} placeholder="Amount" keyboardType="decimal-pad" accessibilityLabel="Amount" />
       <View style={styles.wrap}>
         {EXPENSE_CATEGORIES.map((c) => (
           <Pill key={c} label={CAT_LABEL[c]} on={category === c} onPress={() => setCategory(c)} />
@@ -189,11 +148,15 @@ export default function Budget() {
           </View>
         </>
       ) : null}
-      {error ? <Text style={styles.err}>{error}</Text> : null}
-      <Button title="Add expense" onPress={add} style={{ alignSelf: 'flex-start', marginTop: space.sm }} />
+      {error ? (
+        <Notice tone="danger" alert>
+          {error}
+        </Notice>
+      ) : null}
+      <Button title="Add expense" onPress={add} disabled={!amount.trim()} style={{ marginTop: space.md }} />
 
-      <Text style={styles.h}>Expenses ({extras.expenses.length})</Text>
-      {extras.expenses.length === 0 ? <Text style={styles.sub}>Nothing yet. Add what you spend and it shows up here.</Text> : null}
+      <SectionTitle>Expenses ({extras.expenses.length})</SectionTitle>
+      {extras.expenses.length === 0 ? <Text style={styles.empty}>Nothing yet. Add what you spend and it shows up here.</Text> : null}
       {extras.expenses.map((e) => (
         <View key={e.id} style={styles.exp}>
           <View style={{ flex: 1 }}>
@@ -210,7 +173,7 @@ export default function Budget() {
 
       {extras.expenses.length ? (
         <>
-          <Text style={styles.h}>By category</Text>
+          <SectionTitle>By category</SectionTitle>
           {EXPENSE_CATEGORIES.filter((c) => s.byCategory[c]).map((c) => (
             <Text key={c} style={styles.line}>{CAT_LABEL[c]}: {money(s.byCategory[c]!)}</Text>
           ))}
@@ -219,30 +182,101 @@ export default function Budget() {
 
       {extras.people.length > 1 && extras.expenses.length ? (
         <>
-          <Text style={styles.h}>Who owes whom</Text>
+          <SectionTitle>Who owes whom</SectionTitle>
           {s.transfers.length === 0 ? <Text style={styles.line}>Everyone is even.</Text> : null}
           {s.transfers.map((t, i) => (
             <Text key={i} style={styles.line}>{name(t.from)} pays {name(t.to)} {money(t.cents)}</Text>
           ))}
         </>
       ) : null}
+      <SectionTitle style={{ marginTop: space.xxl }}>Budget and people</SectionTitle>
+      <View style={styles.row}>
+        <TextField
+          label="Currency"
+          containerStyle={{ width: 88 }}
+          value={extras.currency}
+          onChangeText={x.setCurrency}
+          placeholder="EUR"
+          autoCapitalize="characters"
+          maxLength={4}
+        />
+        <CommitField
+          value={budgetValue}
+          onCommit={(text) => {
+            if (!text.trim()) return x.setBudget(undefined);
+            const c = parseAmount(text);
+            if (c) {
+              setError(undefined);
+              x.setBudget(c);
+            } else setToast('Enter the budget as a number, like 150 or 150.50.');
+          }}
+          label="Total budget (optional)"
+          containerStyle={{ flex: 1, marginLeft: space.sm }}
+          placeholder="e.g. 150"
+          keyboardType="decimal-pad"
+          returnKeyType="done"
+          accessibilityLabel="Total budget"
+        />
+      </View>
+
+      <Text style={styles.label}>People sharing costs</Text>
+      <View style={styles.wrap}>
+        {extras.people.map((p) => (
+          <View key={p.id} style={[styles.person, extras.people.length > 1 ? null : { paddingRight: 12 }]}>
+            <CommitField
+              value={p.name}
+              onCommit={(text) => x.renamePerson(p.id, text)}
+              accessibilityLabel={`Name of ${p.name}`}
+              style={styles.personInput}
+            />
+            {extras.people.length > 1 ? (
+              <IconButton
+                label={`Remove ${p.name}`}
+                glyph="✕"
+                onPress={() => {
+                  if (!x.removePerson(p.id)) setToast(`${p.name} is part of an expense, so can’t be removed. Delete those expenses first.`);
+                }}
+              />
+            ) : null}
+          </View>
+        ))}
+      </View>
+      <View style={styles.row}>
+        <TextField
+          value={personName}
+          onChangeText={setPersonName}
+          onSubmitEditing={() => { x.addPerson(personName); setPersonName(''); }}
+          placeholder="Add a person"
+          accessibilityLabel="Add a person"
+          style={{ flex: 1 }}
+        />
+        <Button
+          title="Add"
+          small
+          variant="outline"
+          disabled={!personName.trim()}
+          onPress={() => { x.addPerson(personName); setPersonName(''); }}
+          style={{ marginLeft: space.sm, marginBottom: space.sm }}
+        />
+      </View>
+
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '800', color: colors.text },
+  kicker: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.6 },
+  title: { fontSize: 32, fontWeight: '800', color: colors.text, marginTop: 2 },
+  empty: { color: colors.muted, fontSize: 15 },
   status: { marginTop: 6, fontSize: 15, color: colors.primary, fontWeight: '600' },
   near: { color: colors.warnText, backgroundColor: colors.warnBg, padding: 8, borderRadius: 8 },
   over: { color: colors.dangerText, backgroundColor: colors.dangerBg, padding: 8, borderRadius: 8 },
-  h: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 24, marginBottom: space.sm },
-  label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: space.sm, marginBottom: space.xs },
+  label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: space.md, marginBottom: space.xs },
   sub: { color: colors.muted, fontSize: 13, marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   person: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 22, paddingLeft: 12, marginRight: space.sm, marginBottom: space.sm },
-  personInput: { fontSize: 15, minWidth: 60, paddingVertical: 6, paddingHorizontal: 0, marginBottom: 0, borderWidth: 0 },
-  err: { color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, fontSize: 13, marginTop: 6 },
+  personInput: { fontSize: 15, width: 110, paddingVertical: 6, paddingHorizontal: 0, marginBottom: 0, borderWidth: 0 },
   exp: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   expTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
   expAmt: { fontSize: 15, fontWeight: '700', color: colors.text, marginLeft: space.sm },
