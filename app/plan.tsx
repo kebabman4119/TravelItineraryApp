@@ -23,7 +23,7 @@ import { liveStatus } from '../src/core/live';
 import { placeCheck, type PlaceCheck } from '../src/core/placeCheck';
 import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
-import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg } from '../src/core/types';
+import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg, TransitRide, TransitVehicle } from '../src/core/types';
 import { StopNotes } from '../src/components/StopNotes';
 import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
 import { config } from '../src/services/config';
@@ -32,6 +32,7 @@ import { useExtras } from '../src/state/ExtrasContext';
 import { useTrip } from '../src/state/TripContext';
 import { useLiveClock } from '../src/state/useLiveClock';
 import { useStreetRoutes } from '../src/state/useStreetRoutes';
+import { useTransitRides } from '../src/state/useTransitRides';
 
 const REASON_TEXT: Record<DidNotFit['reason'], string> = {
   'not-enough-time': 'Not enough time',
@@ -65,6 +66,7 @@ export default function Plan() {
   const live = useMemo(() => (plan ? liveStatus(plan, trip.doneIds, clock.now) : undefined), [plan, trip.doneIds, clock.now]);
   const net = useNetInfo();
   const street = useStreetRoutes(plan, trip.streetLegs, trip.addStreetLegs);
+  const transit = useTransitRides(plan, trip.transitRides, trip.addTransitRides);
   const ex = useExtras();
   const [openNotes, setOpenNotes] = useState<string[]>([]);
   // Stops whose edit tools (earlier, later, swap, remove) are showing. Hidden by default to keep each stop calm.
@@ -179,6 +181,7 @@ export default function Plan() {
           <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
           <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
           <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
+          <TransitRideNote status={transit.status} plan={plan} onRetry={transit.retry} />
           <View style={styles.gmRow}>
             {googleMapsLinks(plan, byId).map((l) => (
               <Pressable
@@ -414,6 +417,62 @@ function streetWalkCount(plan: { stops: { legIn: RouteLeg }[]; returnLeg?: Route
   return { street: legs.filter((l) => l.provider === 'osrm').length, walks: legs.length };
 }
 
+function TransitRideNote({
+  status,
+  plan,
+  onRetry,
+}: {
+  status: ReturnType<typeof useTransitRides>['status'];
+  plan: { stops: { legIn: RouteLeg }[]; returnLeg?: RouteLeg };
+  onRetry: () => void;
+}) {
+  const rides = [...plan.stops.map((s) => s.legIn), ...(plan.returnLeg ? [plan.returnLeg] : [])].filter((l) => l.mode === 'transit');
+  if (status.state === 'off' || !rides.length) return null;
+  const real = rides.filter((l) => l.ride).length;
+  if (status.state === 'loading') {
+    return <Text style={styles.small}>Finding transit lines and stops… {status.done} of {status.total}. Times update when they arrive.</Text>;
+  }
+  if (status.state === 'unavailable' && real < rides.length) {
+    return (
+      <Pressable onPress={onRetry} accessibilityRole="button">
+        <Text style={styles.small}>
+          Couldn't look up transit lines ({status.reason}), so rides are transit/taxi estimates. <Text style={styles.orderLink}>Try again</Text>
+        </Text>
+      </Pressable>
+    );
+  }
+  if (!real) return null;
+  return (
+    <Text style={styles.small}>
+      {real === rides.length ? 'Rides use' : `${real} of ${rides.length} rides use`} real lines and stops from OpenStreetMap. Ride and wait times are estimates: check the timetable.
+    </Text>
+  );
+}
+
+const VEHICLE_ICON: Record<TransitVehicle, string> = {
+  subway: '🚇',
+  light_rail: '🚈',
+  train: '🚆',
+  monorail: '🚝',
+  tram: '🚊',
+  bus: '🚌',
+  trolleybus: '🚎',
+  ferry: '⛴️',
+};
+
+function RideSteps({ ride }: { ride: TransitRide }) {
+  return (
+    <View accessibilityRole="text">
+      <Text style={styles.legSub}>Walk {ride.walkToMinutes} min to {ride.boardName}</Text>
+      <Text style={[styles.legSub, { color: colors.text }]}>
+        {VEHICLE_ICON[ride.vehicle]} {ride.line}
+        {ride.towards ? ` towards ${ride.towards}` : ''} · {ride.stopCount} stop{ride.stopCount > 1 ? 's' : ''} · about {ride.rideMinutes} min (+ ~{ride.waitMinutes} min wait)
+      </Text>
+      <Text style={styles.legSub}>Get off at {ride.alightName}, walk {ride.walkFromMinutes} min</Text>
+    </View>
+  );
+}
+
 function StreetRouteNote({
   status,
   streets,
@@ -454,7 +513,7 @@ function StreetRouteNote({
 }
 
 function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProperties | undefined }) {
-  const label = leg.mode === 'walk' ? 'Walk' : 'Transit/taxi';
+  const label = leg.mode === 'walk' ? 'Walk' : leg.ride ? 'Transit' : 'Transit/taxi';
   const via = (leg.viaNeighborhoodIds ?? []).map((id) => nb(id)).filter((p): p is NeighborhoodProperties => !!p);
   return (
     <View style={styles.leg}>
@@ -464,6 +523,7 @@ function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProp
           {label} {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
           {leg.provider === 'osrm' ? ' · via streets' : ''}
         </Text>
+        {leg.ride ? <RideSteps ride={leg.ride} /> : null}
         {via.length ? (
           <View style={styles.viaRow}>
             <Text style={styles.legSub}>via </Text>

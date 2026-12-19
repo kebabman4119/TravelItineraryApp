@@ -15,10 +15,11 @@ import {
   scoreContextFrom,
   undoLastSwipe,
 } from '../core/scoring';
-import type { Attraction, Category, Itinerary, NeighborhoodFeature, PreferenceProfile, SwipeDecision, TripSettings } from '../core/types';
+import type { Attraction, Category, Itinerary, NeighborhoodFeature, PreferenceProfile, SwipeDecision, TransitRide, TripSettings } from '../core/types';
 import { isEnriching, loadDestinationData, subscribeLiveUpdates, subscribePhotoUpdates, type DestinationData } from '../data/sources';
 import { loadSavedStreetRoutes, saveStreetRoutes } from '../services/streetRoutes';
 import type { StreetLeg } from '../core/streetRoutes';
+import { loadSavedTransitRides, saveTransitRides } from '../services/transitRides';
 import { loadJson, saveJson, StorageKeys, tripKey } from '../services/storage';
 import { fetchRainForecast, type RainForecast } from '../services/weather';
 
@@ -57,6 +58,9 @@ interface TripState {
   /** Street walking routes fetched so far, by streetKey. They replace the straight-line estimates. */
   streetLegs: ReadonlyMap<string, StreetLeg>;
   addStreetLegs: (entries: [string, StreetLeg][]) => void;
+  /** Real transit rides looked up so far, by transitKey (null: no direct line). They replace the transit/taxi estimates. */
+  transitRides: ReadonlyMap<string, TransitRide | null>;
+  addTransitRides: (entries: [string, TransitRide | null][]) => void;
   /** Live mode: stops the user has ticked off. */
   doneIds: string[];
   toggleDone: (attractionId: string) => void;
@@ -121,6 +125,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [manualOrder, setManualOrder] = useState<string[]>();
   const [doneIds, setDoneIds] = useState<string[]>([]);
   const [streetLegs, setStreetLegs] = useState<ReadonlyMap<string, StreetLeg>>(new Map());
+  const [transitRides, setTransitRides] = useState<ReadonlyMap<string, TransitRide | null>>(new Map());
   const [savedAt, setSavedAt] = useState<string>();
   const [saveFailed, setSaveFailed] = useState(false);
   const [usingCachedData, setUsingCachedData] = useState(false);
@@ -171,6 +176,21 @@ export function TripProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     loadSavedStreetRoutes().then((saved) => setStreetLegs((cur) => (cur.size ? new Map([...saved, ...cur]) : saved)));
+  }, []);
+  useEffect(() => {
+    loadSavedTransitRides().then((saved) => setTransitRides((cur) => (cur.size ? new Map([...saved, ...cur]) : saved)));
+  }, []);
+  const addTransitRides = useCallback((entries: [string, TransitRide | null][]) => {
+    if (!entries.length) return;
+    setTransitRides((cur) => {
+      const next = new Map(cur);
+      entries.forEach(([k, v]) => {
+        next.delete(k);
+        next.set(k, v);
+      });
+      saveTransitRides(next);
+      return next;
+    });
   }, []);
   const addStreetLegs = useCallback((entries: [string, StreetLeg][]) => {
     if (!entries.length) return;
@@ -303,14 +323,14 @@ export function TripProvider({ children }: { children: ReactNode }) {
       manualOrder,
     };
     const first = buildItinerary(input);
-    if (streetLegs.size && first.stops.length) {
-      // Re-time the same day with real street routes. The order is frozen to the
-      // estimate-based one, so the stops don't reshuffle when the routes arrive;
-      // anything that no longer fits with the real walking times goes to "Didn't fit".
-      return buildItinerary({ ...input, manualOrder: manualOrder ?? first.stops.map((st) => st.attractionId), streetLegs });
+    if ((streetLegs.size || transitRides.size) && first.stops.length) {
+      // Re-time the same day with real street routes and transit lines. The order is
+      // frozen to the estimate-based one, so the stops don't reshuffle when they arrive;
+      // anything that no longer fits with the real times goes to "Didn't fit".
+      return buildItinerary({ ...input, manualOrder: manualOrder ?? first.stops.map((st) => st.attractionId), streetLegs, transitRides });
     }
     return first;
-  }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds, manualOrder, streetLegs]);
+  }, [settings, data, profile, rain, sunsetMinutes, pinnedIds, removedIds, manualOrder, streetLegs, transitRides]);
 
   // Save the plan for offline use; "saved" is only claimed when storage accepted it.
   useEffect(() => {
@@ -417,6 +437,8 @@ export function TripProvider({ children }: { children: ReactNode }) {
     undoEdit,
     streetLegs,
     addStreetLegs,
+    transitRides,
+    addTransitRides,
     doneIds,
     toggleDone,
     skipStops,
@@ -424,7 +446,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
     saveFailed,
     usingCachedData,
     cityEnriching,
-  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, resetOrder, undoEdit, streetLegs, addStreetLegs, doneIds, toggleDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching]);
+  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, resetOrder, undoEdit, streetLegs, addStreetLegs, transitRides, addTransitRides, doneIds, toggleDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching]);
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }
 

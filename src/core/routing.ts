@@ -9,8 +9,9 @@
  *    transit/taxi when allowed, otherwise mark the leg blocked so the scheduler
  *    can say so instead of routing through.
  *
- * Real street routes (OSRM foot profile, see streetRoutes.ts) are laid over
- * these estimates afterwards, and the same avoid checks run against them.
+ * Real street routes (OSRM foot profile, see streetRoutes.ts) and real transit
+ * lines (OpenStreetMap, see transitRides.ts) are laid over these estimates
+ * afterwards, and the same avoid checks run against them.
  */
 import { haversineMeters, pointInArea } from './geo';
 import type { AreaGeometry, LatLng, LegMode, NeighborhoodFeature, Position, RouteLeg, TransportMode, WalkingAbility } from './types';
@@ -172,6 +173,7 @@ export function estimateLeg(fromId: string, from: LatLng, toId: string, to: LatL
         distanceMeters: Math.round(straight * ROUTING.detourFactor),
         durationMinutes: Math.ceil(transitMinutes(straight * 1.5)),
         note: 'Transit/taxi to stay out of a flagged area',
+        points: [from, to],
       };
     }
     return {
@@ -198,7 +200,7 @@ export function estimateLeg(fromId: string, from: LatLng, toId: string, to: LatL
     distanceMeters: Math.round(meters * ROUTING.detourFactor),
     durationMinutes: Math.max(1, Math.ceil(minutes)),
     waypoints: detoured ? path.slice(1, -1) : undefined,
-    points: mode === 'walk' ? path : undefined,
+    points: mode === 'walk' ? path : [from, to],
     viaNeighborhoodIds: neighborhoodsAlong(path, opts.neighborhoods),
     note: detoured ? 'Detour around a flagged area' : undefined,
   };
