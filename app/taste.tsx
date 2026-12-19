@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '../src/components/Chip';
 import { PrimaryButton } from '../src/components/PrimaryButton';
-import { Screen } from '../src/components/ui';
+import { Button, PageTitle, Screen } from '../src/components/ui';
 import { CATEGORY_STYLE, colors } from '../src/components/theme';
 import { CATEGORIES, type Category } from '../src/core/types';
 import { useTrip } from '../src/state/TripContext';
@@ -25,14 +25,23 @@ export default function Taste() {
   };
 
   return (
-    <Screen>
-      <Text style={styles.title}>What are you into?</Text>
-      <Text style={styles.hint}>Pick 3 to 5 so the first cards fit you. You can skip this.</Text>
+    <Screen
+      footer={
+        <>
+          <PrimaryButton title="Start swiping" onPress={() => go(picked)} disabled={picked.length === 0} />
+          <Button title="Skip, show me everything" variant="soft" onPress={() => go([])} style={{ marginTop: 8 }} />
+        </>
+      }
+    >
+      <PageTitle step="Step 2 of 3 · Your taste" sub="Pick 3 to 5 so the first cards fit you.">
+        What are you into?
+      </PageTitle>
       <View style={styles.chips}>
         {CATEGORIES.map((c) => (
           <Chip
             key={c}
             label={`${CATEGORY_STYLE[c].emoji}  ${CATEGORY_STYLE[c].label}`}
+            role="checkbox"
             selected={picked.includes(c)}
             disabled={!picked.includes(c) && picked.length >= MAX}
             onPress={() => toggle(c)}
@@ -40,18 +49,15 @@ export default function Taste() {
         ))}
       </View>
       <Text style={styles.count} accessibilityLiveRegion="polite">
-        {picked.length}/{MAX} selected{picked.length > 0 && picked.length < 3 ? `. Pick ${3 - picked.length} more for better first cards.` : ''}
+        {picked.length}/{MAX} selected
+        {picked.length > 0 && picked.length < 3 ? `. Pick ${3 - picked.length} more for better first cards.` : ''}
+        {picked.length >= MAX ? '. That’s the most. Tap one to remove it.' : ''}
       </Text>
-      <PrimaryButton title="Start swiping" onPress={() => go(picked)} disabled={picked.length === 0} />
-      <View style={{ height: 10 }} />
-      <PrimaryButton title="Skip" variant="outline" onPress={() => go([])} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 26, fontWeight: '800', color: colors.text },
-  hint: { color: colors.muted, marginTop: 4, marginBottom: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
-  count: { color: colors.muted, marginVertical: 12 },
+  count: { color: colors.muted, fontSize: 14, marginTop: 4 },
 });

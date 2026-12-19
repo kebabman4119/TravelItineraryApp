@@ -9,7 +9,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import type { Destination } from '../core/types';
 import { PREBUILT, prepareLiveCity, searchCities, type CityResult } from '../data/sources';
 import { colors } from './theme';
-import { focusRing } from './ui';
+import { Notice, focusRing } from './ui';
 
 interface Props {
   destinations: Destination[];
@@ -110,8 +110,12 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
           <Text style={styles.progressText}>{progress}</Text>
         </View>
       ) : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {notice && !loading ? <Text style={styles.notice}>{notice}</Text> : null}
+      {error ? (
+        <Notice tone="danger" alert>
+          {error}
+        </Notice>
+      ) : null}
+      {notice && !loading ? <Notice tone="warn">{notice}</Notice> : null}
 
       {!results && !loading && matchingReady.length ? (
         <View style={styles.results}>
@@ -182,11 +186,9 @@ const styles = StyleSheet.create({
   input: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: '#fff' },
   searchBtn: { marginLeft: 8, backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', minWidth: 84, alignItems: 'center' },
   searchText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  small: { color: colors.muted, fontSize: 12, marginTop: 4 },
-  progress: { flexDirection: 'row', alignItems: 'center', marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: colors.surface },
+  small: { color: colors.muted, fontSize: 12, marginTop: 6 },
+  progress: { flexDirection: 'row', alignItems: 'center', marginTop: 10, borderLeftWidth: 4, borderLeftColor: colors.primary, padding: 10, borderRadius: 10, backgroundColor: colors.surface },
   progressText: { marginLeft: 8, color: colors.text, fontSize: 13, flex: 1 },
-  error: { marginTop: 8, color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, fontSize: 13 },
-  notice: { marginTop: 8, color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 8, padding: 8, fontSize: 12 },
   results: { marginTop: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden' },
   result: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: '#fff' },
   resultName: { fontSize: 15, fontWeight: '600', color: colors.text },
@@ -194,7 +196,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', marginRight: 8, marginBottom: 8 },
   chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  groupLabel: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 14, marginBottom: 6 },
+  groupLabel: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 20, marginBottom: 8 },
   city: { padding: 14, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 10, borderWidth: 2, borderColor: 'transparent' },
   citySelected: { borderColor: colors.primary, backgroundColor: colors.selectedBg },
   cityName: { fontSize: 17, fontWeight: '700', color: colors.text },

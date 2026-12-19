@@ -16,7 +16,7 @@ import { Segmented } from '../src/components/Segmented';
 import { Stepper } from '../src/components/Stepper';
 import { colors, space } from '../src/components/theme';
 import { AddressSearch } from '../src/components/AddressSearch';
-import { Button, Centered, Screen, focusRing } from '../src/components/ui';
+import { Button, Centered, Notice, PageTitle, Screen, focusRing } from '../src/components/ui';
 import { likedIds } from '../src/core/scoring';
 import { addDays, formatDuration, fromMinutes, nowInZone, roundUpTo, toMinutes, windowMinutes } from '../src/core/time';
 import {
@@ -261,8 +261,28 @@ export default function Setup() {
 
   const resumeTarget = likes > 0 ? '/plan' : '/swipe';
 
+  const footer = destination ? (
+    <>
+      {loadError ? (
+        <Notice tone="danger" alert style={styles.footerNotice}>
+          {loadError}
+        </Notice>
+      ) : null}
+      {confirmClear ? (
+        <Notice tone="warn" alert style={styles.footerNotice}>
+          Starting a different day clears your {likes} liked place{likes === 1 ? '' : 's'} and any edits. Tap again to continue.
+        </Notice>
+      ) : null}
+      <PrimaryButton
+        title={busy ? 'Loading…' : confirmClear ? 'Yes, start over' : loadError ? 'Try again' : 'Next: your interests'}
+        onPress={submit}
+        disabled={!valid || busy}
+      />
+    </>
+  ) : undefined;
+
   return (
-    <Screen>
+    <Screen footer={footer}>
       <SampleDataBanner live={destination?.origin === 'osm'} />
 
       {trip.settings && trip.data ? (
@@ -272,14 +292,19 @@ export default function Setup() {
           accessibilityLabel={`Continue your day in ${trip.data.destination.name}`}
           style={(state) => [styles.resume, focusRing(state)]}
         >
-          <Text style={styles.resumeTitle}>Continue your day in {trip.data.destination.name}</Text>
-          <Text style={styles.resumeSub}>
-            {likes} liked · {trip.settings.date} · {trip.settings.startTime}–{trip.settings.endTime}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.resumeTitle}>Continue your day in {trip.data.destination.name}</Text>
+            <Text style={styles.resumeSub}>
+              {likes} liked · {trip.settings.date} · {trip.settings.startTime}–{trip.settings.endTime}
+            </Text>
+          </View>
+          <Text style={styles.resumeArrow} accessibilityElementsHidden importantForAccessibility="no">
+            →
           </Text>
         </Pressable>
       ) : null}
 
-      <Text style={styles.title}>{trip.settings ? 'Plan a different day' : 'Where are you?'}</Text>
+      <PageTitle step="Step 1 of 3 · Your time">{trip.settings ? 'Plan a different day' : 'Where are you?'}</PageTitle>
 
       <Field label="City">
         {destination && !pickerOpen ? (
@@ -478,23 +503,6 @@ export default function Setup() {
           </Field>
 
           <AdvisoryNote country={destination.country} />
-          <View style={{ height: 14 }} />
-
-          {loadError ? (
-            <Text style={styles.error} accessibilityRole="alert">
-              {loadError}
-            </Text>
-          ) : null}
-          {confirmClear ? (
-            <Text style={styles.warn}>
-              Starting a different day clears your {likes} liked place{likes === 1 ? '' : 's'} and any edits. Tap again to continue.
-            </Text>
-          ) : null}
-          <PrimaryButton
-            title={busy ? 'Loading…' : confirmClear ? 'Yes, start over' : loadError ? 'Try again' : 'Next: your interests'}
-            onPress={submit}
-            disabled={!valid || busy}
-          />
         </>
       ) : null}
 
@@ -516,8 +524,8 @@ export default function Setup() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 28, fontWeight: '800', marginBottom: space.lg, color: colors.text },
-  resume: { backgroundColor: colors.primary, borderRadius: 14, padding: space.lg, marginBottom: space.lg },
+  resume: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary, borderRadius: 14, padding: space.lg, marginBottom: space.xl },
+  resumeArrow: { color: colors.primaryText, fontSize: 22, fontWeight: '800', marginLeft: space.md },
   resumeTitle: { color: colors.primaryText, fontSize: 17, fontWeight: '800' },
   resumeSub: { color: colors.primaryText, fontSize: 13, marginTop: 2, opacity: 0.9 },
   cityRow: { flexDirection: 'row', alignItems: 'center', padding: space.md, borderRadius: 12, backgroundColor: colors.selectedBg, borderWidth: 2, borderColor: colors.primary },
@@ -529,11 +537,10 @@ const styles = StyleSheet.create({
   switchLabel: { fontSize: 15, color: colors.text },
   deadlineBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: colors.surface },
   subLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 6, marginBottom: 6 },
-  available: { marginTop: 12, color: colors.primary, fontWeight: '600' },
+  available: { marginTop: space.md, color: colors.primary, fontWeight: '600', fontSize: 15 },
   availableBad: { color: colors.dangerText },
-  error: { color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: space.md, marginBottom: space.md, fontSize: 14 },
-  warn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 8, padding: space.md, marginBottom: space.md, fontSize: 14 },
-  footer: { marginTop: space.xl, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  footerNotice: { marginTop: 0, marginBottom: space.sm },
+  footer: { marginTop: space.xxl, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   footerLabel: { fontSize: 12, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
   link: { color: colors.link, fontSize: 14, fontWeight: '600', textDecorationLine: 'underline' },
 });

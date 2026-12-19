@@ -84,7 +84,7 @@ export function SwipeDeck({ cards, renderCard, onSwipe, command }: Props) {
         {...responder.panHandlers}
       >
         {renderCard(top)}
-        <Animated.Text style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity }]}>Interested</Animated.Text>
+        <Animated.Text style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity }]}>Like</Animated.Text>
         <Animated.Text style={[styles.stamp, styles.nopeStamp, { opacity: nopeOpacity }]}>Skip</Animated.Text>
         <Animated.Text style={[styles.stamp, styles.starStamp, { opacity: starOpacity }]}>Must-do</Animated.Text>
       </Animated.View>
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
 export const SwipeHint = () => (
   <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12 }}>
     {Platform.OS === 'web'
-      ? 'Drag the card, use the buttons, or press the arrow keys (← skip, → interested, ↑ must-do, Backspace undo)'
-      : 'Drag right to like, left to skip, up for a must-do'}
+      ? 'Drag the card or use the buttons. Keys: ← skip · → like · ↑ must-do · Backspace undo'
+      : 'Drag right to like, left to skip, up for a must-do.'}
   </Text>
 );

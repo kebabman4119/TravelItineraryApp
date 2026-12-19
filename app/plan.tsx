@@ -16,7 +16,7 @@ import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
 import { CATEGORY_STYLE, colors, space } from '../src/components/theme';
-import { Centered, ChipButton, Screen, Toast, focusRing } from '../src/components/ui';
+import { Centered, ChipButton, Notice, PageTitle, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
 import { endPointOf } from '../src/core/endPoint';
 import { googleMapsLinks } from '../src/core/googleMaps';
 import { liveStatus } from '../src/core/live';
@@ -41,9 +41,9 @@ const REASON_TEXT: Record<DidNotFit['reason'], string> = {
   'removed-by-user': 'You removed it',
 };
 
-const WARNING_STYLE: Partial<Record<ItineraryWarning['code'], 'bad' | 'warn' | 'info'>> = {
-  'deadline-unreachable': 'bad',
-  'dropped-must-do': 'bad',
+const WARNING_STYLE: Partial<Record<ItineraryWarning['code'], Tone>> = {
+  'deadline-unreachable': 'danger',
+  'dropped-must-do': 'danger',
   'no-safe-route': 'warn',
   'tight-deadline': 'warn',
   'elevated-caution-on-route': 'warn',
@@ -67,6 +67,9 @@ export default function Plan() {
   const street = useStreetRoutes(plan, trip.streetLegs, trip.addStreetLegs);
   const ex = useExtras();
   const [openNotes, setOpenNotes] = useState<string[]>([]);
+  // Stops whose edit tools (earlier, later, swap, remove) are showing. Hidden by default to keep each stop calm.
+  const [editing, setEditing] = useState<string[]>([]);
+  const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((i) => i !== id) : [...list, id]);
   const [includeMoney, setIncludeMoney] = useState(false);
 
   if (!trip.ready || (settings && !data)) {
@@ -101,19 +104,37 @@ export default function Plan() {
 
   return (
     <Screen overlay={<Toast message={toast?.text} actionLabel={toast?.undo ? 'Undo' : undefined} onAction={() => trip.undoEdit()} onDismiss={dismissToast} />}>
-      <Text style={styles.title}>Your day in {data.destination.name}</Text>
-      <Text style={styles.sub}>
-        {settings.startTime}–{plan.endsAt} · {plan.stops.length} stop{plan.stops.length === 1 ? '' : 's'}
-        {deadline
-          ? ` · back at ${deadline.returnPointName} by ${fromMinutes(toMinutes(deadline.at) - deadline.bufferMinutes)} (${deadline.bufferMinutes} min before your ${deadline.kind})`
-          : ''}
-      </Text>
+      <PageTitle
+        sub={`${settings.startTime}–${plan.endsAt} · ${plan.stops.length} stop${plan.stops.length === 1 ? '' : 's'}${
+          deadline
+            ? ` · back at ${deadline.returnPointName} by ${fromMinutes(toMinutes(deadline.at) - deadline.bufferMinutes)} (${deadline.bufferMinutes} min before your ${deadline.kind})`
+            : ''
+        }`}
+      >
+        Your day in {data.destination.name}
+      </PageTitle>
       <View style={styles.stats}>
         <Stat label="Walking" value={walkSummary(plan)} />
         <Stat label="To spare" value={`${plan.slackMinutes} min`} />
         <Stat label="Sunset" value={fromMinutes(plan.sunsetMinutes)} />
       </View>
-      <Text style={styles.small}>Times are estimates.</Text>
+      <View style={styles.actions}>
+        <SmallButton title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
+        <SmallButton title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
+        <SmallButton
+          title={Platform.OS === 'web' ? 'Save to share' : 'Share'}
+          a11y={Platform.OS === 'web' ? 'Save a page you can share' : 'Share plan'}
+          onPress={async () => {
+            const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras, includeMoney });
+            setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason, false);
+          }}
+        />
+      </View>
+      {ex.extras.expenses.length ? (
+        <Pressable onPress={() => setIncludeMoney((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: includeMoney }} style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
+          <Text style={styles.checkText}>{includeMoney ? '☑' : '☐'} Include who owes whom when sharing</Text>
+        </Pressable>
+      ) : null}
       {trip.manualOrder ? (
         <View style={styles.orderBar}>
           <Text style={styles.orderText}>Using your order.</Text>
@@ -122,16 +143,19 @@ export default function Plan() {
           </Pressable>
         </View>
       ) : null}
-      <Text style={[styles.small, (net.isConnected === false || trip.saveFailed) && styles.offline]}>
-        {net.isConnected === false
-          ? 'Offline. Your plan, attraction details, weather and map data are saved on this device.'
-          : trip.saveFailed
-            ? 'Couldn’t save this plan for offline use (device storage may be full).'
-            : trip.savedAt
-              ? 'Saved on this device for offline use'
-              : ''}
-        {trip.usingCachedData ? ' Using the last saved copy of this city’s data.' : ''}
-      </Text>
+      {net.isConnected === false || trip.saveFailed ? (
+        <Notice tone="warn">
+          {net.isConnected === false
+            ? 'Offline. Your plan, attraction details, weather and map data are saved on this device.'
+            : 'Couldn’t save this plan for offline use (device storage may be full).'}
+          {trip.usingCachedData ? ' Using the last saved copy of this city’s data.' : ''}
+        </Notice>
+      ) : (
+        <Text style={styles.small}>
+          Times are estimates.{trip.savedAt ? ' Saved on this device for offline use.' : ''}
+          {trip.usingCachedData ? ' Using the last saved copy of this city’s data.' : ''}
+        </Text>
+      )}
       <EnrichmentNote />
       <LivePanel
         plan={plan}
@@ -144,15 +168,16 @@ export default function Plan() {
         }}
       />
       {plan.warnings.map((w, i) => (
-        <View key={i} style={[styles.warning, styles[WARNING_STYLE[w.code] ?? 'info']]}>
-          <Text style={styles.warningText}>{w.message}</Text>
-        </View>
+        <Notice key={i} tone={WARNING_STYLE[w.code] ?? 'info'}>
+          {w.message}
+        </Notice>
       ))}
 
       {plan.stops.length ? (
-        <View style={{ marginTop: 14 }}>
+        <View>
+          <SectionTitle>Map</SectionTitle>
           <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
-          <Text style={styles.small}>Tap a number for the stop, or a shaded area to learn what the neighborhood is like. Use two fingers to move the map.</Text>
+          <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
           <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
           <View style={styles.gmRow}>
             {googleMapsLinks(plan, byId).map((l) => (
@@ -173,23 +198,7 @@ export default function Plan() {
         </View>
       ) : null}
 
-      <View style={styles.actions}>
-        <SmallButton title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
-        <SmallButton title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
-        <SmallButton
-          title={Platform.OS === 'web' ? 'Save a shareable page' : 'Share plan'}
-          onPress={async () => {
-            const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras, includeMoney });
-            setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason, false);
-          }}
-        />
-      </View>
-      {ex.extras.expenses.length ? (
-        <Pressable onPress={() => setIncludeMoney((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: includeMoney }} style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
-          <Text style={styles.checkText}>{includeMoney ? '☑' : '☐'} Include who owes whom when sharing</Text>
-        </Pressable>
-      ) : null}
-
+      <SectionTitle>Schedule</SectionTitle>
       <View style={styles.timeline}>
         <Row time={settings.startTime} title={`Start at ${settings.startPointName}`} dot={colors.text} />
         {plan.stops.map((st, idx) => {
@@ -230,11 +239,6 @@ export default function Plan() {
                   ) : null}
                   {openNotes.includes(st.attractionId) ? <StopNotes attractionId={st.attractionId} name={a.name} /> : null}
                   <View style={styles.editRow}>
-                    <ChipButton
-                      label={openNotes.includes(st.attractionId) ? 'Hide notes' : noteIsEmpty(ex.noteFor(st.attractionId)) ? 'Notes' : 'Notes ✎'}
-                      a11y={`Notes, links and checklist for ${a.name}`}
-                      onPress={() => setOpenNotes((cur) => (cur.includes(st.attractionId) ? cur.filter((i) => i !== st.attractionId) : [...cur, st.attractionId]))}
-                    />
                     {live.phase !== 'not-trip-day' ? (
                       <ChipButton
                         label={isDone ? 'Undo done' : 'Done ✓'}
@@ -243,7 +247,21 @@ export default function Plan() {
                       />
                     ) : null}
                     <ChipButton
-                      label="↑"
+                      label={openNotes.includes(st.attractionId) ? 'Hide notes' : noteIsEmpty(ex.noteFor(st.attractionId)) ? 'Notes' : 'Notes ✎'}
+                      a11y={`Notes, links and checklist for ${a.name}`}
+                      onPress={() => setOpenNotes((cur) => toggleIn(cur, st.attractionId))}
+                    />
+                    <ChipButton
+                      label={editing.includes(st.attractionId) ? 'Edit ▴' : 'Edit ▾'}
+                      a11y={editing.includes(st.attractionId) ? `Hide edit options for ${a.name}` : `Edit ${a.name}: move, swap or remove`}
+                      expanded={editing.includes(st.attractionId)}
+                      onPress={() => setEditing((cur) => toggleIn(cur, st.attractionId))}
+                    />
+                  </View>
+                  {editing.includes(st.attractionId) ? (
+                  <View style={[styles.editRow, styles.editTools]}>
+                    <ChipButton
+                      label="↑ Earlier"
                       a11y={`Move ${a.name} earlier`}
                       disabled={idx === 0}
                       onPress={() => {
@@ -252,7 +270,7 @@ export default function Plan() {
                       }}
                     />
                     <ChipButton
-                      label="↓"
+                      label="↓ Later"
                       a11y={`Move ${a.name} later`}
                       disabled={idx === plan.stops.length - 1}
                       onPress={() => {
@@ -278,6 +296,7 @@ export default function Plan() {
                       }}
                     />
                   </View>
+                  ) : null}
                 </View>
               </View>
             </View>
@@ -295,8 +314,8 @@ export default function Plan() {
       </View>
 
       {plan.didNotFit.length ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Didn't fit ({plan.didNotFit.length})</Text>
+        <View>
+          <SectionTitle>Didn’t fit ({plan.didNotFit.length})</SectionTitle>
           <Text style={styles.small}>
             Everything you liked is either in your plan or listed here. Swap one in and the lowest-ranked stop makes room.
           </Text>
@@ -328,7 +347,7 @@ export default function Plan() {
       <Text style={[styles.small, { marginTop: 16 }]}>{data.destination.origin === 'osm' && !data.neighborhoods.features.some((f) => f.properties.statusSources.length) ? UNKNOWN_DISCLAIMER : CONDITIONS_DISCLAIMER}</Text>
       <AdvisoryNote country={data.destination.country} />
       <View style={{ height: 12 }} />
-      <PrimaryButton title="Keep swiping" variant="outline" onPress={() => router.back()} />
+      <PrimaryButton title="Keep swiping" variant="outline" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/swipe'))} />
     </Screen>
   );
 }
@@ -474,16 +493,21 @@ function walkSummary(plan: { stops: { legIn: RouteLeg }[]; returnLeg?: RouteLeg 
   return `${km.toFixed(1)} km · ${formatDuration(min)}${rides ? ` + ${rides} ride${rides > 1 ? 's' : ''}` : ''}`;
 }
 
-function SmallButton({ title, onPress }: { title: string; onPress: () => void }) {
+function SmallButton({ title, onPress, a11y }: { title: string; onPress: () => void; a11y?: string }) {
   return (
-    <Pressable onPress={onPress} style={(state) => [styles.smallBtn, focusRing(state)]} accessibilityRole="button">
+    <Pressable
+      onPress={onPress}
+      style={(state) => [styles.smallBtn, state.pressed && { backgroundColor: colors.selectedBg }, focusRing(state)]}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+    >
       <Text style={styles.smallBtnText}>{title}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, gap: space.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, gap: space.sm },
   checkText: { color: colors.text, fontSize: 13 },
   stats: { flexDirection: 'row', marginTop: space.md, backgroundColor: colors.surface, borderRadius: 12, paddingVertical: space.sm },
   stat: { flex: 1, paddingHorizontal: space.md },
@@ -495,15 +519,9 @@ const styles = StyleSheet.create({
   checkLink: { color: colors.link, fontSize: 12, fontWeight: '600', textDecorationLine: 'underline' },
   resRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8, backgroundColor: colors.reservationBg, borderRadius: 10, marginVertical: 4, paddingRight: 8 },
   resWarn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 6, padding: 4, fontSize: 12, marginTop: 4, alignSelf: 'flex-start' },
-  title: { fontSize: 24, fontWeight: '800', color: colors.text },
   sub: { color: colors.text, marginTop: 4 },
-  small: { color: colors.muted, fontSize: 13, marginTop: 4 },
-  warning: { borderRadius: 10, padding: 10, marginTop: 10 },
-  bad: { backgroundColor: colors.dangerBg },
-  warn: { backgroundColor: colors.warnBg },
-  info: { backgroundColor: colors.surface },
-  warningText: { color: colors.text, fontSize: 13 },
-  timeline: { marginTop: 16 },
+  small: { color: colors.muted, fontSize: 13, marginTop: space.sm },
+  timeline: { marginTop: 0 },
   stop: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 6 },
   time: { width: 50, fontWeight: '700', color: colors.text, paddingTop: 6 },
   dotSmall: { width: 12, height: 12, borderRadius: 6, marginTop: 9, marginLeft: 10, marginRight: 20 },
@@ -511,13 +529,11 @@ const styles = StyleSheet.create({
   stopBody: { flex: 1 },
   stopName: { fontSize: 16, fontWeight: '700', color: colors.text, paddingTop: 5 },
   stopMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
-  editRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 },
-  editBtn: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 4 },
-  editText: { fontSize: 13, color: colors.text, fontWeight: '600' },
+  editRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.sm },
+  editTools: { marginTop: 0, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: 10, padding: 10 },
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
-  offline: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 8, padding: 6 },
   current: { backgroundColor: colors.successBg, borderRadius: 10, marginLeft: -6, paddingLeft: 6 },
   nowTag: { fontSize: 11, fontWeight: '800', color: colors.primary },
   gmRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
@@ -530,9 +546,7 @@ const styles = StyleSheet.create({
   viaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 },
   viaChip: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginRight: 4, marginBottom: 2 },
   viaDot: { width: 6, height: 6, borderRadius: 3, marginRight: 4 },
-  section: { marginTop: 20 },
-  sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
   dnf: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   smallBtn: { borderWidth: 1.5, borderColor: colors.primary, borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
-  smallBtnText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
+  smallBtnText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
 });

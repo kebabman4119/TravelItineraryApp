@@ -15,5 +15,5 @@ export function EnrichmentNote() {
 }
 
 const styles = StyleSheet.create({
-  note: { color: colors.muted, backgroundColor: colors.surface, borderRadius: 8, padding: 8, fontSize: 13, marginTop: 8 },
+  note: { color: colors.text, backgroundColor: colors.surface, borderRadius: 10, borderLeftWidth: 4, borderLeftColor: colors.muted, paddingVertical: 8, paddingHorizontal: 12, fontSize: 13, marginTop: 8 },
 });

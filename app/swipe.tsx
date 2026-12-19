@@ -59,7 +59,7 @@ export default function Swipe() {
   if (!settings) {
     return (
       <View style={styles.center}>
-        <Text style={styles.empty}>Set up your trip first.</Text>
+        <Text style={styles.empty}>Set up your trip first, then swipe through places to visit.</Text>
         <PrimaryButton title="Go to setup" onPress={() => router.replace('/')} />
       </View>
     );
@@ -73,7 +73,8 @@ export default function Swipe() {
     <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
       <View style={styles.header}>
         <Text style={styles.counter}>
-          {likes} liked{mustDos ? ` · ${mustDos} must-do` : ''} · {deck.length} left
+          {likes} liked{mustDos ? ` · ${mustDos} must-do` : ''}
+          <Text style={styles.counterSub}> · {deck.length} left</Text>
         </Text>
         <Pressable
           onPress={() => router.push('/plan')}
@@ -115,26 +116,33 @@ export default function Swipe() {
           />
         ) : (
           <View style={styles.center}>
-            <Text style={styles.empty}>That's every place open during your window.</Text>
-            {likes ? <PrimaryButton title="Build my day" onPress={() => router.push('/plan')} /> : null}
+            <Text style={styles.emptyTitle}>You’ve seen them all</Text>
+            <Text style={styles.empty}>That’s every place open during your time window.</Text>
+            {likes ? (
+              <PrimaryButton title="Build my day" onPress={() => router.push('/plan')} />
+            ) : (
+              <PrimaryButton title="Change the time window" variant="outline" onPress={() => router.navigate('/')} />
+            )}
           </View>
         )}
       </View>
 
       {compact ? null : <SwipeHint />}
       <View style={styles.actions}>
-        <RoundButton label="↶" a11y="Undo" color={colors.muted} onPress={trip.undo} disabled={!canUndo} small compact={compact} />
-        <RoundButton label="✕" a11y="Not interested" color={colors.nope} onPress={() => press('dislike')} disabled={!deck.length} compact={compact} />
-        <RoundButton label="★" a11y="Must do" color={colors.star} onPress={() => press('superlike')} disabled={!deck.length} small compact={compact} />
-        <RoundButton label="♥" a11y="Interested" color={colors.like} onPress={() => press('like')} disabled={!deck.length} compact={compact} />
+        <RoundButton label="↶" a11y="Undo" caption="Undo" color={colors.muted} onPress={trip.undo} disabled={!canUndo} small compact={compact} />
+        <RoundButton label="✕" a11y="Skip" caption="Skip" color={colors.nope} onPress={() => press('dislike')} disabled={!deck.length} compact={compact} />
+        <RoundButton label="★" a11y="Must-do" caption="Must-do" color={colors.star} onPress={() => press('superlike')} disabled={!deck.length} small compact={compact} />
+        <RoundButton label="♥" a11y="Like" caption="Like" color={colors.like} onPress={() => press('like')} disabled={!deck.length} compact={compact} />
       </View>
     </View>
   );
 }
 
+/** A round swipe action with a word under it, so the symbol never has to be guessed. */
 function RoundButton(props: {
   label: string;
   a11y: string;
+  caption: string;
   color: string;
   onPress: () => void;
   disabled?: boolean;
@@ -148,14 +156,22 @@ function RoundButton(props: {
       disabled={props.disabled}
       accessibilityRole="button"
       accessibilityLabel={props.a11y}
-      style={(state) => [
-        styles.round,
-        { width: size, height: size, borderRadius: size / 2, borderColor: props.color },
-        props.disabled && { opacity: 0.35 },
-        focusRing(state),
-      ]}
+      style={(state) => [styles.roundWrap, props.disabled && { opacity: 0.4 }, focusRing(state)]}
     >
-      <Text style={{ color: props.color, fontSize: props.small ? 22 : 30, fontWeight: '700' }}>{props.label}</Text>
+      {(state) => (
+        <>
+          <View
+            style={[
+              styles.round,
+              { width: size, height: size, borderRadius: size / 2, borderColor: props.color },
+              state.pressed && { backgroundColor: colors.surface, transform: [{ scale: 0.94 }] },
+            ]}
+          >
+            <Text style={{ color: props.color, fontSize: props.small ? 22 : 30, fontWeight: '700' }}>{props.label}</Text>
+          </View>
+          {props.compact ? null : <Text style={styles.roundCaption}>{props.caption}</Text>}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -163,7 +179,8 @@ function RoundButton(props: {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16, paddingTop: 12, maxWidth: 520, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  counter: { color: colors.text, fontWeight: '600', flexShrink: 1 },
+  counter: { color: colors.text, fontWeight: '700', fontSize: 16, flexShrink: 1 },
+  counterSub: { color: colors.muted, fontWeight: '400' },
   build: { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1.5, borderColor: colors.primary },
   buildReady: { backgroundColor: colors.primary },
   buildDisabled: { opacity: 0.35 },
@@ -172,8 +189,11 @@ const styles = StyleSheet.create({
   rain: { marginTop: 4, color: colors.text, fontSize: 13 },
   progress: { marginTop: 6, color: colors.muted, fontSize: 13 },
   deckArea: { flex: 1, marginVertical: 12, minHeight: 0 },
-  actions: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', marginTop: 6 },
+  actions: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-end', marginTop: 6 },
+  roundWrap: { alignItems: 'center', borderRadius: 12, padding: 2 },
   round: { borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  roundCaption: { marginTop: 4, fontSize: 12, fontWeight: '600', color: colors.muted },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   empty: { color: colors.muted, textAlign: 'center', marginBottom: 16, fontSize: 15 },
+  emptyTitle: { color: colors.text, fontSize: 20, fontWeight: '800', marginBottom: 6, textAlign: 'center' },
 });

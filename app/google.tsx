@@ -7,7 +7,7 @@ import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native
 
 import { MeterBars, useMeter } from '../src/components/GoogleMeter';
 import { colors, space } from '../src/components/theme';
-import { Button, CommitField, Screen, TextField, focusRing } from '../src/components/ui';
+import { Button, CommitField, Notice, Screen, SectionTitle, TextField, focusRing } from '../src/components/ui';
 import { capFor, DEFAULT_CAP_SHARE, GOOGLE_SKUS, GOOGLE_SKU_IDS, KEY_STEPS, type GoogleSku } from '../src/core/googlePlaces';
 import { checkGoogleKey, setGoogleKey, setGoogleSettings } from '../src/services/googlePlaces';
 
@@ -46,21 +46,32 @@ export default function GoogleSettings() {
         Optional. Without a key the app uses free photos (Wikipedia and Wikimedia Commons). With a key, Google fills in places that have none. It never goes past the limit you set below.
       </Text>
 
-      <Text style={styles.h}>Usage this month</Text>
+      <SectionTitle>Usage this month</SectionTitle>
       {state.key ? (
         <>
           <MeterBars rows={rows} />
           <Text style={styles.small}>
             Counted on this device only, by calendar month in Pacific time (when Google’s month rolls over). Google’s own Billing → Reports page is the official number, so check it too if you use the key elsewhere.
           </Text>
-          {state.problem ? <Text style={styles.err}>{state.problem}</Text> : null}
-          {worst === 'stopped' ? <Text style={styles.err}>A limit was reached, so Google photos are paused until next month or until you raise the limit.</Text> : null}
+          {state.problem ? <Notice tone="danger">{state.problem}</Notice> : null}
+          {worst === 'stopped' ? <Notice tone="warn">A limit was reached, so Google photos are paused until next month or until you raise the limit.</Notice> : null}
         </>
       ) : (
         <Text style={styles.sub}>Add a key below to start counting.</Text>
       )}
 
-      <Text style={styles.h}>API key</Text>
+      <Pressable onPress={() => setSteps((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: steps }} style={(state) => [{ minHeight: 44, justifyContent: 'center', marginTop: space.lg }, focusRing(state)]}><Text style={[styles.h, { marginTop: 0, marginBottom: 0 }]}>{steps ? '▾' : '▸'} How to get a key (7 steps)</Text></Pressable>
+      {steps
+        ? KEY_STEPS.map((t, i) => (
+            <Text key={i} style={styles.step}>{i + 1}. {t}</Text>
+          ))
+        : null}
+      {steps ? (
+        <Pressable onPress={() => Linking.openURL('https://console.cloud.google.com/apis/library/places.googleapis.com')} accessibilityRole="link" style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
+          <Text style={styles.link}>Open Google Cloud console ↗</Text>
+        </Pressable>
+      ) : null}
+      <SectionTitle>API key</SectionTitle>
       {state.key ? (
         <View style={styles.row}>
           <Text style={[styles.sub, { flex: 1, marginTop: 0 }]}>Saved on this device (••••{state.key.slice(-4)}).</Text>
@@ -77,10 +88,14 @@ export default function GoogleSettings() {
         accessibilityLabel="Google API key"
       />
       <Button title={busy ? 'Checking…' : 'Check and save key'} onPress={save} disabled={busy || !draft.trim()} />
-      {msg ? <Text style={msg.ok ? styles.ok : styles.err}>{msg.text}</Text> : null}
+      {msg ? (
+        <Notice tone={msg.ok ? 'success' : 'danger'} alert>
+          {msg.text}
+        </Notice>
+      ) : null}
       <Text style={styles.small}>The check uses a search that Google lists as free. The key is never put in the code or in any log.</Text>
 
-      <Text style={styles.h}>Limits</Text>
+      <SectionTitle>Limits</SectionTitle>
       <Text style={styles.sub}>
         The app stops calling Google at these numbers per month (default {Math.round(DEFAULT_CAP_SHARE * 100)}% of the free amount). Leave blank for the default.
       </Text>
@@ -109,34 +124,21 @@ export default function GoogleSettings() {
         <Switch value={state.settings.preferGoogle} onValueChange={(v) => void setGoogleSettings({ ...state.settings, preferGoogle: v })} accessibilityLabel="Prefer Google photos" />
       </View>
 
-      <Text style={styles.h}>About Google’s rules</Text>
+      <SectionTitle>About Google’s rules</SectionTitle>
       <Text style={styles.small}>
         Google doesn’t allow saving its photos, so they are kept in memory for the session only; offline, the free photos saved earlier show instead. Every Google photo shows its author and a link to it on Google Maps.
       </Text>
 
-      <Pressable onPress={() => setSteps((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: steps }} style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}><Text style={[styles.h, { marginVertical: 0 }]}>{steps ? '▾' : '▸'} How to get a key (7 steps)</Text></Pressable>
-      {steps
-        ? KEY_STEPS.map((t, i) => (
-            <Text key={i} style={styles.step}>{i + 1}. {t}</Text>
-          ))
-        : null}
-      {steps ? (
-        <Pressable onPress={() => Linking.openURL('https://console.cloud.google.com/apis/library/places.googleapis.com')} accessibilityRole="link" style={(state) => [{ minHeight: 44, justifyContent: 'center' }, focusRing(state)]}>
-          <Text style={styles.link}>Open Google Cloud console ↗</Text>
-        </Pressable>
-      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   h: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 24, marginBottom: space.sm },
-  sub: { color: colors.muted, fontSize: 13, marginTop: 4 },
-  small: { color: colors.muted, fontSize: 12, marginTop: 4 },
+  sub: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 4 },
+  small: { color: colors.muted, fontSize: 13, marginTop: 4 },
   label: { fontSize: 14, fontWeight: '600', color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: space.sm },
-  ok: { color: colors.successText, backgroundColor: colors.successBg, borderRadius: 8, padding: 8, marginTop: 8, fontSize: 13 },
-  err: { color: colors.dangerText, backgroundColor: colors.dangerBg, borderRadius: 8, padding: 8, marginTop: 8, fontSize: 13 },
   step: { color: colors.text, fontSize: 14, marginBottom: 8, lineHeight: 20 },
   link: { color: colors.link, textDecorationLine: 'underline', fontSize: 14 },
 });
