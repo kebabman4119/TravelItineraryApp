@@ -8,7 +8,11 @@ import { loadDestinationData } from '../src/data/sources';
 import { ExtrasProvider, useExtras } from '../src/state/ExtrasContext';
 import { TripProvider, useTrip } from '../src/state/TripContext';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), setParams: jest.fn(), dismissTo: jest.fn() },
+  useLocalSearchParams: () => ({}),
+  usePathname: () => '/plan',
+}));
 jest.mock('../src/data/sources', () => {
   const actual = jest.requireActual('../src/data/sources');
   return { ...actual, loadDestinationData: jest.fn(actual.loadDestinationData) };
@@ -95,6 +99,9 @@ describe('Setup screen', () => {
     const user = userEvent.setup();
     await render(wrap(<Setup />));
     await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    // No start point is chosen for you: the main button asks for one first.
+    expect(await screen.findByText('Choose a starting point')).toBeTruthy();
+    await user.press(await screen.findByText('Rossio Square (center)'));
     (loadDestinationData as jest.Mock).mockRejectedValue(new Error('no signal'));
     await user.press(await screen.findByText('Next: your interests'));
     expect(await screen.findByText(/Couldn't load Lisbon: no signal/)).toBeTruthy();
@@ -112,6 +119,7 @@ describe('Setup screen', () => {
 
     // The saved trip is for another date, so starting from this form is a different day.
     await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    await user.press(await screen.findByText('Rossio Square (center)'));
     await user.press(await screen.findByText('Next: your interests'));
     expect(await screen.findByText(/clears your 5 liked places/)).toBeTruthy();
     expect(router.push).toHaveBeenCalledTimes(1);
@@ -164,5 +172,17 @@ describe('Caution badge', () => {
     await user.press(screen.getByRole('button'));
     expect(screen.getByText('Pickpockets on trams.')).toBeTruthy();
     expect(screen.getByText(/Source: Gov/)).toBeTruthy();
+  });
+});
+
+describe('New search button', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { NewSearchButton } = require('../src/components/NewSearchButton');
+
+  it('takes you home with the city search open from any screen', async () => {
+    const user = userEvent.setup();
+    await render(<NewSearchButton />);
+    await user.press(screen.getByRole('button', { name: /New search/ }));
+    expect(router.dismissTo).toHaveBeenCalledWith({ pathname: '/', params: { newSearch: expect.any(String) } });
   });
 });

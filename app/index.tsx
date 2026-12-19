@@ -1,5 +1,5 @@
 /** Step 1: trip setup. Where, when, deadline, pace, budget and getting around. */
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
@@ -78,6 +78,13 @@ export default function Setup() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [flaggedCount, setFlaggedCount] = useState(0);
   const restored = useRef(false);
+  // "New search" in the header sends a fresh value here: clear the city and open the search again.
+  const { newSearch } = useLocalSearchParams<{ newSearch?: string }>();
+  useEffect(() => {
+    if (!newSearch) return;
+    setDestId(undefined);
+    setPickerOpen(true);
+  }, [newSearch]);
 
   useEffect(() => {
     let alive = true;
@@ -91,12 +98,12 @@ export default function Setup() {
     };
   }, []);
 
-  // Pre-fill from the last saved trip, once.
+  // Pre-fill preferences (pace, budget, getting around) from the last saved trip, once.
   useEffect(() => {
     const s = trip.settings;
     if (!trip.ready || !s) return;
-    setDestId(s.destinationId);
-    setPickerOpen(false);
+    // No city is preselected: you always pick where you are. Your last day stays one tap away
+    // under "Continue your day", and its times come back if you pick the same city again.
     setWalking(s.walking);
     setBudget(s.budget);
     setTransport(s.transport);
@@ -122,12 +129,9 @@ export default function Setup() {
       if (diff >= 0) {
         const byName = (name?: string) => destination.presetPoints.find((p) => p.name === name) ?? center;
         const wasPreset = destination.presetPoints.some((p) => p.name === saved.startPointName);
-        if (wasPreset) setStartPointId(byName(saved.startPointName)?.id);
-        else {
-          // The saved start was an address the user searched for: bring it back as a chip.
-          setCustomStart(customPoint(CUSTOM_START_ID, { name: saved.startPointName, location: saved.startPoint }));
-          setStartPointId(CUSTOM_START_ID);
-        }
+        // The start is never chosen for you; a searched address from last time comes back as a chip to tap.
+        setStartPointId(undefined);
+        if (!wasPreset) setCustomStart(customPoint(CUSTOM_START_ID, { name: saved.startPointName, location: saved.startPoint }));
         setDayOffset(diff);
         setStartTime(saved.startTime);
         setEndTime(saved.endTime);
@@ -147,7 +151,7 @@ export default function Setup() {
     }
     setCustomStart(undefined);
     setCustomReturn(undefined);
-    setStartPointId(center?.id);
+    setStartPointId(undefined); // you choose where you start: a preset place or your own address
     setReturnPointId(center?.id);
     // Default to "now" there; in the middle of the night, suggest 09:00 instead
     // (today if it's early morning, tomorrow if it's late evening).
@@ -274,7 +278,7 @@ export default function Setup() {
         </Notice>
       ) : null}
       <PrimaryButton
-        title={busy ? 'Loading…' : confirmClear ? 'Yes, start over' : loadError ? 'Try again' : 'Next: your interests'}
+        title={busy ? 'Loading…' : !startPoint ? 'Choose a starting point' : confirmClear ? 'Yes, start over' : loadError ? 'Try again' : 'Next: your interests'}
         onPress={submit}
         disabled={!valid || busy}
       />
@@ -282,8 +286,8 @@ export default function Setup() {
   ) : undefined;
 
   return (
-    <Screen footer={footer}>
-      <SampleDataBanner live={destination?.origin === 'osm'} />
+    <Screen footer={footer} scrollToTopKey={newSearch}>
+      {destination ? <SampleDataBanner live={destination.origin === 'osm'} /> : null}
 
       {trip.settings && trip.data ? (
         <Pressable
@@ -339,7 +343,7 @@ export default function Setup() {
 
       {destination ? (
         <>
-          <Field label="Starting from">
+          <Field label="Starting from" hint={startPoint ? undefined : 'Pick a place below or search for your own address.'}>
             <Row>
               {startChoices.map((p) => (
                 <Chip key={p.id} label={p.id === CUSTOM_START_ID ? `📍 ${p.name}` : p.name} selected={p.id === startPointId} onPress={() => setStartPointId(p.id)} />
