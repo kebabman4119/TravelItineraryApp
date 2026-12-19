@@ -195,16 +195,24 @@ export default function Setup() {
   const available = windowMinutes({ startTime, endTime, deadline });
   const valid = !!destination && !!startPoint && available >= 60;
 
-  // Time steppers stay inside the day: no wrapping past midnight, end after start, deadline after the buffer.
-  const moveStart = (by: number) => {
-    const next = clamp(toMinutes(startTime) + by, earliestStart, LAST_START);
+  // Times stay inside the day: no wrapping past midnight, end after start, deadline after the buffer.
+  // You can pick any exact minute; − and + step to the previous or next quarter hour.
+  const setStart = (minutes: number) => {
+    const next = clamp(minutes, earliestStart, LAST_START);
     setStartTime(fromMinutes(next));
     if (toMinutes(endTime) < next + 60) setEndTime(fromMinutes(Math.min(next + 60, LAST_END)));
     if (toMinutes(deadlineAt) < next + 60 + buffer) setDeadlineAt(fromMinutes(Math.min(next + 60 + buffer, LAST_END)));
   };
-  const moveEnd = (by: number) => setEndTime(fromMinutes(clamp(toMinutes(endTime) + by, toMinutes(startTime) + 60, LAST_END)));
-  const moveDeadline = (by: number) =>
-    setDeadlineAt(fromMinutes(clamp(toMinutes(deadlineAt) + by, Math.min(toMinutes(startTime) + 60 + buffer, LAST_END), LAST_END)));
+  const setEnd = (minutes: number) => setEndTime(fromMinutes(clamp(minutes, toMinutes(startTime) + 60, LAST_END)));
+  const setDeadline = (minutes: number) =>
+    setDeadlineAt(fromMinutes(clamp(minutes, Math.min(toMinutes(startTime) + 60 + buffer, LAST_END), LAST_END)));
+  const quarter = (hhmm: string, dir: 1 | -1) => {
+    const m = toMinutes(hhmm);
+    return dir > 0 ? Math.floor(m / 15) * 15 + 15 : Math.ceil(m / 15) * 15 - 15;
+  };
+  const moveStart = (dir: 1 | -1) => setStart(quarter(startTime, dir));
+  const moveEnd = (dir: 1 | -1) => setEnd(quarter(endTime, dir));
+  const moveDeadline = (dir: 1 | -1) => setDeadline(quarter(deadlineAt, dir));
   const chooseDay = (offset: number) => {
     setDayOffset(offset);
     if (offset === 0 && toMinutes(startTime) < Math.min(Math.floor(nowMinutes / 15) * 15, LAST_START)) {
@@ -366,7 +374,7 @@ export default function Setup() {
             ) : null}
           </Field>
 
-          <Field label="When" hint={`Local time in ${destination.name} (now ${local?.time}).`}>
+          <Field label="When" hint={`Local time in ${destination.name} (now ${local?.time}). Tap a time to set it exactly.`}>
             <Row>
               <Chip label="Today" selected={dayOffset === 0} onPress={() => chooseDay(0)} />
               <Chip label="Tomorrow" selected={dayOffset === 1} onPress={() => chooseDay(1)} />
@@ -376,8 +384,11 @@ export default function Setup() {
               <Stepper
                 label="start time"
                 value={startTime}
-                onMinus={() => moveStart(-15)}
-                onPlus={() => moveStart(15)}
+                onMinus={() => moveStart(-1)}
+                onPlus={() => moveStart(1)}
+                onPick={setStart}
+                min={fromMinutes(earliestStart)}
+                max={fromMinutes(LAST_START)}
                 minusDisabled={toMinutes(startTime) <= earliestStart}
                 plusDisabled={toMinutes(startTime) >= LAST_START}
               />
@@ -388,8 +399,11 @@ export default function Setup() {
                 <Stepper
                   label="end time"
                   value={endTime}
-                  onMinus={() => moveEnd(-15)}
-                  onPlus={() => moveEnd(15)}
+                  onMinus={() => moveEnd(-1)}
+                  onPlus={() => moveEnd(1)}
+                  onPick={setEnd}
+                  min={fromMinutes(toMinutes(startTime) + 60)}
+                  max={fromMinutes(LAST_END)}
                   minusDisabled={toMinutes(endTime) <= toMinutes(startTime) + 60}
                   plusDisabled={toMinutes(endTime) >= LAST_END}
                 />
@@ -429,8 +443,11 @@ export default function Setup() {
                   <Stepper
                     label="deadline"
                     value={deadlineAt}
-                    onMinus={() => moveDeadline(-15)}
-                    onPlus={() => moveDeadline(15)}
+                    onMinus={() => moveDeadline(-1)}
+                    onPlus={() => moveDeadline(1)}
+                    onPick={setDeadline}
+                    min={fromMinutes(Math.min(toMinutes(startTime) + 60 + buffer, LAST_END))}
+                    max={fromMinutes(LAST_END)}
                     minusDisabled={toMinutes(deadlineAt) <= toMinutes(startTime) + 60 + buffer}
                     plusDisabled={toMinutes(deadlineAt) >= LAST_END}
                   />

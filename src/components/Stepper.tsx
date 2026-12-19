@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from './theme';
+import { TimeValue } from './TimeValue';
 import { focusRing } from './ui';
 
 interface Props {
@@ -10,10 +11,14 @@ interface Props {
   minusDisabled?: boolean;
   plusDisabled?: boolean;
   label?: string;
+  /** For times: tap the value to pick any exact time (minutes after midnight). */
+  onPick?: (minutes: number) => void;
+  min?: string;
+  max?: string;
 }
 
-/** Big-target +/- control. Used for times (15-minute steps), buffer and group size. */
-export function Stepper({ value, onMinus, onPlus, minusDisabled, plusDisabled, label }: Props) {
+/** Big-target +/- control. For times, − and + move to the previous or next quarter hour and the value itself opens a time picker. */
+export function Stepper({ value, onMinus, onPlus, minusDisabled, plusDisabled, label, onPick, min, max }: Props) {
   return (
     <View style={styles.row}>
       <Pressable
@@ -25,9 +30,13 @@ export function Stepper({ value, onMinus, onPlus, minusDisabled, plusDisabled, l
       >
         <Text style={styles.btnText}>−</Text>
       </Pressable>
-      <Text style={styles.value} accessibilityLabel={label ? `${label}: ${value}` : value}>
-        {value}
-      </Text>
+      {onPick ? (
+        <TimeValue value={value} onPick={onPick} label={label ?? 'time'} min={min} max={max} />
+      ) : (
+        <Text style={styles.value} accessibilityLabel={label ? `${label}: ${value}` : value}>
+          {value}
+        </Text>
+      )}
       <Pressable
         onPress={onPlus}
         disabled={plusDisabled}
