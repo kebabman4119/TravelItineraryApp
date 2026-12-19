@@ -36,7 +36,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q1887609",
+      "fame": 4
     },
     {
       "id": "key-west:hemingway-home",
@@ -114,7 +116,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q280171",
+      "fame": 12
     },
     {
       "id": "key-west:lighthouse",
@@ -190,7 +194,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q6398132",
+      "fame": 3
     },
     {
       "id": "key-west:southernmost-point",
@@ -222,7 +228,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q2304747",
+      "fame": 3
     },
     {
       "id": "key-west:fort-zachary-taylor",
@@ -302,7 +310,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q1162281",
+      "fame": 7
     },
     {
       "id": "key-west:truman-little-white-house",
@@ -379,7 +389,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q13576887",
+      "fame": 3
     },
     {
       "id": "key-west:mel-fisher-museum",
@@ -455,7 +467,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q14686208",
+      "fame": 3
     },
     {
       "id": "key-west:butterfly-conservatory",
@@ -531,7 +545,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q6398108",
+      "fame": 4
     },
     {
       "id": "key-west:audubon-house",
@@ -608,7 +624,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q4820237",
+      "fame": 1
     },
     {
       "id": "key-west:custom-house",
@@ -685,7 +703,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q7084773",
+      "fame": 1
     },
     {
       "id": "key-west:shipwreck-museum",
@@ -762,7 +782,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q6398125",
+      "fame": 3
     },
     {
       "id": "key-west:aquarium",
@@ -838,7 +860,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q6398109",
+      "fame": 2
     },
     {
       "id": "key-west:eco-discovery-center",
@@ -903,7 +927,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q16948742",
+      "fame": 1
     },
     {
       "id": "key-west:harborwalk",
@@ -1014,7 +1040,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q14686015",
+      "fame": 1
     },
     {
       "id": "key-west:higgs-beach",
@@ -1166,7 +1194,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q7544289",
+      "fame": 3
     },
     {
       "id": "key-west:fort-east-martello",
@@ -1319,7 +1349,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q7985863",
+      "fame": 1
     },
     {
       "id": "key-west:blue-heaven",
@@ -1552,7 +1584,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q2904140",
+      "fame": 6
     },
     {
       "id": "key-west:green-parrot",
@@ -1692,7 +1726,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q7767115",
+      "fame": 1
     },
     {
       "id": "key-west:duval-street",
@@ -1883,7 +1919,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q6398129",
+      "fame": 2
     }
   ]
 }
