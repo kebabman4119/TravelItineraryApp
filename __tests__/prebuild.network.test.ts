@@ -73,7 +73,6 @@ it('downloads the popular cities', async () => {
   const only = process.env.PREBUILD_ONLY?.split(",").map((s: string) => s.trim().toLowerCase());
   const force = !!process.env.PREBUILD_FORCE;
   const report: string[] = [];
-  // eslint-disable-next-line no-console
   const note = (line: string) => (report.push(line), process.stderr.write(line + '\n'));
   for (const name of CITIES) {
     if (only && !only.some((o: string) => name.toLowerCase().startsWith(o))) continue;
