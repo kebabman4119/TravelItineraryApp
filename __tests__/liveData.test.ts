@@ -11,6 +11,7 @@ import {
   foodQuery,
   presetsQuery,
   overpassServers,
+  overpassRegion,
   OVERPASS_RETRY,
   resetOverpassPreference,
   parseAreas,
@@ -110,7 +111,36 @@ describe('Overpass places', () => {
 
   it('has more than one server to fall back on', () => {
     expect(overpassServers().length).toBeGreaterThanOrEqual(3);
-    expect(overpassServers()[0]).toContain('overpass-api.de');
+    expect(overpassServers()[0]).toContain('private.coffee');
+  });
+
+  it('asks the fast regional server first only when the place is clearly on one continent', () => {
+    expect(overpassServers({ lat: 51.5, lng: -0.12 })[0]).toBe('https://ovp.dresel.systems/api/interpreter');
+    const cases: [string, number, number, string | undefined][] = [
+      ['London', 51.5, -0.12, 'eu'],
+      ['Lisbon', 38.71, -9.14, 'eu'],
+      ['Istanbul', 41.01, 28.97, 'eu'],
+      ['New York', 40.71, -74.0, 'na'],
+      ['Key West', 24.55, -81.78, 'na'],
+      ['Mexico City', 19.43, -99.13, 'na'],
+      ['Cancún', 21.16, -86.85, 'na'],
+      ['Guatemala City', 14.63, -90.51, 'ca'],
+      ['Havana', 23.11, -82.37, 'ca'],
+      ['San Juan', 18.47, -66.11, 'ca'],
+      ['Bogotá', 4.71, -74.07, 'sa'],
+      ['Buenos Aires', -34.6, -58.38, 'sa'],
+      ['Marrakesh', 31.63, -8.0, 'af'],
+      ['Cape Town', -33.92, 18.42, 'af'],
+      ['Nairobi', -1.29, 36.82, 'af'],
+      ['Kyoto', 35.01, 135.77, 'as'],
+      ['Bangkok', 13.76, 100.5, 'as'],
+      ['Sydney', -33.87, 151.21, 'oc'],
+      ['Cairo, near Asia', 30.04, 31.24, undefined],
+      ['Dubai', 25.2, 55.27, undefined],
+      ['Honolulu', 21.31, -157.86, undefined],
+    ];
+    for (const [name, lat, lng, region] of cases) expect([name, overpassRegion({ lat, lng })]).toEqual([name, region]);
+    expect(overpassServers({ lat: 25.2, lng: 55.27 }).some((u) => u.includes('dresel'))).toBe(false);
   });
 
   it('maps OSM tags to categories, visit times and costs', () => {
@@ -261,7 +291,7 @@ function fakeNetwork(opts: { overpassDown?: boolean; firstServer?: 'down' | 'htm
     const isOverpass = /overpass|interpreter/.test(url);
     calls.push(isOverpass ? `${new URL(url).host}:${body.includes('rel(id:') ? 'geom' : body.includes('boundary') ? 'areas' : body.includes('restaurant') ? 'food' : body.includes('aerodrome') ? 'presets' : 'sights'}` : new URL(url).host);
     const ok = (j: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(j) }) as Response;
-    if (isOverpass && url.includes('overpass-api.de') && opts.firstServer) {
+    if (isOverpass && url.includes('ovp.dresel.systems') && opts.firstServer) {
       if (opts.firstServer === 'down') return { ok: false, status: 504, text: async () => 'Gateway Timeout' } as Response;
       if (opts.firstServer === 'html') return { ok: true, status: 200, text: async () => '<?xml version="1.0"?><html>error</html>' } as Response;
       return ok({ elements: [], remark: 'runtime error: Query timed out in "query" at line 3 after 31 seconds.' });
@@ -314,7 +344,7 @@ describe('loading a live city', () => {
     expect(b.neighborhoods.features).toEqual([]);
     expect(b.pending).toEqual(['food', 'areas']);
     expect(steps.length).toBeGreaterThanOrEqual(2);
-    expect(calls.filter((c) => c.includes(':')).slice(0, 2).sort()).toEqual(['overpass-api.de:presets', 'overpass-api.de:sights']);
+    expect(calls.filter((c) => c.includes(':')).slice(0, 2).sort()).toEqual(['ovp.dresel.systems:presets', 'ovp.dresel.systems:sights']);
 
     // Background part.
     await waitForEnrichment('osm-r1407');
@@ -328,7 +358,7 @@ describe('loading a live city', () => {
     expect(data.attractions.some((a) => a.neighborhoodId === 'osm-r1407:a101')).toBe(true);
     const saved = (await require('@react-native-async-storage/async-storage').getItem('travel-itinerary:v1:live:city:osm-r1407')) as string;
     expect(JSON.parse(saved).pending).toEqual([]);
-    expect(calls.filter((c) => c.includes(':')).slice(2).sort()).toEqual(['overpass-api.de:areas', 'overpass-api.de:food', 'overpass-api.de:geom']);
+    expect(calls.filter((c) => c.includes(':')).slice(2).sort()).toEqual(['ovp.dresel.systems:areas', 'ovp.dresel.systems:food', 'ovp.dresel.systems:geom']);
 
     // The rest of the app sees it like any other destination.
     expect((await destinationCatalog.listDestinations()).map((d) => d.id)).toEqual(['lisbon', 'key-west', 'osm-r1407']);
@@ -379,7 +409,7 @@ describe('loading a live city', () => {
     await waitForEnrichment('osm-r1407');
     data = await loadDestinationData('osm-r1407');
     expect(data.attractions.some((a) => a.name === 'Tasca Velha')).toBe(true);
-    expect(calls.filter((c) => c.includes(':'))).toEqual(['overpass-api.de:food']); // only the missing part is fetched
+    expect(calls.filter((c) => c.includes(':'))).toEqual(['overpass.private.coffee:food']); // only the missing part is fetched (the regional server failed it, so it rests)
     const after = JSON.parse((await require('@react-native-async-storage/async-storage').getItem('travel-itinerary:v1:live:city:osm-r1407')) as string);
     expect(after).toMatchObject({ pending: [], notes: [] });
   });
@@ -393,8 +423,8 @@ describe('loading a live city', () => {
     const calls = fakeNetwork({ firstServer });
     const b = await prepareLiveCity(PORTO, undefined, true);
     expect(b.attractions.length).toBeGreaterThan(5);
-    expect(calls.filter((c) => c.endsWith(':sights'))).toEqual(['overpass-api.de:sights', 'overpass.private.coffee:sights']);
-    // The server that worked is tried first for the rest of the load.
+    expect(calls.filter((c) => c.endsWith(':sights'))).toEqual(['ovp.dresel.systems:sights', 'overpass.private.coffee:sights']);
+    // The regional server is skipped for a while, and the server that worked is tried first for the rest of the load.
     await waitForEnrichment('osm-r1407');
     expect(calls.filter((c) => c.endsWith(':food'))).toEqual(['overpass.private.coffee:food']);
   });

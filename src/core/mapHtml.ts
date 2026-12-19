@@ -21,8 +21,8 @@
  * edit without reloading the page (no blank flash, zoom kept).
  */
 import { endPointOf } from './endPoint';
-import { modeWord, rideTitle, VEHICLE_INFO } from './transitRides';
-import type { Attraction, CautionLevel, Itinerary, LatLng, NeighborhoodFeature, RouteLeg } from './types';
+import { modeWord, segmentHead, VEHICLE_INFO } from './transitRides';
+import type { Attraction, CautionLevel, Itinerary, LatLng, NeighborhoodFeature, RideSegment, RouteLeg } from './types';
 
 /** Color of real transit rides, on the map and the schedule. */
 export const RIDE_COLOR = '#1F4E5F';
@@ -103,16 +103,31 @@ export function itineraryMapData(
       legs.push({ path: leg.geometry ?? [prev, ...(leg.waypoints ?? []), to], mode: leg.mode });
       return;
     }
+    const segs: RideSegment[] = r.change ? [r, r.change.ride] : [r];
+    const last = segs[segs.length - 1];
+    const firstLine = r.change ? (r.linePath ?? [r.board, r.alight]) : (r.linePath ?? r.path.slice(1, -1));
     legs.push({ path: [r.path[0], r.board], mode: 'walk' });
-    legs.push({ path: r.path.slice(1, -1), mode: 'transit', line: true });
-    legs.push({ path: [r.alight, r.path[r.path.length - 1]], mode: 'walk' });
-    const icon = VEHICLE_INFO[r.vehicle].icon;
-    ridePoints.push({ label: icon, name: `Get on at ${r.boardName}: ${rideTitle(r).slice(icon.length + 1)}`, location: r.board, kind: 'board' });
-    ridePoints.push({
-      label: '⤓',
-      name: `Get off the ${modeWord(r).toLowerCase()} at ${r.alightName} (${r.stopCount} stop${r.stopCount > 1 ? 's' : ''})`,
-      location: r.alight,
-      kind: 'alight',
+    legs.push({ path: firstLine, mode: 'transit', line: true });
+    if (r.change) {
+      const c = r.change.ride;
+      legs.push({ path: [r.alight, c.board], mode: 'walk' });
+      legs.push({ path: c.linePath ?? [c.board, c.alight], mode: 'transit', line: true });
+    }
+    legs.push({ path: [last.alight, r.path[r.path.length - 1]], mode: 'walk' });
+    const stops = (seg: RideSegment) => `${seg.stopCount} stop${seg.stopCount > 1 ? 's' : ''}`;
+    const towards = (seg: RideSegment) => (seg.towards ? ` towards ${seg.towards}` : '');
+    segs.forEach((seg, k) => {
+      const icon = VEHICLE_INFO[seg.vehicle].icon;
+      ridePoints.push({ label: icon, name: `Get on at ${seg.boardName}: ${segmentHead(seg)}${towards(seg)}`, location: seg.board, kind: 'board' });
+      const changeHere = k < segs.length - 1;
+      ridePoints.push({
+        label: changeHere ? '⇄' : '⤓',
+        name: changeHere
+          ? `Get off the ${modeWord(seg).toLowerCase()} at ${seg.alightName} (${stops(seg)}) and change to the ${segmentHead(segs[k + 1])}`
+          : `Get off the ${modeWord(seg).toLowerCase()} at ${seg.alightName} (${stops(seg)})`,
+        location: seg.alight,
+        kind: 'alight',
+      });
     });
   };
 

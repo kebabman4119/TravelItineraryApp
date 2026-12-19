@@ -42,7 +42,12 @@ const VARIANTS: [string, string][] = [
   ['food and bars', foodQuery(C, R)],
 ];
 
-const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const SERVERS = [
+  'https://ovp.dresel.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.vk.com/osm/tools/overpass/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+];
 
 it('times each query on each server', async () => {
   global.fetch = nodeFetch as typeof fetch;

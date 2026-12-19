@@ -12,10 +12,15 @@ import { loadJson, saveJson, StorageKeys } from './storage';
 /** Busy public servers often take 30-50 s for a city-center lookup, so allow more than that. */
 export const RIDE_TIMEOUT_MS = 90_000;
 
-/** The quickest direct ride, or null if no line near `from` goes to near `to`. Throws if Overpass can't be reached. */
+/**
+ * The quickest ride: a direct line if one serves both ends (a small, quick
+ * answer), else a ride with one change (asks for every line near either end).
+ * Null if neither beats walking. Throws if Overpass can't be reached.
+ */
 export async function fetchTransitRide(from: LatLng, to: LatLng): Promise<TransitRide | null> {
-  const elements = await runOverpass(transitQuery(from, to), RIDE_TIMEOUT_MS);
-  return pickRide(elements, from, to) ?? null;
+  const direct = pickRide(await runOverpass(transitQuery(from, to), RIDE_TIMEOUT_MS, from), from, to);
+  if (direct) return direct;
+  return pickRide(await runOverpass(transitQuery(from, to, { transfers: true }), RIDE_TIMEOUT_MS, from), from, to) ?? null;
 }
 
 const MAX_SAVED = 300;
