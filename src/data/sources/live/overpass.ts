@@ -7,6 +7,7 @@
  * touches the network.
  */
 import { isChain, isFoodOrDrink } from '../../../core/chains';
+import { isClosedForGood, osmCheckDate } from '../../../core/placeCheck';
 import { commonsPhoto } from '../../../core/photos';
 import { haversineMeters } from '../../../core/geo';
 import { parseOsmOpeningHours } from '../../../core/osmHours';
@@ -310,6 +311,7 @@ export function parseAttractions(
   destinationId: string,
   cityName: string,
   opts: SelectOptions = DEFAULT_SELECT,
+  today: string = new Date().toISOString().slice(0, 10),
 ): Parsed<Attraction> {
   const candidates: { a: Attraction; score: number; wiki: WikiRef }[] = [];
   for (const e of elements) {
@@ -320,6 +322,7 @@ export function parseAttractions(
     const kind = classify(tags);
     if (!kind) continue;
     if (isFoodOrDrink(kind.categories) && isChain(tags)) continue; // chains aren't unique to the area
+    if (isClosedForGood(tags, today)) continue; // never plan a visit to a place mappers marked closed
     const extraTags = [kind.key, tags.cuisine?.split(';')[0], tags.heritage ? 'heritage' : undefined, tags.wikidata ? 'notable' : undefined]
       .filter((x): x is string => !!x)
       .map((x) => x.toLowerCase());
@@ -340,6 +343,7 @@ export function parseAttractions(
         mealStop: kind.mealStop,
         hours: hoursFor(tags, kind),
         website: tags.website ?? tags['contact:website'],
+        checkedOn: osmCheckDate(tags),
         ...photoFields(tags),
         source: { kind: 'osm-overpass', ref: elementRef(e), verified: false },
       },

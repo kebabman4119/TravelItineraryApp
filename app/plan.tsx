@@ -19,6 +19,7 @@ import { CATEGORY_STYLE, colors, space } from '../src/components/theme';
 import { Centered, ChipButton, Screen, Toast, focusRing } from '../src/components/ui';
 import { googleMapsLinks } from '../src/core/googleMaps';
 import { liveStatus } from '../src/core/live';
+import { placeCheck, type PlaceCheck } from '../src/core/placeCheck';
 import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
 import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg } from '../src/core/types';
@@ -219,6 +220,7 @@ export default function Plan() {
                     {st.suggested ? ' · suggested' : ''}
                   </Text>
                   {area ? <CautionBadge neighborhood={area} compact /> : null}
+                  <PlaceCheckLine check={placeCheck(a, settings.date)} name={a.name} />
                   {!openNotes.includes(st.attractionId) && !noteIsEmpty(ex.noteFor(st.attractionId)) ? (
                     <Text style={styles.noteLine} numberOfLines={2}>
                       Note: {ex.noteFor(st.attractionId).text.trim() || `${ex.noteFor(st.attractionId).links.length} link(s), ${ex.noteFor(st.attractionId).checklist.length} checklist item(s)`}
@@ -326,6 +328,29 @@ export default function Plan() {
       <View style={{ height: 12 }} />
       <PrimaryButton title="Keep swiping" variant="outline" onPress={() => router.back()} />
     </Screen>
+  );
+}
+
+/** Where the hours came from and how fresh they are, plus the place's own website to confirm. */
+function PlaceCheckLine({ check, name }: { check?: PlaceCheck; name: string }) {
+  if (!check) return null;
+  return (
+    <View style={styles.checkRow}>
+      <Text style={[styles.checkLine, check.confirm && { color: colors.warnText }]}>
+        {check.confirm ? '⚠ ' : ''}
+        {check.text}.
+      </Text>
+      {check.website ? (
+        <Pressable
+          onPress={() => Linking.openURL(check.website!)}
+          accessibilityRole="link"
+          accessibilityLabel={`Open the website of ${name}`}
+          style={(state) => [{ minHeight: 32, justifyContent: 'center', marginLeft: 6 }, focusRing(state)]}
+        >
+          <Text style={styles.checkLink}>Website ↗</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -463,6 +488,9 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
   statValue: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 2 },
   noteLine: { marginTop: 4, color: colors.muted, fontSize: 13 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 },
+  checkLine: { color: colors.muted, fontSize: 12, flexShrink: 1 },
+  checkLink: { color: colors.link, fontSize: 12, fontWeight: '600', textDecorationLine: 'underline' },
   resRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8, backgroundColor: colors.reservationBg, borderRadius: 10, marginVertical: 4, paddingRight: 8 },
   resWarn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 6, padding: 4, fontSize: 12, marginTop: 4, alignSelf: 'flex-start' },
   title: { fontSize: 24, fontWeight: '800', color: colors.text },

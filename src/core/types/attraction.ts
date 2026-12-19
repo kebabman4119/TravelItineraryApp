@@ -93,5 +93,7 @@ export interface Attraction {
   /** Page that shows the photo's author and license (a Wikipedia article or Commons file page). */
   photoPage?: string;
   website?: string;
+  /** When mappers last confirmed the place and its hours ("YYYY", "YYYY-MM" or "YYYY-MM-DD"), from OSM check_date tags. */
+  checkedOn?: string;
   source: SourceRef;
 }

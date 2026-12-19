@@ -71,6 +71,13 @@ describe('live status', () => {
     expect(liveStatus(p, [], at('10:30')).projectedEnd).toBe(730); // 12:10, unchanged
   });
 
+  it('lets the breathing room from the pace absorb a delay', () => {
+    const p = plan();
+    p.stops[1].spareMinutes = 10;
+    p.stops[2].spareMinutes = 10;
+    expect(liveStatus(p, [], at('10:20')).projectedEnd).toBe(730); // 20 min late, 20 min spare later on
+  });
+
   it('follows ticked-off stops to the return leg and the finish', () => {
     expect(liveStatus(plan(), ['A'], at('10:30'))).toMatchObject({ currentIndex: 1, behindMinutes: 0 });
     const back = liveStatus(plan(), ['A', 'B', 'C'], at('12:05'));
