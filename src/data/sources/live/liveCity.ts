@@ -214,13 +214,13 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
 
   onProgress('Finding sights on OpenStreetMap… (this can take a minute; the free servers are often busy)');
   // Time zone, sights and start/return points don't depend on each other.
-  const presetsP = runOverpass(presetsQuery(city.center, radius)).then(
+  const presetsP = runOverpass(presetsQuery(city.center, radius), undefined, city.center).then(
     (ok) => ({ ok, err: undefined as unknown }),
     (err: unknown) => ({ ok: [] as OsmElement[], err }),
   );
   let sights: OsmElement[];
   try {
-    sights = await runOverpass(sightsQuery(city.center, radius));
+    sights = await runOverpass(sightsQuery(city.center, radius), undefined, city.center);
   } catch (e) {
     throw new Error(
       `OpenStreetMap's free place servers are busy right now, so ${city.name} couldn't load. Try again in a few minutes. (${(e as Error).message})`,
@@ -347,7 +347,7 @@ async function enrich(rawCity: CityResult): Promise<void> {
   let areas = saved.neighborhoods.features;
 
   const ask = (q: string, timeout?: number) =>
-    runOverpass(q, timeout).then(
+    runOverpass(q, timeout, city.center).then(
       (ok) => ({ ok, err: undefined as unknown }),
       (err: unknown) => ({ ok: [] as OsmElement[], err }),
     );
@@ -393,7 +393,7 @@ async function enrich(rawCity: CityResult): Promise<void> {
         todo.delete('areas'); // nothing to retry
       } else {
         try {
-          const geo = await runOverpass(areasGeometryQuery(ids), 60_000);
+          const geo = await runOverpass(areasGeometryQuery(ids), 60_000, city.center);
           const parsed = parseAreas(geo, id, city.name);
           if (!parsed.items.length) {
             notes.push(`Neighborhood outlines came back incomplete (${geo.length} areas, none closed). ${describeAreas(geo)}`);

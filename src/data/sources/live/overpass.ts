@@ -59,24 +59,66 @@ export interface Parsed<T> {
 }
 
 /**
- * Public Overpass servers, tried in order (the configured one first). They are
- * often busy; when one times out, errors or sends an error page, the next is
- * tried, and the one that worked is tried first next time.
+ * Public Overpass servers with the whole world, tried in order (the configured
+ * one first). They are often busy; when one times out, errors or sends an error
+ * page, the next is tried, and the one that worked is tried first next time.
  * List: https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances
+ * (maps.mail.ru moved to maps.vk.com; overpass-api.de discourages use from websites
+ * and often resets connections, so it comes last.)
  */
 export const OVERPASS_SERVERS = [
-  'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://maps.vk.com/osm/tools/overpass/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
 ];
-let preferred: string | undefined;
-/** For tests: forget which server answered last. */
-export function resetOverpassPreference() {
-  preferred = undefined;
+
+/**
+ * ovp.dresel.systems: free, keyless, fast, up to 4 queries at once per IP, but
+ * each endpoint only holds one continent (Geofabrik extracts). Asked first when
+ * the query's place is clearly inside one, never otherwise: the wrong continent
+ * answers "nothing here" instead of an error.
+ */
+export type OverpassRegion = 'eu' | 'na' | 'ca' | 'sa' | 'as' | 'af' | 'oc';
+export function regionalServer(region: OverpassRegion): string {
+  return region === 'eu' ? 'https://ovp.dresel.systems/api/interpreter' : `https://ovp.dresel.systems/api-${region}/interpreter`;
 }
 
-export function overpassServers(): string[] {
-  return [...new Set([preferred, config.overpassUrl, ...OVERPASS_SERVERS].filter((x): x is string => !!x))];
+/** Pure: the continent a point is safely inside, or undefined near the edges (then only the world servers are asked). */
+export function overpassRegion(p: LatLng): OverpassRegion | undefined {
+  const { lat, lng } = p;
+  // Europe (Geofabrik's extract includes Turkey and the Caucasus but not Russia east of the Urals).
+  if (lat >= 36.2 && lat <= 71.5 && lng >= -25 && lng <= 40) return 'eu';
+  // Mexico, the US and Canada (Florida Keys included); Central America and the Caribbean are their own.
+  // (The Bahamas, east of Florida below 27.5°N, are in Central America.)
+  if (lat >= 24 && lat <= 72 && lng >= -168 && lng <= -52 && !(lat < 27.5 && lng > -80)) return 'na';
+  // Mexico below 24°N: everything north of Guatemala and Belize (17.9°N), and Chiapas west of Guatemala.
+  if (lat >= 17.9 && lat < 24 && lng >= -117.2 && lng <= -86.7) return 'na';
+  if (lat >= 14.6 && lat < 17.9 && lng >= -105 && lng <= -92.3) return 'na';
+  if (lat >= 7.2 && lat <= 17.8 && lng >= -92.2 && lng <= -77.2) return 'ca';
+  if (lat >= 10 && lat <= 27.5 && lng >= -85 && lng <= -59.5) return 'ca';
+  if (lat >= -56 && lat <= 6.5 && lng >= -82 && lng <= -34) return 'sa';
+  if (lat >= -35 && lat <= 35.5 && lng >= -17.5 && lng <= 32 && !(lat > 30 && lng > 25)) return 'af';
+  if (lat >= -35 && lat <= 4 && lng >= 32 && lng <= 51.5) return 'af';
+  if (lat >= -10 && lat <= 55 && lng >= 60 && lng <= 146) return 'as';
+  if (lat >= -47.5 && lat <= -11 && lng >= 112 && lng <= 179) return 'oc';
+  return undefined;
+}
+
+let preferred: string | undefined;
+/** A regional server that just failed is skipped until this time, so a down server doesn't slow every query. */
+const regionalDownUntil = new Map<string, number>();
+export const REGIONAL_RETRY_AFTER_MS = 5 * 60_000;
+/** For tests: forget which server answered last, and any regional server that was down. */
+export function resetOverpassPreference() {
+  preferred = undefined;
+  regionalDownUntil.clear();
+}
+
+/** Servers to ask, in order. With `near`, the fast regional server for that continent goes first (unless it just failed). */
+export function overpassServers(near?: LatLng): string[] {
+  let region = near ? overpassRegion(near) : undefined;
+  if (region && (regionalDownUntil.get(regionalServer(region)) ?? 0) > Date.now()) region = undefined;
+  return [...new Set([region && regionalServer(region), preferred, config.overpassUrl, ...OVERPASS_SERVERS].filter((x): x is string => !!x))];
 }
 
 /**
@@ -87,11 +129,12 @@ export function overpassServers(): string[] {
 export const OVERPASS_RETRY = { waitsMs: [4_000, 10_000], budgetMs: 100_000 };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-export async function runOverpass(query: string, timeoutMs = 40_000): Promise<OsmElement[]> {
+/** `near`: a point the query is about, so the regional server for its continent can be asked first. */
+export async function runOverpass(query: string, timeoutMs = 40_000, near?: LatLng): Promise<OsmElement[]> {
   const started = Date.now();
   for (let round = 0; ; round++) {
     const errors: string[] = [];
-    const result = await tryEachServer(query, timeoutMs, errors);
+    const result = await tryEachServer(query, timeoutMs, errors, near);
     if (result) return result;
     const wait = OVERPASS_RETRY.waitsMs[round];
     if (wait === undefined || Date.now() - started + wait > OVERPASS_RETRY.budgetMs) throw new Error([...new Set(errors)].join('; '));
@@ -125,8 +168,8 @@ async function askServer(url: string, query: string, timeoutMs: number, signal: 
   return json.elements ?? [];
 }
 
-function tryEachServer(query: string, timeoutMs: number, errors: string[]): Promise<OsmElement[] | undefined> {
-  const servers = overpassServers();
+function tryEachServer(query: string, timeoutMs: number, errors: string[], near?: LatLng): Promise<OsmElement[] | undefined> {
+  const servers = overpassServers(near);
   return new Promise((resolve) => {
     let next = 0;
     let running = 0;
@@ -154,11 +197,13 @@ function tryEachServer(query: string, timeoutMs: number, errors: string[]): Prom
       if (next < servers.length) hedge = setTimeout(launch, OVERPASS_HEDGE.afterMs);
       askServer(url, query, timeoutMs, ctrl.signal).then(
         (elements) => {
-          preferred = url;
+          // Regional servers only know one continent, so they're never "preferred" for the next place.
+          if (!url.includes('ovp.dresel.systems')) preferred = url;
           finish(elements);
         },
         (e: unknown) => {
           running--;
+          if (url.includes('ovp.dresel.systems') && !ctrl.signal.aborted) regionalDownUntil.set(url, Date.now() + REGIONAL_RETRY_AFTER_MS);
           if (done) return;
           errors.push((e as Error).message);
           launch();

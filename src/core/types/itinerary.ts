@@ -8,8 +8,8 @@ export type RouteProvider = 'openrouteservice' | 'osrm' | 'osm-transit' | 'estim
 /** OSM route=* values the app rides. */
 export type TransitVehicle = 'subway' | 'light_rail' | 'train' | 'monorail' | 'tram' | 'bus' | 'trolleybus' | 'ferry';
 
-/** A direct ride on a real line from OpenStreetMap. Times are estimates (OSM has no timetables). */
-export interface TransitRide {
+/** One line ridden from one stop to another. */
+export interface RideSegment {
   vehicle: TransitVehicle;
   /** "Bus 15", "Jubilee line". */
   line: string;
@@ -23,17 +23,31 @@ export interface TransitRide {
   alightName: string;
   /** Stops ridden (alight index minus board index). */
   stopCount: number;
-  walkToMinutes: number;
   waitMinutes: number;
   rideMinutes: number;
+  /** The stops ridden, board to alight. Rides saved by older versions don't have it. */
+  linePath?: LatLng[];
+  /** OSM relation id of the line. */
+  osmRelation: number;
+}
+
+/**
+ * A ride on real lines from OpenStreetMap, with at most one change. The
+ * segment fields describe the first line; `change` the second.
+ * Times are estimates (OSM has no timetables).
+ */
+export interface TransitRide extends RideSegment {
+  walkToMinutes: number;
+  /** From the last stop (the second line's, after a change) to the end. */
   walkFromMinutes: number;
   totalMinutes: number;
+  /** All lines together. */
   rideMeters: number;
   walkMeters: number;
   /** Start, the stops ridden, end: drawn on the map. */
   path: LatLng[];
-  /** OSM relation id of the line. */
-  osmRelation: number;
+  /** A change to a second line: walk from `alight` to the second line's `board`, then ride it. */
+  change?: { walkMinutes: number; ride: RideSegment };
 }
 
 export interface RouteLeg {

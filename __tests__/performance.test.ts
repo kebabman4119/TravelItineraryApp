@@ -55,7 +55,7 @@ describe('hedged Overpass requests', () => {
     global.fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const host = new URL(String(input)).host;
       asked.push(host);
-      if (host === 'overpass-api.de') {
+      if (host === 'overpass.private.coffee') {
         return new Promise<Response>((_, reject) =>
           init?.signal?.addEventListener('abort', () => {
             slowAborted = true;
@@ -68,7 +68,7 @@ describe('hedged Overpass requests', () => {
     const t = Date.now();
     const els = await runOverpass('[out:json];node(1);out;');
     expect(els).toEqual([{ type: 'node', id: 1 }]);
-    expect(asked).toEqual(['overpass-api.de', 'overpass.private.coffee']);
+    expect(asked).toEqual(['overpass.private.coffee', 'maps.vk.com']);
     expect(slowAborted).toBe(true);
     expect(Date.now() - t).toBeLessThan(2000);
   });

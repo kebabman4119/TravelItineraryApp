@@ -32,7 +32,8 @@ export const config = {
    * city once and then uses the copy saved on the device.
    */
   nominatimUrl: process.env.EXPO_PUBLIC_NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org',
-  overpassUrl: process.env.EXPO_PUBLIC_OVERPASS_URL ?? 'https://overpass-api.de/api/interpreter',
+  /** Optional: your own Overpass server, asked before the public ones. */
+  overpassUrl: process.env.EXPO_PUBLIC_OVERPASS_URL as string | undefined,
   /**
    * Optional: a free Mapillary client token (mapillary.com/dashboard/developers).
    * With it, places with no other photo get a street-level picture taken near

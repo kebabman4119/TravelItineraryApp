@@ -29,6 +29,78 @@ describe('transitQuery', () => {
     expect(q).toContain('around:650,0.000000,0.050000');
     expect(q).toMatch(/route~"\^\(subway\|.*bus.*\)\$"/);
   });
+
+  it('also asks for platform ways, and for lines near either end when changes are allowed', () => {
+    expect(transitQuery(A, B)).toContain('way(r.r)');
+    const q = transitQuery(A, B, { transfers: true });
+    expect(q).toContain('(.ra;.rb;)->.r;');
+    expect(q).not.toContain('rel.ra.rb->.r;');
+  });
+});
+
+// A second town for changes: line 1 runs east along the equator to Stop 10 (lng 0.05),
+// line 2 starts 110 m north of it and runs north to C.
+const C = { lat: 0.05, lng: 0.05 };
+const north = Array.from({ length: 10 }, (_, i) => node(500 + i, 0.05, { name: `North ${i}` }, 0.001 + i * 0.0055));
+const northbound = north.map((s) => s.id);
+
+describe('pickRide with one change', () => {
+  it('changes lines at nearby stops when no single line goes there', () => {
+    const els = [line(1, eastbound, { route: 'subway', name: 'Red line' }), line(2, northbound, { route: 'subway', name: 'Blue line' }), ...stops, ...north];
+    const r = pickRide(els, A, C)!;
+    expect(r).toBeDefined();
+    expect(r.line).toBe('Red line');
+    expect(r.alightName).toBe('Stop 10');
+    expect(r.change?.ride.line).toBe('Blue line');
+    expect(r.change?.ride.boardName).toBe('North 0');
+    expect(r.change?.ride.alightName).toBe('North 9');
+    expect(r.change!.walkMinutes).toBeGreaterThan(0);
+    expect(r.change!.walkMinutes).toBeLessThan(4);
+    expect(r.path[0]).toEqual(A);
+    expect(r.path[r.path.length - 1]).toEqual(C);
+    expect(r.linePath).toHaveLength(11);
+    expect(r.change!.ride.linePath).toHaveLength(10);
+    // Both rides, both waits, the change walk and penalty all count.
+    expect(r.totalMinutes).toBeGreaterThan(r.rideMinutes + r.change!.ride.rideMinutes + r.waitMinutes);
+    expect(rideTitle(r)).toBe('🚇 Metro: Red line, then 🚇 Metro: Blue line');
+  });
+
+  it('prefers a direct line unless changing saves real time', () => {
+    const diag = [node(600, 0.0001, { name: 'Diag A' }), node(601, 0.0499, { name: 'Diag C' }, 0.0499)];
+    const els = [
+      line(1, eastbound, { route: 'bus', ref: '1' }),
+      line(2, northbound, { route: 'bus', ref: '2' }),
+      line(3, [600, 601], { route: 'bus', ref: '3' }),
+      ...stops,
+      ...north,
+      ...diag,
+    ];
+    const r = pickRide(els, A, C)!;
+    expect(r.line).toBe('Bus 3');
+    expect(r.change).toBeUndefined();
+  });
+
+  it("doesn't change when the stops are too far apart", () => {
+    const farNorth = north.map((n) => ({ ...n, lon: 0.055 }));
+    const els = [line(1, eastbound, { route: 'subway', name: 'Red line' }), line(2, northbound, { route: 'subway', name: 'Blue line' }), ...stops, ...farNorth];
+    expect(pickRide(els, A, { lat: 0.05, lng: 0.055 })).toBeUndefined();
+  });
+
+  it('uses the centre of a platform way', () => {
+    const plat = (id: number, lng: number, name: string) => ({ type: 'way' as const, id, center: { lat: 0, lon: lng }, tags: { public_transport: 'platform', name } });
+    const rel = {
+      type: 'relation' as const,
+      id: 9,
+      tags: { type: 'route', route: 'train', ref: 'S1' },
+      members: [
+        { type: 'way', ref: 700, role: 'platform' },
+        { type: 'way', ref: 701, role: 'platform' },
+      ],
+    };
+    const r = pickRide([rel, plat(700, 0.0002, 'West Station'), plat(701, 0.0498, 'East Station')], A, B)!;
+    expect(r.boardName).toBe('West Station');
+    expect(r.alightName).toBe('East Station');
+  });
 });
 
 describe('pickRide', () => {
@@ -115,6 +187,13 @@ describe('lineLabel', () => {
     expect(lineLabel({ ref: '28E' }, 'tram')).toBe('Tram 28E');
     expect(lineLabel({}, 'ferry')).toBe('Ferry');
   });
+
+  it('drops operator prefixes and destinations from long names', () => {
+    expect(lineLabel({ ref: '14', name: 'London Buses route 14 → Russell Square' }, 'bus')).toBe('Bus 14');
+    expect(lineLabel({ ref: '4', name: 'NYCS - 4 Train' }, 'subway')).toBe('4 Train');
+    expect(lineLabel({ name: 'Piccadilly line: Cockfosters → Heathrow' }, 'subway')).toBe('Piccadilly line');
+    expect(lineLabel({ ref: 'RE7', name: 'Regional-Express Hamburg Hbf to Flensburg via Neumünster' }, 'train')).toBe('Train RE7');
+  });
 });
 
 const transitLeg = (): RouteLeg => ({
@@ -138,10 +217,10 @@ describe('applyTransitRide', () => {
     expect(l.geometry).toEqual(ride.path);
   });
 
-  it('keeps the estimate, with a note, when no direct line was found', () => {
+  it('keeps the estimate, with a note, when no line was found', () => {
     const l = applyTransitRide(transitLeg(), null, [], []);
     expect(l.provider).toBe('estimate');
-    expect(l.note).toMatch(/No direct line/);
+    expect(l.note).toMatch(/No line found/);
   });
 
   it('keeps the estimate when the walk to the stop crosses a flagged area', () => {
@@ -231,6 +310,34 @@ describe('map', () => {
     expect(board.label).toBe('🚌');
     expect(board.name).toBe('Get on at Stop 0: Bus 15 towards East End');
     expect(d.points.find((p) => p.kind === 'alight')!.name).toBe('Get off the bus at Stop 10 (10 stops)');
+  });
+
+  it('draws a ride with a change as two lines joined by a short walk', () => {
+    const els = [line(1, eastbound, { route: 'subway', name: 'Red line' }), line(2, northbound, { route: 'subway', name: 'Blue line' }), ...stops, ...north];
+    const ride = pickRide(els, A, C)!;
+    const leg = applyTransitRide({ ...transitLeg(), points: [A, C] }, ride, [], []);
+    const plan = {
+      settings: { startPoint: A, startPointName: 'Start', startTime: '10:00', roundTrip: false },
+      stops: [{ attractionId: 'x', start: '10:40', legIn: leg }],
+      endsAt: '11:30',
+    } as never;
+    const d = itineraryMapData(plan, new Map([['x', { id: 'x', name: 'X', location: C } as Attraction]]), []);
+    expect(d.legs.map((l) => [l.mode, !!l.line])).toEqual([
+      ['walk', false],
+      ['transit', true],
+      ['walk', false],
+      ['transit', true],
+      ['walk', false],
+    ]);
+    expect(d.legs[1].path).toHaveLength(11);
+    expect(d.legs[3].path).toHaveLength(10);
+    const names = d.points.filter((p) => p.kind === 'board' || p.kind === 'alight').map((p) => p.name);
+    expect(names).toEqual([
+      'Get on at Stop 0: Metro: Red line',
+      'Get off the metro at Stop 10 (10 stops) and change to the Metro: Blue line',
+      'Get on at North 0: Metro: Blue line',
+      'Get off the metro at North 9 (9 stops)',
+    ]);
   });
 
   it('keeps an estimate as one dashed leg', () => {

@@ -6,7 +6,7 @@
  */
 import { useNetInfo } from '@react-native-community/netinfo';
 import { router } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../src/components/Text';
 
@@ -20,14 +20,14 @@ import { Icon, type IconName } from '../src/components/Icon';
 import { CATEGORY_STYLE, colors, fonts, radius, shadow, space } from '../src/components/theme';
 import { Centered, ChipButton, Notice, PageTitle, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
 import { endPointOf } from '../src/core/endPoint';
-import { googleMapsLinks } from '../src/core/googleMaps';
+import { directionsUrl, googleMapsLinks } from '../src/core/googleMaps';
 import { liveStatus } from '../src/core/live';
 import { placeCheck, type PlaceCheck } from '../src/core/placeCheck';
 import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
-import { modeWord, rideTitle, transitKey } from '../src/core/transitRides';
+import { modeWord, segmentHead, transitKey } from '../src/core/transitRides';
 import { RIDE_COLOR } from '../src/core/mapHtml';
-import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg, TransitRide, TransitVehicle } from '../src/core/types';
+import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RideSegment, RouteLeg, TransitRide, TransitVehicle } from '../src/core/types';
 import { StopNotes } from '../src/components/StopNotes';
 import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
 import { config } from '../src/services/config';
@@ -467,7 +467,7 @@ function TransitRideNote({
 }
 
 /** "bus 210", "tram 15E", "the Jubilee line (Underground)". */
-function takeWhat(ride: TransitRide): string {
+function takeWhat(ride: RideSegment): string {
   const word = modeWord(ride);
   if (ride.line.startsWith(`${word} `)) return `${word.toLowerCase()} ${ride.line.slice(word.length + 1)}`;
   return `the ${ride.line} (${word})`;
@@ -486,27 +486,56 @@ const VEHICLE_ICON: Record<TransitVehicle, IconName> = {
 };
 
 function RideSteps({ ride }: { ride: TransitRide }) {
+  const take = (seg: RideSegment) =>
+    `Take ${takeWhat(seg)}${seg.towards ? ` towards ${seg.towards}` : ''} for ${seg.stopCount} stop${seg.stopCount > 1 ? 's' : ''} (about ${seg.rideMinutes} min, plus ~${seg.waitMinutes} min wait)`;
+  const second = ride.change?.ride;
+  const steps: ReactNode[] = [
+    <>Walk {ride.walkToMinutes} min to <Text style={styles.rideStop}>{ride.boardName}</Text></>,
+    take(ride),
+  ];
+  if (second) {
+    steps.push(
+      <>
+        Get off at <Text style={styles.rideStop}>{ride.alightName}</Text> and change
+        {ride.change!.walkMinutes > 1 ? ` (walk ${ride.change!.walkMinutes} min to ${second.boardName})` : ''}
+      </>,
+      take(second),
+    );
+  }
+  const last = second ?? ride;
+  steps.push(
+    <>
+      Get off at <Text style={styles.rideStop}>{last.alightName}</Text>, walk {ride.walkFromMinutes} min
+    </>,
+  );
   return (
     <View style={styles.rideSteps}>
-      <Text style={styles.rideStep}>1. Walk {ride.walkToMinutes} min to <Text style={styles.rideStop}>{ride.boardName}</Text></Text>
-      <Text style={styles.rideStep}>
-        2. Take {takeWhat(ride)}
-        {ride.towards ? ` towards ${ride.towards}` : ''} for {ride.stopCount} stop{ride.stopCount > 1 ? 's' : ''} (about {ride.rideMinutes} min, plus ~
-        {ride.waitMinutes} min wait)
-      </Text>
-      <Text style={styles.rideStep}>
-        3. Get off at <Text style={styles.rideStop}>{ride.alightName}</Text>, walk {ride.walkFromMinutes} min
-      </Text>
+      {steps.map((st, i) => (
+        <Text key={i} style={styles.rideStep}>
+          {i + 1}. {st}
+        </Text>
+      ))}
     </View>
+  );
+}
+
+/** Google Maps transit directions for one ride: live departures, and a way to go when no line was found. */
+function MapsTransitLink({ leg, live }: { leg: RouteLeg; live: boolean }) {
+  if (!leg.points || leg.points.length < 2) return null;
+  const url = directionsUrl([leg.points[0], leg.points[leg.points.length - 1]], 'transit');
+  return (
+    <Pressable onPress={() => Linking.openURL(url)} accessibilityRole="link" hitSlop={8} style={(state) => [{ alignSelf: 'flex-start', marginTop: 2 }, focusRing(state)]}>
+      <Text style={styles.orderLink}>{live ? 'Live times in Google Maps ↗' : 'Transit directions in Google Maps ↗'}</Text>
+    </Pressable>
   );
 }
 
 /** What a transit leg without a real ride says about itself. */
 function estimateLine(leg: RouteLeg, lookup: RideLookup | undefined): string {
   if (lookup === 'loading') return 'Looking up lines and stops nearby…';
-  if (lookup === 'failed') return "Couldn't reach transit data, so this is a rough estimate. Check a journey planner or take a taxi.";
+  if (lookup === 'failed') return "Couldn't reach transit data, so this time is a rough estimate. Google Maps below has the real route.";
   if (leg.note) return leg.note;
-  return 'Rough estimate: check a journey planner or take a taxi.';
+  return 'Rough estimate. Google Maps below has the real route, or take a taxi.';
 }
 
 function StreetRouteNote({
@@ -569,12 +598,17 @@ function Leg({
           <>
             <View style={styles.rideHead}>
               <Icon name={VEHICLE_ICON[leg.ride.vehicle]} size={16} color={RIDE_COLOR} />
-              <Text style={[styles.rideTitle, { flex: 1 }]}>{rideTitle(leg.ride).replace(/^\S+\s/, '')}</Text>
+              <Text style={[styles.rideTitle, { flex: 1 }]}>
+                {leg.ride.change
+                  ? `${segmentHead(leg.ride)}, then ${segmentHead(leg.ride.change.ride)}`
+                  : `${segmentHead(leg.ride)}${leg.ride.towards ? ` towards ${leg.ride.towards}` : ''}`}
+              </Text>
             </View>
             <Text style={styles.legSub}>
               {formatDuration(leg.durationMinutes)} door to door · {(leg.distanceMeters / 1000).toFixed(1)} km
             </Text>
             <RideSteps ride={leg.ride} />
+            <MapsTransitLink leg={leg} live />
           </>
         ) : isRide ? (
           <>
@@ -585,6 +619,7 @@ function Leg({
               </Text>
             </View>
             <Text style={styles.legSub}>{estimateLine(leg, key ? lookup?.get(key) : undefined)}</Text>
+            <MapsTransitLink leg={leg} live={false} />
           </>
         ) : (
           <Text style={styles.legText}>

@@ -124,7 +124,8 @@ Walks follow real streets, using an [OSRM](https://project-osrm.org) server with
 - **Detours:** when a walk was detoured around a flagged area, the route is requested through the same detour points.
 - **Offline and failures:** routes are saved on the device (the newest 400), so a plan keeps its street geometry offline. If the server can't be reached, the plan keeps its estimates and says so, with a "Try again" link.
 - **Status line:** under the map: "Finding street routes… 2 of 5", "Walks follow streets (OpenStreetMap routing)", or the "not reachable" note. Walk rows say "via streets".
-- **Settings:** `EXPO_PUBLIC_OSRM_BASE_URL` points at your own OSRM (or a compatible service) with a foot profile. `EXPO_PUBLIC_STREET_ROUTING=off` turns it off. Transit/taxi hops always use estimates.
+- **Settings:** `EXPO_PUBLIC_OSRM_BASE_URL` points at your own OSRM (or a compatible service) with a foot profile. `EXPO_PUBLIC_STREET_ROUTING=off` turns it off.
+- **Transit rides:** each transit hop asks OpenStreetMap (Overpass) for bus, tram, metro, train and ferry lines with a stop within 650 m of both ends, and takes the quickest one going the right way. If none goes all the way, it looks for one change (stops at most 250 m apart), used only if it beats walking and saves over 6 minutes against a direct line. There are no timetables, so ride and wait times are estimates per vehicle type. Every transit hop also links to Google Maps transit directions for live times, which is the fallback when OSM has no line.
 
 ## Any city (live data)
 
@@ -143,7 +144,7 @@ The setup screen has a search box. Type a city and press **Search**, then pick a
 
 **Caching:** a loaded city is saved on the device and reused for 14 days. If a refresh fails, the older copy is used. Up to 5 cities are kept ("Your cities"); the oldest is dropped. Lisbon and Key West stay as curated examples and never use the network for places.
 
-**Busy servers:** the public Overpass servers are often slow. The quick part asks for sights and for airports and stations at the same time (the sights are the only part a city can't do without); food and neighborhoods follow in the background. `npm run test:network -- overpassBench` times each query on each server, so slow ones can be tuned. If a server times out, errors or sends an error page, it tries the next one (overpass-api.de, overpass.private.coffee, maps.mail.ru) and remembers which one worked. If all are busy you get a "try again in a few minutes" message, and any saved copy of the city still works.
+**Busy servers:** the public Overpass servers are often slow. The quick part asks for sights and for airports and stations at the same time (the sights are the only part a city can't do without); food and neighborhoods follow in the background. `npm run test:network -- overpassBench` times each query on each server, so slow ones can be tuned. If a server times out, errors or sends an error page, it tries the next one and remembers which one worked. It asks the free regional server for the city's continent first (ovp.dresel.systems, e.g. `/api/` for Europe, `/api-na/` for North America), then overpass.private.coffee, maps.vk.com and overpass-api.de. A regional server that fails is skipped for 5 minutes. `EXPO_PUBLIC_OVERPASS_URL` adds your own server. If all are busy you get a "try again in a few minutes" message, and any saved copy of the city still works.
 
 **Fair use:** all the services are free and keyless, but the public Nominatim and Overpass servers have usage policies. For anything beyond personal use, point `EXPO_PUBLIC_NOMINATIM_URL` and `EXPO_PUBLIC_OVERPASS_URL` at your own instances or a paid provider.
 
@@ -250,7 +251,7 @@ Expo bundles `EXPO_PUBLIC_*` values into the app, so only use free or restricted
 - **Neighborhood polygons** are rough hand-drawn shapes, good enough for "which area is this in?" but not exact boundaries.
 - **Neighborhood statuses**: the cited pages were opened on 2026-12-09; "recommended" vs "fine" is a curator call based on how many sights an area has, since none of the sources rank areas.
 - **Seed cities have no photos.** Their cards use category emoji and colors.
-- **Travel times** are estimates (straight line x 1.3) until street routes load; transit and taxi hops are always estimates. Street walking times come from the routing server's foot profile and don't allow for hills, crossings or crowds.
+- **Travel times** are estimates (straight line x 1.3) until street routes load; transit rides are timed per vehicle type, not from timetables, and taxi hops are estimates. Street walking times come from the routing server's foot profile and don't allow for hills, crossings or crowds.
 - **Destination preset points** (airports, cruise terminals, stations) are approximate coordinates.
 - **Photos** exist only for live-city places with a Wikipedia lead image. The seed cities have none yet.
 
