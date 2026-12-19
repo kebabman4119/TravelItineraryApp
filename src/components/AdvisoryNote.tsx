@@ -1,6 +1,7 @@
 /** Country-level UK FCDO advice with its source link. Never a neighborhood rating. */
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 
 import { ADVISORY_DISCLAIMER, FCDO_INDEX_URL } from '../core/advisory';
 import { loadAdvisory, type AdvisoryResult } from '../services/advisory';

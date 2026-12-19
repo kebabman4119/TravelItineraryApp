@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Travel Itinerary",
+    "name": "Wayside",
     "slug": "travel-itinerary-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,7 +11,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#B4462F",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -27,6 +27,8 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "backgroundColor": "#FBF7F1",
+    "primaryColor": "#B4462F"
   }
 }

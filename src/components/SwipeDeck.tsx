@@ -4,7 +4,8 @@
  * Drag right = like, left = nope, up = super like (must-do).
  */
 import { useEffect, useMemo, useRef } from 'react';
-import { Animated, PanResponder, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, PanResponder, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from './Text';
 
 import type { RankedCard } from '../core/deck';
 import type { SwipeDecision } from '../core/types';

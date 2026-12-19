@@ -4,8 +4,10 @@
  * one tap away under "Continue your day".
  */
 import { router, usePathname } from 'expo-router';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
+import { Text } from './Text';
 
+import { Icon } from './Icon';
 import { colors, TOUCH } from './theme';
 import { focusRing } from './ui';
 
@@ -22,11 +24,9 @@ export function NewSearchButton() {
       accessibilityRole="button"
       accessibilityLabel="New search: go home and pick a city"
       hitSlop={4}
-      style={(state) => [styles.btn, state.pressed && { backgroundColor: colors.selectedBg }, focusRing(state)]}
+      style={(state) => [styles.btn, state.pressed && { opacity: 0.75 }, focusRing(state)]}
     >
-      <Text style={styles.glyph} accessibilityElementsHidden importantForAccessibility="no">
-        ⌂
-      </Text>
+      <Icon name="search" size={16} color={colors.primary} style={{ marginRight: 6 }} />
       <Text style={styles.text}>New search</Text>
     </Pressable>
   );
@@ -39,10 +39,8 @@ const styles = StyleSheet.create({
     minHeight: TOUCH,
     paddingHorizontal: 12,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
+    backgroundColor: colors.selectedBg,
     marginRight: 8,
   },
-  glyph: { color: colors.primary, fontSize: 18, fontWeight: '700', marginRight: 6, lineHeight: 20 },
   text: { color: colors.primary, fontSize: 14, fontWeight: '700' },
 });

@@ -4,7 +4,8 @@
  */
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 
 import { fromMinutes, toMinutes } from '../core/time';
 import { colors, space } from './theme';

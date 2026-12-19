@@ -1,5 +1,6 @@
 /** Shown while a searched city is still loading restaurants and neighborhoods in the background. */
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { Text } from './Text';
 
 import { useTrip } from '../state/TripContext';
 import { colors } from './theme';

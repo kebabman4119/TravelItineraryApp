@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from './Text';
 
 import { openIntervals } from '../core/hours';
 import { walkingKm } from '../core/scoring';
@@ -7,8 +8,11 @@ import { formatDuration, fromMinutes } from '../core/time';
 import type { Attraction, NeighborhoodFeature, TripSettings } from '../core/types';
 import { useGooglePhoto } from '../state/useGooglePhoto';
 import { useTrip } from '../state/TripContext';
+import { LinearGradient } from 'expo-linear-gradient';
+
 import { CautionBadge } from './CautionBadge';
-import { CATEGORY_STYLE, colors, COST_LABEL } from './theme';
+import { Icon, type IconName } from './Icon';
+import { CATEGORY_STYLE, colors, COST_LABEL, fonts, radius, shadow } from './theme';
 
 interface Props {
   attraction: Attraction;
@@ -36,57 +40,66 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   const g = useGooglePhoto(a, trip.data?.destination.name);
   const { height } = useWindowDimensions();
   const [more, setMore] = useState(false);
-  const artHeight = height < 720 ? 104 : 150;
+  const artHeight = height < 720 ? 170 : Math.min(280, Math.round(height * 0.31));
+  const credit = g
+    ? { text: `Photo: ${g.authorName} · ${g.credit}`, url: g.authorUri ?? g.mapsUri, a11y: `Photo by ${g.authorName} on ${g.credit}. Opens it on Google Maps.` }
+    : a.photoUrl && a.photoCredit
+      ? { text: a.photoCredit, url: a.photoPage, a11y: `${a.photoCredit}. Opens the page with the author and license.` }
+      : undefined;
+  const photoUri = g?.uri ?? a.photoUrl;
 
   return (
     <View style={styles.card}>
       <View style={[styles.art, { height: artHeight, backgroundColor: primary.color }]}>
-        {g ? (
-          <>
-            <Image source={{ uri: g.uri }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
-            <Pressable
-              style={styles.creditBtn}
-              hitSlop={8}
-              onPress={() => Linking.openURL(g.authorUri ?? g.mapsUri)}
-              accessibilityRole="link"
-              accessibilityLabel={`Photo by ${g.authorName} on ${g.credit}. Opens it on Google Maps.`}
-            >
-              <Text style={styles.credit}>Photo: {g.authorName} · {g.credit} ↗</Text>
-            </Pressable>
-          </>
-        ) : a.photoUrl ? (
-          <>
-            <Image source={{ uri: a.photoUrl }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
-            {a.photoCredit ? (
-              <Pressable
-                style={styles.creditBtn}
-                hitSlop={8}
-                disabled={!a.photoPage}
-                onPress={() => a.photoPage && Linking.openURL(a.photoPage)}
-                accessibilityRole={a.photoPage ? 'link' : 'text'}
-                accessibilityLabel={`${a.photoCredit}. Opens the page with the author and license.`}
-              >
-                <Text style={styles.credit}>{a.photoCredit}{a.photoPage ? ' ↗' : ''}</Text>
-              </Pressable>
-            ) : null}
-          </>
+        {photoUri ? (
+          <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
         ) : (
-          <Text style={styles.emoji} accessibilityElementsHidden importantForAccessibility="no">
-            {primary.emoji}
-          </Text>
+          <View style={styles.noPhoto}>
+            <Icon name={primary.icon} size={64} color="rgba(255,255,255,0.9)" strokeWidth={1.5} />
+          </View>
         )}
+        <LinearGradient colors={['rgba(20,12,8,0)', 'rgba(20,12,8,0.78)']} locations={[0.35, 1]} style={styles.photo} pointerEvents="none" />
         <View style={styles.badges}>
-          {variety ? <Badge text="Something different" /> : null}
-          {rainExpected && a.indoor ? <Badge text="☔ Good for rain" /> : null}
-          {a.mealStop ? <Badge text="Meal stop" /> : null}
+          {variety ? <Badge icon="sparkles" text="Something different" /> : null}
+          {rainExpected && a.indoor ? <Badge icon="cloud-rain" text="Good for rain" /> : null}
+          {a.mealStop ? <Badge icon="utensils" text="Meal stop" /> : null}
+        </View>
+        {credit ? (
+          <Pressable
+            style={styles.creditBtn}
+            hitSlop={8}
+            disabled={!credit.url}
+            onPress={() => credit.url && Linking.openURL(credit.url)}
+            accessibilityRole={credit.url ? 'link' : 'text'}
+            accessibilityLabel={credit.a11y}
+          >
+            <Text style={styles.credit} numberOfLines={1}>
+              {credit.text}
+              {credit.url ? ' ↗' : ''}
+            </Text>
+          </Pressable>
+        ) : null}
+        <View style={styles.overlay}>
+          <View style={styles.tags}>
+            {a.categories.slice(0, 2).map((c) => (
+              <View key={c} style={styles.tag}>
+                <Icon name={CATEGORY_STYLE[c].icon} size={13} color="#fff" />
+                <Text style={styles.tagText}>{CATEGORY_STYLE[c].label}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={styles.name} numberOfLines={2} accessibilityRole="header">
+            {a.name}
+          </Text>
         </View>
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.name} numberOfLines={2}>
-          {a.name}
-        </Text>
-        <Text style={styles.categories}>{a.categories.map((c) => CATEGORY_STYLE[c].label).join(' · ')}</Text>
+        <View style={styles.facts}>
+          <Fact icon="clock" label="Visit" value={`~${formatDuration(a.visitMinutes.typical)}`} />
+          <Fact icon="wallet" label="Cost" value={COST_LABEL[a.cost]} />
+          <Fact icon="footprints" label="Distance" value={`${km.toFixed(1)} km · ${formatDuration(walkMin)}`} />
+        </View>
         {nb ? <CautionBadge neighborhood={nb} /> : null}
         <Text style={styles.desc} numberOfLines={more ? undefined : 3}>
           {a.description}
@@ -96,35 +109,36 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
             <Text style={styles.more}>{more ? 'Show less' : 'More'}</Text>
           </Pressable>
         ) : null}
-
-        <View style={styles.facts}>
-          <Fact label="Visit" value={`~${formatDuration(a.visitMinutes.typical)}`} />
-          <Fact label="Cost" value={COST_LABEL[a.cost]} />
-          <Fact label="Distance" value={`${km.toFixed(1)} km · ${formatDuration(walkMin)} walk`} />
+        <View style={styles.metaRow}>
+          <Icon name="clock" size={14} color={colors.muted} />
+          <Text style={styles.meta}>{hoursToday(a, settings.date)}</Text>
         </View>
-        <Text style={styles.meta}>{hoursToday(a, settings.date)}</Text>
         {nb ? (
-          <Text style={styles.meta} numberOfLines={2}>
-            📍 {nb.name}: {nb.character}
-          </Text>
+          <View style={styles.metaRow}>
+            <Icon name="map-pin" size={14} color={colors.muted} />
+            <Text style={styles.meta} numberOfLines={2}>
+              {nb.name}: {nb.character}
+            </Text>
+          </View>
         ) : null}
       </View>
     </View>
   );
 }
 
-function Badge({ text }: { text: string }) {
+function Badge({ text, icon }: { text: string; icon: IconName }) {
   return (
     <View style={styles.badge}>
+      <Icon name={icon} size={13} color={colors.text} />
       <Text style={styles.badgeText}>{text}</Text>
     </View>
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   return (
-    <View style={styles.fact}>
-      <Text style={styles.factLabel}>{label}</Text>
+    <View style={styles.fact} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Icon name={icon} size={16} color={colors.primary} />
       <Text style={styles.factValue}>{value}</Text>
     </View>
   );
@@ -132,34 +146,33 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   photo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  creditBtn: { position: 'absolute', right: 6, bottom: 4 },
-  credit: { fontSize: 11, color: '#fff', backgroundColor: 'rgba(0,0,0,.65)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 3 },
+  noPhoto: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 40 },
+  creditBtn: { position: 'absolute', right: 10, top: 10, maxWidth: '55%' },
+  credit: { fontSize: 11, color: '#fff', backgroundColor: 'rgba(0,0,0,.5)', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999 },
   card: {
     flex: 1,
-    backgroundColor: colors.bg,
-    borderRadius: 18,
+    backgroundColor: colors.card,
+    borderRadius: radius.xl,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    ...shadow.raised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  art: { alignItems: 'center', justifyContent: 'center' },
-  emoji: { fontSize: 56 },
-  more: { color: colors.link, fontSize: 13, fontWeight: '700', marginTop: 2 },
-  badges: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', flexWrap: 'wrap' },
-  badge: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
-  badgeText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  body: { padding: 16, flex: 1, overflow: 'hidden' },
-  name: { fontSize: 22, fontWeight: '800', color: colors.text },
-  categories: { marginTop: 2, color: colors.primary, fontWeight: '600' },
-  desc: { marginTop: 8, fontSize: 15, lineHeight: 21, color: colors.text },
-  facts: { flexDirection: 'row', marginTop: 12, flexWrap: 'wrap' },
-  fact: { marginRight: 18, marginBottom: 6 },
-  factLabel: { fontSize: 11, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  art: { overflow: 'hidden' },
+  more: { color: colors.link, fontSize: 13, fontWeight: '700', marginTop: 4, textDecorationLine: 'underline' },
+  badges: { position: 'absolute', top: 10, left: 10, right: 120, flexDirection: 'row', flexWrap: 'wrap' },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, marginRight: 6, marginBottom: 6 },
+  badgeText: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  overlay: { position: 'absolute', left: 16, right: 16, bottom: 14 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, marginRight: 6 },
+  tagText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  name: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: -0.4, color: '#fff' },
+  body: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14, flex: 1, overflow: 'hidden' },
+  desc: { marginTop: 10, fontSize: 15, lineHeight: 22, color: colors.text },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   factValue: { fontSize: 14, fontWeight: '600', color: colors.text },
-  meta: { marginTop: 4, color: colors.muted, fontSize: 13 },
+  metaRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 8 },
+  meta: { flex: 1, color: colors.muted, fontSize: 13, lineHeight: 18 },
 });

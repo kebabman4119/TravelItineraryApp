@@ -2,13 +2,14 @@
  * Live mode card on the plan screen: countdown to the deadline (or end of the
  * day), on-time / behind status, and a one-tap "skip to catch up".
  */
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 
 import { countdownText, type LiveStatus } from '../core/live';
 import { fromMinutes, toMinutes } from '../core/time';
 import type { Itinerary } from '../core/types';
 import type { LiveClock } from '../state/useLiveClock';
-import { colors } from './theme';
+import { colors, fonts } from './theme';
 
 const TONE = {
   ok: { bg: colors.successBg, fg: colors.successText },
@@ -105,7 +106,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 14, padding: 12, marginTop: 12 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   head: { fontWeight: '800', fontSize: 13, color: colors.text, textTransform: 'uppercase', letterSpacing: 0.5 },
-  big: { fontSize: 22, fontWeight: '800', marginTop: 4 },
+  big: { fontSize: 24, fontFamily: fonts.display, marginTop: 4 },
   body: { fontSize: 13, color: colors.text, marginTop: 4 },
   status: { fontSize: 14, fontWeight: '600', marginTop: 8 },
   hint: { fontSize: 12, marginTop: 6, opacity: 0.8 },

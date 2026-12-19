@@ -7,7 +7,8 @@
 import { useNetInfo } from '@react-native-community/netinfo';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../src/components/Text';
 
 import { CAUTION_STYLE, CautionBadge, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
 import { AdvisoryNote } from '../src/components/AdvisoryNote';
@@ -15,7 +16,8 @@ import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
-import { CATEGORY_STYLE, colors, space } from '../src/components/theme';
+import { Icon, type IconName } from '../src/components/Icon';
+import { CATEGORY_STYLE, colors, fonts, radius, shadow, space } from '../src/components/theme';
 import { Centered, ChipButton, Notice, PageTitle, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
 import { endPointOf } from '../src/core/endPoint';
 import { googleMapsLinks } from '../src/core/googleMaps';
@@ -116,14 +118,15 @@ export default function Plan() {
         Your day in {data.destination.name}
       </PageTitle>
       <View style={styles.stats}>
-        <Stat label="Walking" value={walkSummary(plan)} />
-        <Stat label="To spare" value={`${plan.slackMinutes} min`} />
-        <Stat label="Sunset" value={fromMinutes(plan.sunsetMinutes)} />
+        <Stat icon="footprints" label="Walking" value={walkSummary(plan)} />
+        <Stat icon="hourglass" label="To spare" value={`${plan.slackMinutes} min`} />
+        <Stat icon="sunset" label="Sunset" value={fromMinutes(plan.sunsetMinutes)} />
       </View>
       <View style={styles.actions}>
-        <SmallButton title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
-        <SmallButton title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
+        <SmallButton icon="wallet" title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
+        <SmallButton icon="ticket" title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
         <SmallButton
+          icon="share"
           title={Platform.OS === 'web' ? 'Save to share' : 'Share'}
           a11y={Platform.OS === 'web' ? 'Save a page you can share' : 'Share plan'}
           onPress={async () => {
@@ -191,6 +194,7 @@ export default function Plan() {
                 accessibilityLabel={`Open in Google Maps: ${l.label}`}
                 style={(state) => [styles.gmBtn, focusRing(state)]}
               >
+                <Icon name="navigation" size={15} color="#fff" style={{ marginRight: 6 }} />
                 <Text style={styles.gmText}>Open in Google Maps{l.label === 'Whole route' ? '' : ` (${l.label})`} ↗</Text>
               </Pressable>
             ))}
@@ -217,8 +221,14 @@ export default function Plan() {
               <Leg leg={st.legIn} nb={nb} />
               <View style={[styles.stop, isCurrent && styles.current, isDone && { opacity: 0.55 }]}>
                 <Text style={styles.time}>{st.arrive}</Text>
-                <View style={[styles.dotBig, { backgroundColor: cat.color }]}>
-                  <Text style={{ fontSize: 16 }}>{cat.emoji}</Text>
+                <View style={styles.stopCard}>
+                <View style={styles.stopHead}>
+                <View style={[styles.thumb, { backgroundColor: cat.color }]}>
+                  {a.photoUrl ? (
+                    <Image source={{ uri: a.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+                  ) : (
+                    <Icon name={cat.icon} size={22} color="#fff" />
+                  )}
                 </View>
                 <View style={styles.stopBody}>
                   <Text style={styles.stopName}>
@@ -233,6 +243,8 @@ export default function Plan() {
                     {st.isMealStop ? ' · meal stop' : ''}
                     {st.suggested ? ' · suggested' : ''}
                   </Text>
+                </View>
+                </View>
                   {area ? <CautionBadge neighborhood={area} compact /> : null}
                   <PlaceCheckLine check={placeCheck(a, settings.date)} name={a.name} />
                   {!openNotes.includes(st.attractionId) && !noteIsEmpty(ex.noteFor(st.attractionId)) ? (
@@ -378,10 +390,13 @@ function PlaceCheckLine({ check, name }: { check?: PlaceCheck; name: string }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        <Icon name={icon} size={14} color={colors.primary} />
+        <Text style={styles.statLabel}>{label}</Text>
+      </View>
       <Text style={styles.statValue}>{value}</Text>
     </View>
   );
@@ -553,7 +568,7 @@ function walkSummary(plan: { stops: { legIn: RouteLeg }[]; returnLeg?: RouteLeg 
   return `${km.toFixed(1)} km · ${formatDuration(min)}${rides ? ` + ${rides} ride${rides > 1 ? 's' : ''}` : ''}`;
 }
 
-function SmallButton({ title, onPress, a11y }: { title: string; onPress: () => void; a11y?: string }) {
+function SmallButton({ title, onPress, a11y, icon }: { title: string; onPress: () => void; a11y?: string; icon?: IconName }) {
   return (
     <Pressable
       onPress={onPress}
@@ -561,6 +576,7 @@ function SmallButton({ title, onPress, a11y }: { title: string; onPress: () => v
       accessibilityRole="button"
       accessibilityLabel={a11y}
     >
+      {icon ? <Icon name={icon} size={16} color={colors.primary} style={{ marginRight: 6 }} /> : null}
       <Text style={styles.smallBtnText}>{title}</Text>
     </Pressable>
   );
@@ -569,44 +585,46 @@ function SmallButton({ title, onPress, a11y }: { title: string; onPress: () => v
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, gap: space.sm },
   checkText: { color: colors.text, fontSize: 13 },
-  stats: { flexDirection: 'row', marginTop: space.md, backgroundColor: colors.surface, borderRadius: 12, paddingVertical: space.sm },
-  stat: { flex: 1, paddingHorizontal: space.md },
-  statLabel: { fontSize: 12, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
-  statValue: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 2 },
+  stats: { flexDirection: 'row', marginTop: space.xs, gap: space.sm },
+  stat: { flex: 1, padding: space.md, backgroundColor: colors.surface, borderRadius: radius.md },
+  statLabel: { fontSize: 11, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8 },
+  statValue: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 4 },
   noteLine: { marginTop: 4, color: colors.muted, fontSize: 13 },
   checkRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 },
   checkLine: { color: colors.muted, fontSize: 12, flexShrink: 1 },
   checkLink: { color: colors.link, fontSize: 12, fontWeight: '600', textDecorationLine: 'underline' },
-  resRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8, backgroundColor: colors.reservationBg, borderRadius: 10, marginVertical: 4, paddingRight: 8 },
+  resRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 10, backgroundColor: colors.reservationBg, borderRadius: radius.md, marginVertical: 4, paddingRight: 10 },
   resWarn: { color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 6, padding: 4, fontSize: 12, marginTop: 4, alignSelf: 'flex-start' },
   sub: { color: colors.text, marginTop: 4 },
   small: { color: colors.muted, fontSize: 13, marginTop: space.sm },
   timeline: { marginTop: 0 },
   stop: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 6 },
-  time: { width: 50, fontWeight: '700', color: colors.text, paddingTop: 6 },
+  time: { width: 50, fontWeight: '700', color: colors.text, paddingTop: 6, fontVariant: ['tabular-nums'] },
   dotSmall: { width: 12, height: 12, borderRadius: 6, marginTop: 9, marginLeft: 10, marginRight: 20 },
-  dotBig: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  stopCard: { flex: 1, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, ...shadow.card },
+  stopHead: { flexDirection: 'row', alignItems: 'flex-start' },
+  thumb: { width: 52, height: 52, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', marginRight: space.md, overflow: 'hidden' },
   stopBody: { flex: 1 },
-  stopName: { fontSize: 16, fontWeight: '700', color: colors.text, paddingTop: 5 },
+  stopName: { fontSize: 17, fontFamily: fonts.display, color: colors.text, paddingTop: 2 },
   stopMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
   editRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.sm },
   editTools: { marginTop: 0, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: 10, padding: 10 },
+  orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: radius.md, padding: 10 },
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
-  current: { backgroundColor: colors.successBg, borderRadius: 10, marginLeft: -6, paddingLeft: 6 },
+  current: { backgroundColor: colors.successBg, borderRadius: radius.lg, marginLeft: -6, paddingLeft: 6, paddingRight: 6 },
   nowTag: { fontSize: 11, fontWeight: '800', color: colors.primary },
   gmRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
-  gmBtn: { backgroundColor: colors.mapsBlue, borderRadius: 10, minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginRight: 8, marginBottom: 6 },
+  gmBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.mapsBlue, borderRadius: radius.md, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, marginRight: 8, marginBottom: 6 },
   gmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   leg: { flexDirection: 'row', paddingLeft: 50 },
-  legLine: { width: 2, backgroundColor: colors.border, marginLeft: 15, marginRight: 17, minHeight: 34 },
+  legLine: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: '#D3C6B6', marginLeft: 15, marginRight: 17, minHeight: 34 },
   legText: { color: colors.text, fontSize: 13, paddingVertical: 4 },
   legSub: { color: colors.muted, fontSize: 13 },
   viaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 },
   viaChip: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginRight: 4, marginBottom: 2 },
   viaDot: { width: 6, height: 6, borderRadius: 3, marginRight: 4 },
-  dnf: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  smallBtn: { borderWidth: 1.5, borderColor: colors.primary, borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
+  dnf: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  smallBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
   smallBtnText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
 });
