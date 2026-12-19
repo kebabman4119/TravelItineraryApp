@@ -66,6 +66,11 @@ import ArrowDown from 'lucide-react-native/icons/arrow-down';
 import Repeat from 'lucide-react-native/icons/repeat';
 import Image from 'lucide-react-native/icons/image';
 import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
+import TramFront from 'lucide-react-native/icons/tram-front';
+import TrainFront from 'lucide-react-native/icons/train-front';
+import TrainFrontTunnel from 'lucide-react-native/icons/train-front-tunnel';
+import Ship from 'lucide-react-native/icons/ship';
+import CarTaxiFront from 'lucide-react-native/icons/car-taxi-front';
 
 import { colors } from './theme';
 
@@ -132,6 +137,11 @@ const ICONS = {
   'repeat': Repeat,
   'image': Image,
   'arrow-left-right': ArrowLeftRight,
+  'tram-front': TramFront,
+  'train-front': TrainFront,
+  'train-front-tunnel': TrainFrontTunnel,
+  'ship': Ship,
+  'car-taxi-front': CarTaxiFront,
 } satisfies Record<string, ComponentType<LucideProps>>;
 
 export type IconName = keyof typeof ICONS;

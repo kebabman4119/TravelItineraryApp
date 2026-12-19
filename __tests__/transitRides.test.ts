@@ -1,6 +1,7 @@
 import { buildItinerary } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
-import { applyTransitRide, legsNeedingRides, lineLabel, pickRide, transitKey, transitQuery } from '../src/core/transitRides';
+import { applyTransitRide, legsNeedingRides, lineLabel, modeWord, pickRide, rideTitle, transitKey, transitQuery } from '../src/core/transitRides';
+import { itineraryMapData } from '../src/core/mapHtml';
 import type { AreaGeometry, Attraction, NeighborhoodFeature, RouteLeg, TripSettings } from '../src/core/types';
 
 // A made-up town on the equator: 0.001° is about 111 m.
@@ -82,6 +83,29 @@ describe('pickRide', () => {
     const near = { lat: 0, lng: 0.006 };
     const r = pickRide([line(1, [100, 101], { route: 'ferry', ref: 'F' }), ...stops], A, near);
     expect(r).toBeUndefined();
+  });
+});
+
+describe('rideTitle and modeWord', () => {
+  it('always names the kind of vehicle, the line and the direction', () => {
+    expect(rideTitle({ vehicle: 'bus', line: 'Bus 15', towards: 'East End' })).toBe('🚌 Bus 15 towards East End');
+    expect(rideTitle({ vehicle: 'subway', line: 'Jubilee line', network: 'London Underground', towards: 'Stratford' })).toBe(
+      '🚇 Underground: Jubilee line towards Stratford',
+    );
+    expect(rideTitle({ vehicle: 'subway', line: 'Linha Azul', network: 'Metropolitano de Lisboa' })).toBe('🚇 Metropolitano: Linha Azul');
+    expect(rideTitle({ vehicle: 'tram', line: 'Tram 28E' })).toBe('🚊 Tram 28E');
+    expect(rideTitle({ vehicle: 'train', line: 'Elizabeth line' })).toBe('🚆 Train: Elizabeth line');
+  });
+
+  it('uses the local metro name only when the network says so', () => {
+    expect(modeWord({ vehicle: 'subway' })).toBe('Metro');
+    expect(modeWord({ vehicle: 'subway', network: 'BVG U-Bahn' })).toBe('U-Bahn');
+    expect(modeWord({ vehicle: 'bus', network: 'London Underground' })).toBe('Bus');
+  });
+
+  it('keeps the network from OSM', () => {
+    const r = pickRide([line(1, eastbound, { route: 'subway', name: 'Jubilee line', network: 'London Underground' }), ...stops], A, B)!;
+    expect(r.network).toBe('London Underground');
   });
 });
 
@@ -183,5 +207,40 @@ describe('scheduler with real rides', () => {
     const after = buildItinerary({ ...input, transitRides: new Map([[transitKey(A, B), ride]]) });
     expect(after.stops[0].legIn.ride?.line).toBe('Bus 15');
     expect(after.stops[0].legIn.durationMinutes).toBe(Math.ceil(ride.totalMinutes));
+  });
+});
+
+describe('map', () => {
+  it('draws a real ride as walk, line, walk, with markers where to get on and off', () => {
+    const ride = pickRide([line(1, eastbound, { route: 'bus', ref: '15', to: 'East End' }), ...stops], A, B)!;
+    const leg = applyTransitRide(transitLeg(), ride, [], []);
+    const plan = {
+      settings: { startPoint: A, startPointName: 'Start', startTime: '10:00', roundTrip: false },
+      stops: [{ attractionId: 'x', start: '10:40', legIn: leg }],
+      endsAt: '11:30',
+    } as never;
+    const byId = new Map([['x', { id: 'x', name: 'X', location: B } as Attraction]]);
+    const d = itineraryMapData(plan, byId, []);
+    expect(d.legs.map((l) => [l.mode, !!l.line])).toEqual([
+      ['walk', false],
+      ['transit', true],
+      ['walk', false],
+    ]);
+    expect(d.legs[1].path).toHaveLength(11);
+    const board = d.points.find((p) => p.kind === 'board')!;
+    expect(board.label).toBe('🚌');
+    expect(board.name).toBe('Get on at Stop 0: Bus 15 towards East End');
+    expect(d.points.find((p) => p.kind === 'alight')!.name).toBe('Get off the bus at Stop 10 (10 stops)');
+  });
+
+  it('keeps an estimate as one dashed leg', () => {
+    const plan = {
+      settings: { startPoint: A, startPointName: 'Start', startTime: '10:00', roundTrip: false },
+      stops: [{ attractionId: 'x', start: '10:40', legIn: transitLeg() }],
+      endsAt: '11:30',
+    } as never;
+    const d = itineraryMapData(plan, new Map([['x', { id: 'x', name: 'X', location: B } as Attraction]]), []);
+    expect(d.legs).toEqual([{ path: [A, B], mode: 'transit' }]);
+    expect(d.points.some((p) => p.kind === 'board')).toBe(false);
   });
 });

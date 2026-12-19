@@ -13,6 +13,8 @@ export interface TransitRide {
   vehicle: TransitVehicle;
   /** "Bus 15", "Jubilee line". */
   line: string;
+  /** The operator network, if mapped ("London Underground", "Carris"). */
+  network?: string;
   /** The line's end of the line in this direction, if mapped. */
   towards?: string;
   board: LatLng;

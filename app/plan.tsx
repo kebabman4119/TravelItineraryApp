@@ -25,6 +25,8 @@ import { liveStatus } from '../src/core/live';
 import { placeCheck, type PlaceCheck } from '../src/core/placeCheck';
 import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
+import { modeWord, rideTitle, transitKey } from '../src/core/transitRides';
+import { RIDE_COLOR } from '../src/core/mapHtml';
 import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RouteLeg, TransitRide, TransitVehicle } from '../src/core/types';
 import { StopNotes } from '../src/components/StopNotes';
 import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
@@ -34,7 +36,7 @@ import { useExtras } from '../src/state/ExtrasContext';
 import { useTrip } from '../src/state/TripContext';
 import { useLiveClock } from '../src/state/useLiveClock';
 import { useStreetRoutes } from '../src/state/useStreetRoutes';
-import { useTransitRides } from '../src/state/useTransitRides';
+import { useTransitRides, type RideLookup } from '../src/state/useTransitRides';
 
 const REASON_TEXT: Record<DidNotFit['reason'], string> = {
   'not-enough-time': 'Not enough time',
@@ -218,7 +220,7 @@ export default function Plan() {
           return (
             <View key={st.attractionId}>
               {resBefore(idx).map((r) => <ReservationRow key={r.reservation.id} entry={r} nameOf={(id) => byId.get(id)?.name ?? id} />)}
-              <Leg leg={st.legIn} nb={nb} />
+              <Leg leg={st.legIn} nb={nb} lookup={transit.lookup} />
               <View style={[styles.stop, isCurrent && styles.current, isDone && { opacity: 0.55 }]}>
                 <Text style={styles.time}>{st.arrive}</Text>
                 <View style={styles.stopCard}>
@@ -320,7 +322,7 @@ export default function Plan() {
         {resBefore(plan.stops.length).map((r) => <ReservationRow key={r.reservation.id} entry={r} nameOf={(id) => byId.get(id)?.name ?? id} />)}
         {plan.returnLeg && endPoint ? (
           <>
-            <Leg leg={plan.returnLeg} nb={nb} />
+            <Leg leg={plan.returnLeg} nb={nb} lookup={transit.lookup} />
             <Row time={plan.endsAt} title={`Back at ${endPoint.name}`} dot={endPoint.kind === 'deadline' ? colors.primary : colors.text} />
           </>
         ) : plan.stops.length ? (
@@ -464,28 +466,47 @@ function TransitRideNote({
   );
 }
 
-const VEHICLE_ICON: Record<TransitVehicle, string> = {
-  subway: '🚇',
-  light_rail: '🚈',
-  train: '🚆',
-  monorail: '🚝',
-  tram: '🚊',
-  bus: '🚌',
-  trolleybus: '🚎',
-  ferry: '⛴️',
+/** "bus 210", "tram 15E", "the Jubilee line (Underground)". */
+function takeWhat(ride: TransitRide): string {
+  const word = modeWord(ride);
+  if (ride.line.startsWith(`${word} `)) return `${word.toLowerCase()} ${ride.line.slice(word.length + 1)}`;
+  return `the ${ride.line} (${word})`;
+}
+
+/** Line icon for each kind of ride (the core's emoji stay in shared text). */
+const VEHICLE_ICON: Record<TransitVehicle, IconName> = {
+  subway: 'train-front-tunnel',
+  light_rail: 'tram-front',
+  train: 'train-front',
+  monorail: 'train-front',
+  tram: 'tram-front',
+  bus: 'bus',
+  trolleybus: 'bus',
+  ferry: 'ship',
 };
 
 function RideSteps({ ride }: { ride: TransitRide }) {
   return (
-    <View accessibilityRole="text">
-      <Text style={styles.legSub}>Walk {ride.walkToMinutes} min to {ride.boardName}</Text>
-      <Text style={[styles.legSub, { color: colors.text }]}>
-        {VEHICLE_ICON[ride.vehicle]} {ride.line}
-        {ride.towards ? ` towards ${ride.towards}` : ''} · {ride.stopCount} stop{ride.stopCount > 1 ? 's' : ''} · about {ride.rideMinutes} min (+ ~{ride.waitMinutes} min wait)
+    <View style={styles.rideSteps}>
+      <Text style={styles.rideStep}>1. Walk {ride.walkToMinutes} min to <Text style={styles.rideStop}>{ride.boardName}</Text></Text>
+      <Text style={styles.rideStep}>
+        2. Take {takeWhat(ride)}
+        {ride.towards ? ` towards ${ride.towards}` : ''} for {ride.stopCount} stop{ride.stopCount > 1 ? 's' : ''} (about {ride.rideMinutes} min, plus ~
+        {ride.waitMinutes} min wait)
       </Text>
-      <Text style={styles.legSub}>Get off at {ride.alightName}, walk {ride.walkFromMinutes} min</Text>
+      <Text style={styles.rideStep}>
+        3. Get off at <Text style={styles.rideStop}>{ride.alightName}</Text>, walk {ride.walkFromMinutes} min
+      </Text>
     </View>
   );
+}
+
+/** What a transit leg without a real ride says about itself. */
+function estimateLine(leg: RouteLeg, lookup: RideLookup | undefined): string {
+  if (lookup === 'loading') return 'Looking up lines and stops nearby…';
+  if (lookup === 'failed') return "Couldn't reach transit data, so this is a rough estimate. Check a journey planner or take a taxi.";
+  if (leg.note) return leg.note;
+  return 'Rough estimate: check a journey planner or take a taxi.';
 }
 
 function StreetRouteNote({
@@ -527,18 +548,50 @@ function StreetRouteNote({
   );
 }
 
-function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProperties | undefined }) {
-  const label = leg.mode === 'walk' ? 'Walk' : leg.ride ? 'Transit' : 'Transit/taxi';
+function Leg({
+  leg,
+  nb,
+  lookup,
+}: {
+  leg: RouteLeg;
+  nb: (id?: string) => NeighborhoodProperties | undefined;
+  /** Transit legs: whether a real ride is still being looked up, or the lookup failed. */
+  lookup?: ReadonlyMap<string, RideLookup>;
+}) {
   const via = (leg.viaNeighborhoodIds ?? []).map((id) => nb(id)).filter((p): p is NeighborhoodProperties => !!p);
+  const isRide = leg.mode !== 'walk';
+  const key = isRide && leg.points && leg.points.length > 1 ? transitKey(leg.points[0], leg.points[leg.points.length - 1]) : undefined;
   return (
     <View style={styles.leg}>
-      <View style={styles.legLine} />
+      <View style={[styles.legLine, isRide ? (leg.ride ? styles.legLineRide : styles.legLineEstimate) : null]} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.legText}>
-          {label} {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
-          {leg.provider === 'osrm' ? ' · via streets' : ''}
-        </Text>
-        {leg.ride ? <RideSteps ride={leg.ride} /> : null}
+        {leg.ride ? (
+          <>
+            <View style={styles.rideHead}>
+              <Icon name={VEHICLE_ICON[leg.ride.vehicle]} size={16} color={RIDE_COLOR} />
+              <Text style={[styles.rideTitle, { flex: 1 }]}>{rideTitle(leg.ride).replace(/^\S+\s/, '')}</Text>
+            </View>
+            <Text style={styles.legSub}>
+              {formatDuration(leg.durationMinutes)} door to door · {(leg.distanceMeters / 1000).toFixed(1)} km
+            </Text>
+            <RideSteps ride={leg.ride} />
+          </>
+        ) : isRide ? (
+          <>
+            <View style={styles.rideHead}>
+              <Icon name="car-taxi-front" size={16} color={colors.muted} />
+              <Text style={[styles.rideTitle, { flex: 1 }]}>
+              Transit or taxi · about {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
+              </Text>
+            </View>
+            <Text style={styles.legSub}>{estimateLine(leg, key ? lookup?.get(key) : undefined)}</Text>
+          </>
+        ) : (
+          <Text style={styles.legText}>
+            Walk {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
+            {leg.provider === 'osrm' ? ' · via streets' : ''}
+          </Text>
+        )}
         {via.length ? (
           <View style={styles.viaRow}>
             <Text style={styles.legSub}>via </Text>
@@ -553,7 +606,7 @@ function Leg({ leg, nb }: { leg: RouteLeg; nb: (id?: string) => NeighborhoodProp
             })}
           </View>
         ) : null}
-        {leg.note ? <Text style={[styles.legSub, leg.blocked ? { color: colors.nope } : null]}>{leg.note}</Text> : null}
+        {leg.note && !(isRide && !leg.ride) ? <Text style={[styles.legSub, leg.blocked ? { color: colors.nope } : null]}>{leg.note}</Text> : null}
       </View>
     </View>
   );
@@ -619,6 +672,13 @@ const styles = StyleSheet.create({
   gmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   leg: { flexDirection: 'row', paddingLeft: 50 },
   legLine: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: '#D3C6B6', marginLeft: 15, marginRight: 17, minHeight: 34 },
+  legLineRide: { width: 4, borderLeftWidth: 0, marginLeft: 14, marginRight: 16, backgroundColor: RIDE_COLOR },
+  legLineEstimate: { borderColor: colors.muted },
+  rideHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 4 },
+  rideTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  rideSteps: { marginTop: 4, marginBottom: 4, gap: 2 },
+  rideStep: { color: colors.text, fontSize: 13 },
+  rideStop: { fontWeight: '700' },
   legText: { color: colors.text, fontSize: 13, paddingVertical: 4 },
   legSub: { color: colors.muted, fontSize: 13 },
   viaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 },
