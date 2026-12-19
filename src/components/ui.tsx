@@ -3,7 +3,7 @@
  * Screen, built on the theme tokens, so touch targets, focus rings and spacing
  * are the same on every screen.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -17,6 +17,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { colors, space, TOUCH, type } from './theme';
 
@@ -144,12 +145,15 @@ export function ChipButton({
   onPress,
   disabled,
   danger,
+  expanded,
 }: {
   label: string;
   a11y?: string;
   onPress: () => void;
   disabled?: boolean;
   danger?: boolean;
+  /** For a button that shows or hides more options. */
+  expanded?: boolean;
 }) {
   return (
     <Pressable
@@ -157,20 +161,39 @@ export function ChipButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={a11y ?? label}
-      style={(state) => [styles.chipBtn, disabled && { opacity: 0.35 }, focusRing(state)]}
+      accessibilityState={{ disabled: !!disabled, expanded }}
+      style={(state) => [
+        styles.chipBtn,
+        expanded && styles.chipBtnOn,
+        (state as PressState).pressed && { backgroundColor: colors.surface },
+        disabled && styles.disabled,
+        focusRing(state),
+      ]}
     >
       <Text style={[styles.chipBtnText, danger && { color: colors.dangerText }]}>{label}</Text>
     </Pressable>
   );
 }
 
-export function TextField(props: TextInputProps) {
-  return (
+/**
+ * A text input. Pass `label` for a visible label above it: placeholders vanish as
+ * soon as you type, so they never replace a label (it also names the field for screen readers).
+ */
+export function TextField({ label, containerStyle, ...props }: TextInputProps & { label?: string; containerStyle?: StyleProp<ViewStyle> }) {
+  const input = (
     <TextInput
       placeholderTextColor={colors.muted}
+      accessibilityLabel={props.accessibilityLabel ?? label}
       {...props}
       style={[styles.input, props.style]}
     />
+  );
+  if (!label) return input;
+  return (
+    <View style={containerStyle}>
+      <Text style={styles.inputLabel}>{label}</Text>
+      {input}
+    </View>
   );
 }
 
@@ -183,7 +206,12 @@ export function CommitField({
   value,
   onCommit,
   ...rest
-}: Omit<TextInputProps, 'value' | 'onChangeText' | 'defaultValue'> & { value: string; onCommit: (text: string) => void }) {
+}: Omit<TextInputProps, 'value' | 'onChangeText' | 'defaultValue'> & {
+  value: string;
+  onCommit: (text: string) => void;
+  label?: string;
+  containerStyle?: StyleProp<ViewStyle>;
+}) {
   const [text, setText] = useState(value);
   const last = useRef(value);
   useEffect(() => {
@@ -254,22 +282,100 @@ export function Toast({
   );
 }
 
-/** A scrolling page, centered and no wider than 640 so desktop matches phone proportions. */
+/**
+ * A scrolling page, centered and no wider than 640 so desktop matches phone proportions.
+ * `footer` stays pinned under the content (the screen's main action), so it is always
+ * reachable without scrolling to the end of a long form.
+ */
 export function Screen({
   children,
   overlay,
+  footer,
   contentStyle,
 }: {
   children: ReactNode;
   overlay?: ReactNode;
+  footer?: ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
 }) {
+  // The context (not the hook) so a screen still renders where no provider is mounted, as in tests.
+  const insets = useContext(SafeAreaInsetsContext) ?? { bottom: 0 };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.screenContent, contentStyle]} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[styles.screenContent, footer ? { paddingBottom: space.xl } : null, contentStyle]}
+        keyboardShouldPersistTaps="handled"
+      >
         {children}
       </ScrollView>
+      {footer ? (
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.md) }]}>
+          <View style={styles.footerInner}>{footer}</View>
+        </View>
+      ) : null}
       {overlay}
+    </View>
+  );
+}
+
+/** The one big heading at the top of a screen, with an optional "Step 1 of 3" above it. */
+export function PageTitle({ children, step, sub }: { children: ReactNode; step?: string; sub?: ReactNode }) {
+  return (
+    <View style={{ marginBottom: space.lg }}>
+      {step ? <Text style={styles.step}>{step}</Text> : null}
+      <Text style={textStyles.display} accessibilityRole="header">
+        {children}
+      </Text>
+      {sub ? <Text style={[textStyles.body, { color: colors.muted, marginTop: space.xs }]}>{sub}</Text> : null}
+    </View>
+  );
+}
+
+/** A heading that starts a section of a screen. */
+export function SectionTitle({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+  return (
+    <Text style={[styles.section, style]} accessibilityRole="header">
+      {children}
+    </Text>
+  );
+}
+
+export type Tone = 'info' | 'success' | 'warn' | 'danger';
+const TONES: Record<Tone, { bg: string; fg: string; bar: string; glyph: string }> = {
+  info: { bg: colors.surface, fg: colors.text, bar: colors.muted, glyph: 'ℹ' },
+  success: { bg: colors.successBg, fg: colors.successText, bar: colors.primary, glyph: '✓' },
+  warn: { bg: colors.warnBg, fg: colors.warnText, bar: colors.warn, glyph: '!' },
+  danger: { bg: colors.dangerBg, fg: colors.dangerText, bar: colors.nope, glyph: '!' },
+};
+
+/**
+ * One look for every message box (warnings, errors, confirmations, tips): a tinted
+ * box with a colored edge and a symbol, so meaning never depends on color alone.
+ */
+export function Notice({
+  tone = 'info',
+  children,
+  alert,
+  style,
+}: {
+  tone?: Tone;
+  children: ReactNode;
+  /** Read out by screen readers as soon as it appears (errors, results of an action). */
+  alert?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const t = TONES[tone];
+  return (
+    <View
+      style={[styles.notice, { backgroundColor: t.bg, borderLeftColor: t.bar }, style]}
+      accessibilityRole={alert ? 'alert' : undefined}
+      accessibilityLiveRegion={alert ? 'polite' : undefined}
+    >
+      <Text style={[styles.noticeGlyph, { color: t.fg }]} accessibilityElementsHidden importantForAccessibility="no">
+        {t.glyph}
+      </Text>
+      <Text style={[styles.noticeText, { color: t.fg }]}>{children}</Text>
     </View>
   );
 }
@@ -300,7 +406,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btnSmall: { minHeight: 36, paddingVertical: 6, paddingHorizontal: space.md, borderRadius: 999 },
+  btnSmall: { minHeight: 40, paddingVertical: 6, paddingHorizontal: space.md, borderRadius: 999 },
   outline: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.primary },
   soft: { backgroundColor: colors.selectedBg },
   danger: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.nope },
@@ -308,12 +414,12 @@ const styles = StyleSheet.create({
   btnText: { color: colors.primaryText, fontSize: 16, fontWeight: '700' },
   btnTextSmall: { fontSize: 14 },
   pill: {
-    minHeight: 36,
+    minHeight: 40,
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 18,
-    paddingHorizontal: space.md,
+    borderRadius: 999,
+    paddingHorizontal: 14,
     paddingVertical: 6,
     marginRight: space.sm,
     marginBottom: space.sm,
@@ -323,7 +429,7 @@ const styles = StyleSheet.create({
   pillText: { color: colors.text, fontSize: 14 },
   icon: { minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
   chipBtn: {
-    minHeight: 36,
+    minHeight: 40,
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
@@ -332,7 +438,8 @@ const styles = StyleSheet.create({
     marginRight: space.sm,
     marginBottom: space.sm,
   },
-  chipBtnText: { fontSize: 13, color: colors.text, fontWeight: '600' },
+  chipBtnOn: { backgroundColor: colors.selectedBg, borderColor: colors.primary },
+  chipBtnText: { fontSize: 14, color: colors.text, fontWeight: '600' },
   input: {
     minWidth: 0,
     borderWidth: 1,
@@ -364,6 +471,14 @@ const styles = StyleSheet.create({
   toastAction: { minHeight: 40, justifyContent: 'center', paddingHorizontal: space.md },
   toastActionText: { color: '#9BE3C0', fontWeight: '800', fontSize: 14 },
   toastX: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  inputLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, marginBottom: space.xs },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.bg, paddingTop: space.md, paddingHorizontal: space.lg },
+  footerInner: { maxWidth: 608, width: '100%', alignSelf: 'center' },
+  step: { ...type.caption, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: space.xs },
+  section: { ...type.heading, color: colors.text, marginTop: space.xl, marginBottom: space.sm },
+  notice: { flexDirection: 'row', alignItems: 'flex-start', borderRadius: 10, borderLeftWidth: 4, paddingVertical: 10, paddingHorizontal: space.md, marginTop: space.sm },
+  noticeGlyph: { fontWeight: '800', fontSize: 14, width: 18, lineHeight: 20 },
+  noticeText: { flex: 1, fontSize: 14, lineHeight: 20 },
   screenContent: { padding: space.lg, paddingBottom: 96, maxWidth: 640, width: '100%', alignSelf: 'center' },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
 });
