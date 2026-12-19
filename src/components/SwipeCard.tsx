@@ -67,6 +67,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
         )}
         <LinearGradient colors={['rgba(20,12,8,0)', 'rgba(20,12,8,0.78)']} locations={[0.35, 1]} style={styles.photo} pointerEvents="none" />
         <View style={styles.badges}>
+          {a.touristy ? <Badge icon="landmark" text="Touristy" /> : null}
           {variety ? <Badge icon="sparkles" text="Something different" /> : null}
           {rainExpected && a.indoor ? <Badge icon="cloud-rain" text="Good for rain" /> : null}
           {a.mealStop ? <Badge icon="utensils" text="Meal stop" /> : null}

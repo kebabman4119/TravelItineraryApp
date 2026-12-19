@@ -91,6 +91,10 @@ export interface Attraction {
   facts?: string[];
   /** Wikidata item ("Q123"), used to find a photo and a description later. */
   wikidata?: string;
+  /** How many Wikipedia languages have an article on it (from Wikidata). A measure of how famous it is. */
+  fame?: number;
+  /** One of the city's big, famous sights (see core/fame.ts). Shown first in the deck, tagged "Touristy". */
+  touristy?: boolean;
   location: LatLng;
   /** Id of the neighborhood polygon it sits in, if any. */
   neighborhoodId?: string;

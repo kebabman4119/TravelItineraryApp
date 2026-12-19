@@ -8,11 +8,14 @@
  *  4. A Wikimedia Commons photo taken right there whose file name names the place.
  *  5. Optional (EXPO_PUBLIC_MAPILLARY_TOKEN): a street-level picture near the
  *     place, labelled "Street view near here".
+ * Alongside, how famous each place with a Wikidata item is (core/fame.ts), so
+ * the big sights can come first in the deck.
  * Places are looked up in deck order (sights first), results are saved on the
  * device and swapped in every few places. Nothing found? The card keeps its
  * category illustration and the line built from OpenStreetMap details.
  */
 import { hasRealDescription } from '../../core/describe';
+import { markTouristy, parseWikidataFame, wikidataFameUrl } from '../../core/fame';
 import {
   articleSearchUrl, commonsNearUrl, mapillaryUrl, parseArticleSearch, parseCommonsNear, parseMapillary, parseWikidataImages,
   filePathUrl, wikidataImagesUrl, type PhotoHit, type TextHit,
@@ -27,6 +30,8 @@ import { cleanExtract } from './live/wikipedia';
 export interface MediaHit {
   photo?: PhotoHit;
   text?: TextHit;
+  /** Wikipedia languages with an article on the place (see core/fame.ts). */
+  fame?: number;
 }
 
 interface MediaCache {
@@ -68,23 +73,26 @@ export function resetPhotoSession() {
 
 const asHit = (v: PhotoHit | MediaHit | undefined): MediaHit | undefined => (!v ? undefined : 'url' in v ? { photo: v as PhotoHit } : (v as MediaHit));
 
-/** Pure: put found photos and texts onto places that have none. Real texts are never replaced. */
+/** Pure: put found photos and texts onto places that have none (real texts are never replaced), add fame, mark touristy places. */
 export function applyMedia(attractions: Attraction[], found: Record<string, PhotoHit | MediaHit>): Attraction[] {
-  return attractions.map((a) => {
+  return markTouristy(attractions.map((a) => {
     const hit = asHit(found[a.id]);
     if (!hit) return a;
     let out = a;
+    if (hit.fame !== undefined && a.fame === undefined) out = { ...out, fame: hit.fame };
     if (hit.photo && !a.photoUrl) {
       out = { ...out, photoUrl: hit.photo.url, photoCredit: hit.photo.credit, photoPage: hit.photo.page, photoKind: /^Street view/.test(hit.photo.credit) ? 'nearby' : undefined };
     }
     if (hit.text && !hasRealDescription(a)) out = { ...out, description: hit.text.text, descriptionSource: { kind: hit.text.kind, url: hit.text.url } };
     return out;
-  });
+  }));
 }
 /** Kept for older callers and tests. */
 export const applyPhotos = applyMedia;
 
 const needsMedia = (a: Attraction) => !a.photoUrl || !hasRealDescription(a);
+/** Fame is one small request per 40 places, so it is asked for every place with a Wikidata item that lacks it. */
+const needsFame = (a: Attraction) => !!a.wikidata && a.fame === undefined;
 
 /** Deck order, roughly: sights before restaurants and bars, each in the order the city listed them. */
 function byPriority(xs: Attraction[]): Attraction[] {
@@ -104,10 +112,12 @@ export async function withPhotos(destination: Pick<Destination, 'id' | 'center'>
   const todo = byPriority(
     applied.filter((a) => needsMedia(a) && !seen.has(a.id) && (stale || !cache!.tried.includes(a.id) || (!textTried && !hasRealDescription(a)))),
   );
-  if (todo.length && !running.has(dest.id)) {
+  const fameTodo = applied.filter((a) => needsFame(a) && !seen.has(`fame:${a.id}`));
+  if ((todo.length || fameTodo.length) && !running.has(dest.id)) {
     attempted.set(dest.id, seen);
     todo.slice(0, MEDIA_TUNING.maxLookups).forEach((a) => seen.add(a.id));
-    const job = lookup(dest.id, dest.center, todo.slice(0, MEDIA_TUNING.maxLookups), stale ? undefined : cache)
+    fameTodo.forEach((a) => seen.add(`fame:${a.id}`));
+    const job = lookup(dest.id, dest.center, todo.slice(0, MEDIA_TUNING.maxLookups), stale ? undefined : cache, fameTodo)
       .catch(() => undefined)
       .finally(() => {
         running.delete(dest.id);
@@ -132,7 +142,7 @@ async function wikivoyageListings(center: { lat: number; lng: number }): Promise
   }
 }
 
-async function lookup(destinationId: string, center: { lat: number; lng: number } | undefined, todo: Attraction[], base?: MediaCache): Promise<void> {
+async function lookup(destinationId: string, center: { lat: number; lng: number } | undefined, todo: Attraction[], base?: MediaCache, fameTodo: Attraction[] = []): Promise<void> {
   const cache: MediaCache = { v: 2, fetchedAt: base?.fetchedAt ?? new Date().toISOString(), found: { ...(base?.found ?? {}) }, tried: [...(base?.tried ?? [])] };
   const get = (id: string): MediaHit => asHit(cache.found[id]) ?? {};
   const put = (id: string, h: MediaHit) => (cache.found[id] = { ...get(id), ...h });
@@ -145,6 +155,20 @@ async function lookup(destinationId: string, center: { lat: number; lng: number 
     await saveJson(key(destinationId), cache);
     emit(destinationId);
   };
+
+  // Fame first: a few requests for the whole city, and it decides which cards lead the deck.
+  if (fameTodo.length) {
+    const fames = await Promise.all(
+      chunk([...new Set(fameTodo.map((a) => a.wikidata!))], 40).map((ids) => fetchJson(wikidataFameUrl(ids), {}, 20_000).then(parseWikidataFame, () => new Map<string, number>())),
+    );
+    const byQid = new Map(fames.flatMap((m) => [...m]));
+    for (const a of fameTodo) {
+      const n = byQid.get(a.wikidata!);
+      if (n !== undefined) put(a.id, { fame: n });
+    }
+    await progress(true);
+  }
+  if (!todo.length) return;
 
   // 1 and 2 are a handful of requests for the whole city; run them together.
   const withQid = todo.filter((a) => a.wikidata && !hasPhoto(a));
