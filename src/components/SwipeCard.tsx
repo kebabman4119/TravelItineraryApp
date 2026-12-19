@@ -10,6 +10,7 @@ import { hasRealDescription, textCredit } from '../core/describe';
 import { useGooglePhoto, useGoogleSummary } from '../state/useGooglePhoto';
 import { useTrip } from '../state/TripContext';
 import { LinearGradient } from 'expo-linear-gradient';
+import { PlaceArt } from './PlaceArt';
 
 import { CautionBadge } from './CautionBadge';
 import { Icon, type IconName } from './Icon';
@@ -52,7 +53,9 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
     ? { text: `Photo: ${g.authorName} · ${g.credit}`, url: g.authorUri ?? g.mapsUri, a11y: `Photo by ${g.authorName} on ${g.credit}. Opens it on Google Maps.` }
     : a.photoUrl && a.photoCredit
       ? { text: a.photoCredit, url: a.photoPage, a11y: `${a.photoCredit}. Opens the page with the author and license.` }
-      : undefined;
+      : a.photoUrl
+        ? undefined
+        : { text: 'Illustration · no photo yet', url: undefined, a11y: 'Illustration. No photo of this place yet.' };
   const photoUri = g?.uri ?? a.photoUrl;
 
   return (
@@ -61,9 +64,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
         {photoUri ? (
           <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${a.name}`} />
         ) : (
-          <View style={styles.noPhoto}>
-            <Icon name={primary.icon} size={64} color="rgba(255,255,255,0.9)" strokeWidth={1.5} />
-          </View>
+          <PlaceArt id={a.id} category={a.categories[0]} label={false} />
         )}
         <LinearGradient colors={['rgba(20,12,8,0)', 'rgba(20,12,8,0.78)']} locations={[0.35, 1]} style={styles.photo} pointerEvents="none" />
         <View style={styles.badges}>
@@ -171,7 +172,6 @@ function Fact({ icon, label, value }: { icon: IconName; label: string; value: st
 
 const styles = StyleSheet.create({
   photo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  noPhoto: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 40 },
   creditBtn: { position: 'absolute', right: 10, top: 10, maxWidth: '55%' },
   credit: { fontSize: 11, color: '#fff', backgroundColor: 'rgba(0,0,0,.5)', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999 },
   card: {

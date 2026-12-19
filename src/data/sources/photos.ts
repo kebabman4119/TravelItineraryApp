@@ -5,33 +5,44 @@
  *  2. Wikivoyage city guides: a listing with the same name close by gives text
  *     (and sometimes a photo).
  *  3. An English Wikipedia article with the same name right next to the place.
- *  4. A Wikimedia Commons photo taken right there whose file name names the place.
+ *  4. A Wikimedia Commons photo: the place's own Commons category, or one taken
+ *     right there whose file name names the place.
  *  5. Optional (EXPO_PUBLIC_MAPILLARY_TOKEN): a street-level picture near the
  *     place, labelled "Street view near here".
+ *  6. A Commons photo taken within 40 m, labelled "Photo taken near here".
  * Places are looked up in deck order (sights first), results are saved on the
  * device and swapped in every few places. Nothing found? The card keeps its
  * category illustration and the line built from OpenStreetMap details.
  */
-import { hasRealDescription } from '../../core/describe';
+import { hasRealDescription, withArea } from '../../core/describe';
 import {
-  articleSearchUrl, commonsNearUrl, mapillaryUrl, parseArticleSearch, parseCommonsNear, parseMapillary, parseWikidataImages,
+  articleSearchUrl, commonsCategoryUrl, commonsNearUrl, parseCommonsCategory, parseCommonsNearby, parseWikidataCategories, NEAR_HERE, mapillaryUrl, parseArticleSearch, parseCommonsNear, parseMapillary, parseWikidataImages,
   filePathUrl, wikidataImagesUrl, type PhotoHit, type TextHit,
 } from '../../core/photos';
 import { guidesNearUrl, matchListing, pageUrl, parseGuidesNear, parseListings, parseWikitexts, wikitextUrl, type Listing } from '../../core/wikivoyage';
-import type { Attraction, Destination } from '../../core/types';
+import type { Attraction, Destination, NeighborhoodFeature } from '../../core/types';
+import { commonsPhoto } from '../../core/photos';
+import { classify, runOverpass, tagsByIdQuery, textFields, type OsmElement, type WikiRef } from './live/overpass';
+import { cleanExtract, wikiSummaries } from './live/wikipedia';
+import { applyWikiText } from './live/liveCity';
 import { config } from '../../services/config';
 import { fetchJson } from '../../services/http';
 import { loadJson, saveJson } from '../../services/storage';
-import { cleanExtract } from './live/wikipedia';
 
 export interface MediaHit {
   photo?: PhotoHit;
   text?: TextHit;
+  /**
+   * For places saved before cards had these (older saved or shipped cities):
+   * facts, lookup ids and a line built from map details or Wikidata, re-read
+   * from the place's OSM tags.
+   */
+  fields?: Pick<Attraction, 'facts' | 'wikidata' | 'commonsCategory'> & { built?: Pick<Attraction, 'description' | 'descriptionSource'> };
 }
 
 interface MediaCache {
-  /** Version 2 adds text; older caches (photos only) are read as photos. */
-  v?: 2;
+  /** 2 added text, 3 added more photo sources and upgrades of older places; older caches are looked up again. */
+  v?: 2 | 3;
   fetchedAt: string;
   found: Record<string, PhotoHit | MediaHit>;
   /** Ids already looked up (hit or miss), so a miss isn't retried on every launch. */
@@ -68,16 +79,29 @@ export function resetPhotoSession() {
 
 const asHit = (v: PhotoHit | MediaHit | undefined): MediaHit | undefined => (!v ? undefined : 'url' in v ? { photo: v as PhotoHit } : (v as MediaHit));
 
+export interface AreaContext {
+  cityName: string;
+  areaName: (neighborhoodId: string) => string | undefined;
+}
+
 /** Pure: put found photos and texts onto places that have none. Real texts are never replaced. */
-export function applyMedia(attractions: Attraction[], found: Record<string, PhotoHit | MediaHit>): Attraction[] {
+export function applyMedia(attractions: Attraction[], found: Record<string, PhotoHit | MediaHit>, area?: AreaContext): Attraction[] {
   return attractions.map((a) => {
     const hit = asHit(found[a.id]);
     if (!hit) return a;
     let out = a;
-    if (hit.photo && !a.photoUrl) {
-      out = { ...out, photoUrl: hit.photo.url, photoCredit: hit.photo.credit, photoPage: hit.photo.page, photoKind: /^Street view/.test(hit.photo.credit) ? 'nearby' : undefined };
+    if (hit.fields) {
+      const f = hit.fields;
+      out = { ...out, facts: out.facts ?? f.facts, wikidata: out.wikidata ?? f.wikidata, commonsCategory: out.commonsCategory ?? f.commonsCategory };
+      if (f.built && !hasRealDescription(out)) {
+        out = { ...out, ...f.built };
+        if (area && out.neighborhoodId) out = { ...out, description: withArea(out, area.areaName(out.neighborhoodId), area.cityName) };
+      }
     }
-    if (hit.text && !hasRealDescription(a)) out = { ...out, description: hit.text.text, descriptionSource: { kind: hit.text.kind, url: hit.text.url } };
+    if (hit.photo && !a.photoUrl) {
+      out = { ...out, photoUrl: hit.photo.url, photoCredit: hit.photo.credit, photoPage: hit.photo.page, photoKind: hit.photo.credit.startsWith('Street view') || hit.photo.credit === NEAR_HERE ? 'nearby' : undefined };
+    }
+    if (hit.text && !hasRealDescription(a) && out.descriptionSource?.kind !== 'wikidata') out = { ...out, description: hit.text.text, descriptionSource: { kind: hit.text.kind, url: hit.text.url } };
     return out;
   });
 }
@@ -93,21 +117,25 @@ function byPriority(xs: Attraction[]): Attraction[] {
 }
 
 /** Saved photos and texts applied now; a background lookup fills in the rest (see `subscribePhotoUpdates`). */
-export async function withPhotos(destination: Pick<Destination, 'id' | 'center'> | string, attractions: Attraction[]): Promise<Attraction[]> {
-  const dest = typeof destination === 'string' ? { id: destination, center: undefined } : destination;
+export async function withPhotos(
+  destination: Pick<Destination, 'id' | 'center'> & Partial<Pick<Destination, 'name'>> | string,
+  attractions: Attraction[],
+  neighborhoods?: NeighborhoodFeature[],
+): Promise<Attraction[]> {
+  const dest = typeof destination === 'string' ? { id: destination, center: undefined, name: undefined } : destination;
+  const names = new Map((neighborhoods ?? []).map((f) => [f.properties.id, f.properties.name]));
+  const area: AreaContext | undefined = dest.name ? { cityName: dest.name, areaName: (id) => names.get(id) } : undefined;
   const cache = await loadJson<MediaCache>(key(dest.id));
   const stale = !cache || Date.now() - Date.parse(cache.fetchedAt) > MEDIA_TUNING.retryAfterDays * 86_400_000;
-  const applied = applyMedia(attractions, cache?.found ?? {});
-  // Old photo-only caches never looked for text: look again for places still without one.
-  const textTried = cache?.v === 2;
+  const applied = applyMedia(attractions, cache?.found ?? {}, area);
+  // Older caches didn't try every source yet: look again for places still missing something.
+  const current = cache?.v === 3;
   const seen = attempted.get(dest.id) ?? new Set<string>();
-  const todo = byPriority(
-    applied.filter((a) => needsMedia(a) && !seen.has(a.id) && (stale || !cache!.tried.includes(a.id) || (!textTried && !hasRealDescription(a)))),
-  );
+  const todo = byPriority(applied.filter((a) => needsMedia(a) && !seen.has(a.id) && (stale || !current || !cache!.tried.includes(a.id))));
   if (todo.length && !running.has(dest.id)) {
     attempted.set(dest.id, seen);
     todo.slice(0, MEDIA_TUNING.maxLookups).forEach((a) => seen.add(a.id));
-    const job = lookup(dest.id, dest.center, todo.slice(0, MEDIA_TUNING.maxLookups), stale ? undefined : cache)
+    const job = lookup(dest.id, dest.center, dest.name, todo.slice(0, MEDIA_TUNING.maxLookups), stale ? undefined : cache)
       .catch(() => undefined)
       .finally(() => {
         running.delete(dest.id);
@@ -132,10 +160,55 @@ async function wikivoyageListings(center: { lat: number; lng: number }): Promise
   }
 }
 
-async function lookup(destinationId: string, center: { lat: number; lng: number } | undefined, todo: Attraction[], base?: MediaCache): Promise<void> {
-  const cache: MediaCache = { v: 2, fetchedAt: base?.fetchedAt ?? new Date().toISOString(), found: { ...(base?.found ?? {}) }, tried: [...(base?.tried ?? [])] };
+/**
+ * Places saved before cards had facts and lookup ids: re-read their OSM tags
+ * (one small Overpass query for the whole city), rebuild the line from map
+ * details, and add Wikipedia or Wikidata text and photos.
+ */
+async function upgradeOlder(todo: Attraction[], cityName: string, put: (id: string, h: MediaHit) => void): Promise<string[]> {
+  const older = todo.filter((a) => !a.facts && a.source.kind === 'osm-overpass' && a.source.ref);
+  if (!older.length) return [];
+  let elements: OsmElement[];
+  try {
+    elements = await runOverpass(tagsByIdQuery(older.map((a) => a.source.ref!)), 60_000);
+  } catch {
+    // Busy servers: the places keep what they have (photos still come from the other sources) and are tried again next time.
+    return older.map((a) => a.id);
+  }
+  const tagsOf = new Map(elements.map((e) => [`${e.type}/${e.id}`, e.tags ?? {}]));
+  const refs = new Map<string, WikiRef>();
+  const upgraded: Attraction[] = [];
+  for (const a of older) {
+    const tags = tagsOf.get(a.source.ref!);
+    const kind = tags && classify(tags);
+    if (!tags || !kind) continue;
+    const f = textFields(tags, kind, cityName, a.source.ref!);
+    const photo = !a.photoUrl ? commonsPhoto(tags) : undefined;
+    put(a.id, { fields: { facts: f.facts, wikidata: f.wikidata, commonsCategory: f.commonsCategory, built: { description: f.description, descriptionSource: f.descriptionSource } }, ...(photo ? { photo } : {}) });
+    if (tags.wikipedia || tags.wikidata) refs.set(a.id, { wikipedia: tags.wikipedia, wikidata: tags.wikidata });
+    upgraded.push({ ...a, ...f, description: hasRealDescription(a) ? a.description : f.description, descriptionSource: hasRealDescription(a) ? a.descriptionSource : f.descriptionSource });
+  }
+  if (!refs.size) return [];
+  const wdText = new Map<string, string>();
+  const sums = await wikiSummaries(refs, wdText);
+  const copies = upgraded.map((a) => ({ ...a }));
+  applyWikiText(copies, sums, wdText);
+  for (const c of copies) {
+    const before = upgraded.find((u) => u.id === c.id)!;
+    if (c.descriptionSource?.kind === 'wikipedia' && before.descriptionSource?.kind !== 'wikipedia') put(c.id, { text: { text: c.description, kind: 'wikipedia', url: c.descriptionSource.url! } });
+    else if (c.descriptionSource?.kind === 'wikidata') put(c.id, { fields: { facts: c.facts, wikidata: c.wikidata, commonsCategory: c.commonsCategory, built: { description: c.description, descriptionSource: c.descriptionSource } } });
+    if (c.photoUrl && !before.photoUrl) put(c.id, { photo: { url: c.photoUrl, page: c.photoPage ?? '', credit: c.photoCredit ?? 'Image via Wikipedia' } });
+  }
+  return [];
+}
+
+async function lookup(destinationId: string, center: { lat: number; lng: number } | undefined, cityName: string | undefined, todoIn: Attraction[], base?: MediaCache): Promise<void> {
+  const cache: MediaCache = { v: 3, fetchedAt: base?.fetchedAt ?? new Date().toISOString(), found: { ...(base?.found ?? {}) }, tried: [...(base?.tried ?? [])] };
   const get = (id: string): MediaHit => asHit(cache.found[id]) ?? {};
   const put = (id: string, h: MediaHit) => (cache.found[id] = { ...get(id), ...h });
+  const retryLater = cityName ? await upgradeOlder(todoIn, cityName, put) : [];
+  // Lookups below use the upgraded places (Wikidata ids, Commons categories, built lines).
+  const todo = applyMedia(todoIn, cache.found);
   const hasPhoto = (a: Attraction) => !!a.photoUrl || !!get(a.id).photo;
   const hasText = (a: Attraction) => hasRealDescription(a) || !!get(a.id).text;
   let sinceEmit = 0;
@@ -148,11 +221,24 @@ async function lookup(destinationId: string, center: { lat: number; lng: number 
 
   // 1 and 2 are a handful of requests for the whole city; run them together.
   const withQid = todo.filter((a) => a.wikidata && !hasPhoto(a));
-  const [images, listings] = await Promise.all([
-    Promise.all(chunk(withQid.map((a) => a.wikidata!), 40).map((ids) => fetchJson(wikidataImagesUrl(ids), {}, 20_000).then(parseWikidataImages, () => new Map<string, PhotoHit>()))),
+  const [claims, listings] = await Promise.all([
+    Promise.all(
+      chunk(withQid.map((a) => a.wikidata!), 40).map((ids) =>
+        fetchJson(wikidataImagesUrl(ids), {}, 20_000).then(
+          (j) => ({ photos: parseWikidataImages(j), cats: parseWikidataCategories(j) }),
+          () => ({ photos: new Map<string, PhotoHit>(), cats: new Map<string, string>() }),
+        ),
+      ),
+    ),
     center ? wikivoyageListings(center) : Promise.resolve([] as Listing[]),
   ]);
-  const byQid = new Map(images.flatMap((m) => [...m]));
+  const byQid = new Map(claims.flatMap((c) => [...c.photos]));
+  const catByQid = new Map(claims.flatMap((c) => [...c.cats]));
+  const category = new Map<string, string>();
+  for (const a of todo) {
+    const c = a.commonsCategory ?? (a.wikidata ? catByQid.get(a.wikidata) : undefined);
+    if (c) category.set(a.id, c);
+  }
   for (const a of withQid) {
     const p = byQid.get(a.wikidata!);
     if (p) put(a.id, { photo: p });
@@ -175,17 +261,27 @@ async function lookup(destinationId: string, center: { lat: number; lng: number 
   const worker = async () => {
     for (let a = queue.shift(); a; a = queue.shift()) {
       try {
+        const cat = category.get(a.id);
+        if (cat && !hasPhoto(a)) {
+          const c = parseCommonsCategory(await fetchJson(commonsCategoryUrl(cat), {}, 12_000));
+          if (c) put(a.id, { photo: c });
+        }
         const art = parseArticleSearch(await fetchJson(articleSearchUrl(a.location.lat, a.location.lng), {}, 12_000), a.name, (s) => cleanExtract(s));
         if (art.photo && !hasPhoto(a)) put(a.id, { photo: art.photo });
         if (art.text && !hasText(a)) put(a.id, { text: art.text });
+        let near: PhotoHit | undefined;
         if (!hasPhoto(a)) {
-          const c = parseCommonsNear(await fetchJson(commonsNearUrl(a.location.lat, a.location.lng), {}, 12_000), a.name);
+          const json = await fetchJson(commonsNearUrl(a.location.lat, a.location.lng), {}, 12_000);
+          const c = parseCommonsNear(json, a.name);
           if (c) put(a.id, { photo: c });
+          else near = parseCommonsNearby(json, a.location);
         }
         if (!hasPhoto(a) && config.mapillaryToken) {
           const m = parseMapillary(await fetchJson(mapillaryUrl(a.location.lat, a.location.lng, config.mapillaryToken), {}, 12_000));
           if (m) put(a.id, { photo: m });
         }
+        // Last resort before the illustration: a photo taken right at the spot, labelled as such.
+        if (!hasPhoto(a) && near) put(a.id, { photo: near });
         done.add(a.id);
       } catch {
         // Offline or busy: leave it for next time rather than recording a miss.
@@ -196,6 +292,7 @@ async function lookup(destinationId: string, center: { lat: number; lng: number 
     }
   };
   await Promise.all(Array.from({ length: MEDIA_TUNING.parallel }, worker));
+  retryLater.forEach((id) => done.delete(id));
   cache.tried = [...new Set([...cache.tried, ...done])];
   await saveJson(key(destinationId), cache);
 }

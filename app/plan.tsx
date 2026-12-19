@@ -17,6 +17,7 @@ import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
 import { Icon, type IconName } from '../src/components/Icon';
+import { PlaceArt } from '../src/components/PlaceArt';
 import { CATEGORY_STYLE, colors, fonts, radius, shadow, space } from '../src/components/theme';
 import { Centered, ChipButton, Notice, PageTitle, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
 import { endPointOf } from '../src/core/endPoint';
@@ -229,7 +230,7 @@ export default function Plan() {
                   {a.photoUrl ? (
                     <Image source={{ uri: a.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
                   ) : (
-                    <Icon name={cat.icon} size={22} color="#fff" />
+                    <PlaceArt id={a.id} category={a.categories[0]} label={false} thumb />
                   )}
                 </View>
                 <View style={styles.stopBody}>

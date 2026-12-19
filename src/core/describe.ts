@@ -21,8 +21,35 @@ export const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : 
 const ARTWORK: Record<string, string> = { mural: 'Mural', graffiti: 'Graffiti artwork', sculpture: 'Sculpture', statue: 'Statue', installation: 'Art installation', relief: 'Relief', fountain: 'Fountain', mosaic: 'Mosaic' };
 const MEMORIAL: Record<string, string> = { plaque: 'Memorial plaque', statue: 'Memorial statue', bust: 'Memorial bust', stele: 'Memorial stele', war_memorial: 'War memorial', obelisk: 'Obelisk' };
 
+/** What a vague "Sight" or "Monument" actually is, from its other tags. */
+const OTHER: [key: string, value: string, label: string][] = [
+  ['amenity', 'theatre', 'Theatre'], ['amenity', 'arts_centre', 'Arts centre'], ['amenity', 'cinema', 'Cinema'], ['amenity', 'concert_hall', 'Concert hall'],
+  ['amenity', 'fountain', 'Fountain'], ['amenity', 'library', 'Library'], ['amenity', 'planetarium', 'Planetarium'], ['amenity', 'casino', 'Casino'],
+  ['man_made', 'lighthouse', 'Lighthouse'], ['man_made', 'tower', 'Tower'], ['man_made', 'bridge', 'Bridge'], ['man_made', 'pier', 'Pier'], ['man_made', 'windmill', 'Windmill'],
+  ['railway', 'funicular', 'Funicular railway'], ['aerialway', 'cable_car', 'Cable car'], ['aerialway', 'gondola', 'Cable car'],
+  ['leisure', 'stadium', 'Stadium'], ['leisure', 'marina', 'Marina'], ['leisure', 'water_park', 'Water park'],
+  ['building', 'cathedral', 'Cathedral'], ['building', 'church', 'Church'], ['building', 'palace', 'Palace'], ['building', 'castle', 'Castle'], ['building', 'tower', 'Tower'],
+  ['building', 'train_station', 'Railway station'], ['building', 'stadium', 'Stadium'], ['building', 'university', 'University building'],
+  ['historic', 'bridge', 'Historic bridge'], ['historic', 'aqueduct', 'Aqueduct'], ['historic', 'building', 'Historic building'], ['historic', 'house', 'Historic house'],
+  ['historic', 'memorial', 'Memorial'], ['historic', 'wayside_cross', 'Wayside cross'], ['historic', 'ship', 'Historic ship'], ['historic', 'wall', 'Historic wall'],
+  ['natural', 'peak', 'Hilltop'], ['natural', 'cave_entrance', 'Cave'], ['waterway', 'waterfall', 'Waterfall'], ['place', 'square', 'Square'],
+];
+const VAGUE = /^(Sight|Monument)$/;
+
+/** "Baroque", from building:architecture, for a style word to put in front. */
+function style(tags: Record<string, string | undefined>): string {
+  const s = tags['building:architecture'];
+  return s && /^[a-z_]{4,24}$/.test(s) && !/^(modern|yes|no)$/.test(s) ? capitalize(clean(s)) + ' ' : '';
+}
+
 /** A more exact label than the place's kind, when the tags say so ("Mural", "Gothic church"). */
 export function exactLabel(tags: Record<string, string | undefined>, kindLabel: string): string {
+  const label = baseLabel(tags, kindLabel);
+  const st = style(tags);
+  return st && !label.toLowerCase().includes(st.trim().toLowerCase()) ? `${st}${label[0].toLowerCase()}${label.slice(1)}` : label;
+}
+
+function baseLabel(tags: Record<string, string | undefined>, kindLabel: string): string {
   if (tags.tourism === 'artwork' && tags.artwork_type && ARTWORK[tags.artwork_type]) return ARTWORK[tags.artwork_type];
   if (tags.historic === 'memorial' && tags.memorial && MEMORIAL[tags.memorial]) return MEMORIAL[tags.memorial];
   if (tags.amenity === 'place_of_worship' && tags.building === 'cathedral') return 'Cathedral';
@@ -33,8 +60,19 @@ export function exactLabel(tags: Record<string, string | undefined>, kindLabel: 
       return `${den}${den ? what.toLowerCase() : what}`;
     }
   }
+  if (VAGUE.test(kindLabel) || (kindLabel === 'Historic place of worship' && tags.building)) {
+    const hit = OTHER.find(([k, v]) => tags[k] === v);
+    if (hit) return hit[2];
+    if (tags.bridge === 'yes' || tags.bridge === 'viaduct') return 'Bridge';
+  }
   if (tags.tourism === 'museum' && tags.museum && tags.museum !== 'art' && /^[a-z_]{3,20}$/.test(tags.museum)) return `${capitalize(clean(tags.museum))} museum`;
   return kindLabel;
+}
+
+/** "Dedicated to Infante Dom Henrique" from memorial/artwork subject tags. */
+function subject(tags: Record<string, string | undefined>): string | undefined {
+  const s = tags['memorial:subject'] ?? tags.subject ?? tags['artwork_subject'];
+  return s && s.length <= 60 && !/^[a-z_]+$/.test(s) ? clean(s) : undefined;
 }
 
 /**
@@ -43,6 +81,8 @@ export function exactLabel(tags: Record<string, string | undefined>, kindLabel: 
  */
 export function osmFacts(tags: Record<string, string | undefined>): string[] {
   const facts: string[] = [];
+  const subj = subject(tags);
+  if (subj) facts.push(`Dedicated to ${subj}`);
   const year = (tags.start_date ?? '').match(/^(?:~|c\.?\s*)?(\d{3,4})/)?.[1];
   if (year && +year <= new Date().getFullYear()) facts.push(`From ${year}`);
   if (tags.architect && tags.architect.length <= 50) facts.push(`Architect: ${clean(tags.architect)}`);
@@ -126,7 +166,7 @@ export function textCredit(s: TextSource | undefined): string | undefined {
 export function isLikelyNotAPhoto(url: string | undefined): boolean {
   if (!url) return true;
   const file = decodeURIComponent(url.split('?')[0]).toLowerCase();
-  return /\.svg(\.png)?$|\.svg\/|logo|wordmark|coat[_ ]of[_ ]arms|wappen|escudo|blason|stemma|herb_|_seal|seal_of|flag[_ ]of|bandera|locator|location[_ ]map|map[_ ]of|_map\.|icon|signet|emblem|pictogram|route[_ ]?shield/.test(file);
+  return /\.svg(\.png)?$|\.svg\/|logo|wordmark|coat[_ ]of[_ ]arms|wappen|escudo|blason|stemma|herb_|_seal|seal_of|flag[_ ]of|bandera|locator|location[_ ]map|map[_ ]of|[_ ]map\.|icon|signet|emblem|pictogram|route[_ ]?shield/.test(file);
 }
 
 /** Wikidata's one-line English description ("Gothic cathedral in Barcelona, Spain") as a card line, plus tag facts. */

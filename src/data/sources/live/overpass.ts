@@ -8,7 +8,7 @@
  */
 import { isChain, isFoodOrDrink } from '../../../core/chains';
 import { isClosedForGood, osmCheckDate } from '../../../core/placeCheck';
-import { commonsPhoto } from '../../../core/photos';
+import { commonsCategory, commonsPhoto } from '../../../core/photos';
 import { factsLine, osmFacts } from '../../../core/describe';
 import { haversineMeters } from '../../../core/geo';
 import { parseOsmOpeningHours } from '../../../core/osmHours';
@@ -279,7 +279,7 @@ export function elementLocation(e: OsmElement): LatLng | undefined {
   return undefined;
 }
 
-interface Kind {
+export interface Kind {
   key: string;
   label: string;
   categories: Category[];
@@ -375,6 +375,23 @@ function describe(tags: Record<string, string>, kind: Kind, cityName: string, re
   return { description: factsLine(tags, kind.label, cityName), descriptionSource: { kind: 'osm-facts', url } };
 }
 
+/** Pure: the card text and lookup ids that come from a place's OSM tags. */
+export function textFields(tags: Record<string, string>, kind: Kind, cityName: string, ref: string): Pick<Attraction, 'description' | 'descriptionSource' | 'facts' | 'wikidata' | 'commonsCategory'> {
+  return {
+    ...describe(tags, kind, cityName, ref),
+    facts: osmFacts(tags),
+    wikidata: /^Q\d+$/.test(tags.wikidata ?? '') ? tags.wikidata : undefined,
+    commonsCategory: commonsCategory(tags),
+  };
+}
+
+/** Overpass query for the tags of known elements ("node/1", "way/2"), e.g. to refresh a saved city. */
+export function tagsByIdQuery(refs: string[]): string {
+  const ids = (t: string) => refs.filter((r) => r.startsWith(`${t}/`)).map((r) => r.split('/')[1]);
+  const part = (t: string) => (ids(t).length ? `${t}(id:${ids(t).join(',')});` : '');
+  return `[out:json][timeout:60];(${part('node')}${part('way')}${part('relation')});out tags;`;
+}
+
 const slug = (s: string) =>
   s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
@@ -416,9 +433,7 @@ export function parseAttractions(
         name,
         categories: kind.categories,
         tags: extraTags,
-        ...describe(tags, kind, cityName, elementRef(e)),
-        facts: osmFacts(tags),
-        wikidata: /^Q\d+$/.test(tags.wikidata ?? '') ? tags.wikidata : undefined,
+        ...textFields(tags, kind, cityName, elementRef(e)),
         location: loc,
         visitMinutes: kind.visit,
         cost: costFor(tags, kind),

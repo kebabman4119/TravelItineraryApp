@@ -1,11 +1,11 @@
 import {
   exactLabel, factsLine, fromWikidataDescription, hasRealDescription, isLikelyNotAPhoto, osmFacts, textCredit, usefulWikidataDescription, withArea,
 } from '../src/core/describe';
-import { commonsNearUrl, mapillaryUrl, parseArticleSearch, parseCommonsNear, parseMapillary, parseWikidataImages, wikidataImagesUrl } from '../src/core/photos';
+import { commonsNearUrl, mapillaryUrl, parseArticleSearch, parseCommonsNear, parseMapillary, parseWikidataImages, wikidataImagesUrl , commonsCategory, commonsCategoryUrl, parseCommonsCategory, parseCommonsNearby, parseWikidataCategories } from '../src/core/photos';
 import { matchListing, parseGuidesNear, parseListings, parseWikitexts, plainText } from '../src/core/wikivoyage';
 import { keepTop, type RankedCard } from '../src/core/deck';
 import { scoreAttraction } from '../src/core/scoring';
-import { applyMedia } from '../src/data/sources/photos';
+import { applyMedia , waitForPhotos, withPhotos, resetPhotoSession } from '../src/data/sources/photos';
 import { applyWikiText } from '../src/data/sources/live/liveCity';
 import type { Attraction } from '../src/core/types';
 
@@ -160,5 +160,84 @@ describe('ranking and the card on screen', () => {
     expect(keepTop(ranked, { id: 'a', swipes: 3 }, 3).map((c) => c.attraction.id)).toEqual(['a', 'b', 'c']);
     expect(keepTop(ranked, { id: 'a', swipes: 2 }, 3)).toBe(ranked); // after a swipe, the new ranking wins
     expect(keepTop(ranked, { id: 'z', swipes: 3 }, 3)).toBe(ranked);
+  });
+});
+
+import { tagsByIdQuery } from '../src/data/sources/live/overpass';
+import { seeded, shade } from '../src/components/PlaceArt';
+
+describe('what a place is, from its tags', () => {
+  it('turns vague kinds into the real thing, with style and dedication', () => {
+    expect(exactLabel({ tourism: 'attraction', amenity: 'theatre' }, 'Sight')).toBe('Theatre');
+    expect(exactLabel({ tourism: 'attraction', railway: 'funicular' }, 'Sight')).toBe('Funicular railway');
+    expect(exactLabel({ historic: 'yes', bridge: 'yes' }, 'Monument')).toBe('Bridge');
+    expect(exactLabel({ amenity: 'place_of_worship', religion: 'christian', 'building:architecture': 'baroque' }, 'x')).toBe('Baroque church');
+    expect(exactLabel({ tourism: 'attraction' }, 'Sight')).toBe('Sight');
+    expect(factsLine({ historic: 'memorial', memorial: 'statue', subject: 'Infante Dom Henrique' }, 'Monument', 'Porto')).toBe('Memorial statue in Porto. Dedicated to Infante Dom Henrique.');
+  });
+});
+
+describe('Commons categories and photos taken at the spot', () => {
+  it('reads categories from OSM and Wikidata', () => {
+    expect(commonsCategory({ wikimedia_commons: 'Category:Palácio da Bolsa no Porto' })).toBe('Palácio da Bolsa no Porto');
+    expect(commonsCategory({ wikimedia_commons: 'File:x.jpg' })).toBeUndefined();
+    expect(commonsCategoryUrl('A B')).toContain('gcmtitle=Category%3AA+B');
+    expect(parseWikidataCategories({ entities: { Q1: { claims: { P373: [{ mainsnak: { datavalue: { value: 'Torre de Belém' } } }] } }, Q2: {} } })).toEqual(new Map([['Q1', 'Torre de Belém']]));
+  });
+  it('picks a real photo from the category', () => {
+    const json = { query: { pages: [{ title: 'File:Logo.svg', imageinfo: [{ thumburl: 'https://c/l.png' }] }, { title: 'File:Bolsa 1.jpg', imageinfo: [{ thumburl: 'https://c/b.jpg', descriptionurl: 'https://c/pb' }] }] } };
+    expect(parseCommonsCategory(json)).toEqual({ url: 'https://c/b.jpg', page: 'https://c/pb', credit: 'Image via Wikimedia Commons' });
+  });
+  it('takes the closest photo within 40 m and labels it as taken near here', () => {
+    const at = { lat: 41.0, lng: -8.0 };
+    const json = { query: { pages: [
+      { title: 'File:Far.jpg', imageinfo: [{ thumburl: 'https://c/far.jpg' }], coordinates: [{ lat: 41.001, lon: -8.0 }] },
+      { title: 'File:Close.jpg', imageinfo: [{ thumburl: 'https://c/close.jpg' }], coordinates: [{ lat: 41.0001, lon: -8.0 }] },
+      { title: 'File:Closer map.jpg', imageinfo: [{ thumburl: 'https://c/m.jpg' }], coordinates: [{ lat: 41.0, lon: -8.0 }] },
+    ] } };
+    expect(parseCommonsNearby(json, at)).toEqual({ url: 'https://c/close.jpg', page: expect.any(String), credit: 'Photo taken near here · Wikimedia Commons' });
+    expect(parseCommonsNearby({ query: { pages: [json.query.pages[0]] } }, at)).toBeUndefined();
+  });
+  it('asks Overpass for known elements by id', () => {
+    expect(tagsByIdQuery(['node/1', 'way/2', 'node/3'])).toBe('[out:json][timeout:60];(node(id:1,3);way(id:2););out tags;');
+  });
+});
+
+describe('the illustration for places with no photo', () => {
+  it('is the same for a place every time and different between places', () => {
+    const a = seeded('osm:1'), b = seeded('osm:1'), c = seeded('osm:2');
+    expect([a(), a()]).toEqual([b(), b()]);
+    expect(seeded('osm:1')()).not.toBe(c());
+    expect(shade('#000000', 0.5)).toBe('#808080');
+    expect(shade('#ffffff', -1)).toBe('#000000');
+  });
+});
+
+describe('older saved and shipped places are upgraded on the device', () => {
+  it('re-reads OSM tags once, replaces the old filler line and fills Wikidata text', async () => {
+    await require('@react-native-async-storage/async-storage').clear();
+    resetPhotoSession();
+    const urls: string[] = [];
+    global.fetch = jest.fn(async (url: string) => {
+      urls.push(String(url));
+      const body = String(url).includes('interpreter')
+        ? { elements: [{ type: 'node', id: 5, tags: { amenity: 'cafe', name: 'Café Piolho', cuisine: 'portuguese', outdoor_seating: 'yes' } }, { type: 'way', id: 6, tags: { historic: 'castle', name: 'Castelo', wikidata: 'Q9' } }] }
+        : String(url).includes('wbgetentities') && String(url).includes('descriptions')
+          ? { entities: { Q9: { descriptions: { en: { value: 'medieval castle in Porto, Portugal' } } } } }
+          : {};
+      return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+    }) as never;
+    const old = (id: string, ref: string, name: string, cat: string) =>
+      ({ id, name, categories: [cat], tags: [], location: { lat: 41.15, lng: -8.61 }, neighborhoodId: 'n1', description: `X in Porto. Listed on OpenStreetMap; details not yet verified.`, source: { kind: 'osm-overpass', ref, verified: false } }) as unknown as Attraction;
+    const xs = [old('a', 'node/5', 'Café Piolho', 'food'), old('b', 'way/6', 'Castelo', 'history')];
+    const dest = { id: 'osm-up', center: { lat: 41.15, lng: -8.61 }, name: 'Porto' };
+    const areas = [{ properties: { id: 'n1', name: 'Cedofeita' } }] as never;
+    await withPhotos(dest, xs, areas);
+    await waitForPhotos('osm-up');
+    resetPhotoSession();
+    const [cafe, castle] = await withPhotos(dest, xs, areas);
+    expect(cafe).toMatchObject({ description: 'Portuguese café in Cedofeita, Porto. Outdoor seating.', descriptionSource: { kind: 'osm-facts' }, facts: ['Outdoor seating'] });
+    expect(castle).toMatchObject({ description: 'Medieval castle in Porto, Portugal.', descriptionSource: { kind: 'wikidata' }, wikidata: 'Q9' });
+    expect(urls.filter((u) => u.includes('interpreter'))).toHaveLength(1);
   });
 });
