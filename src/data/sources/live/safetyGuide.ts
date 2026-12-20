@@ -20,21 +20,44 @@ export function pickGuideTitles(titles: string[], cityName: string, maxDistricts
 }
 
 /**
+ * Pure: pages to fetch. The city's own guide and "City/District" sub-pages come
+ * first, then other nearby pages: many cities' districts have their own names
+ * (Chicago's "Loop", "Near West Side of Chicago"), which only the page text can
+ * tie to the city. `keepDistricts` drops the ones that turn out unrelated.
+ */
+export function candidateTitles(titles: string[], cityName: string, maxDistricts = 8): string[] {
+  const own = pickGuideTitles(titles, cityName, maxDistricts);
+  if (!own.length) return own;
+  const others = titles.filter((t) => !own.includes(t) && !t.includes('/'));
+  return [...own, ...others].slice(0, maxDistricts + 1);
+}
+
+const partOf = (text: string) => /\{\{\s*IsPartOf\s*\|\s*([^}|]+?)\s*[}|]/i.exec(text)?.[1].replace(/_/g, ' ');
+
+/** Pure: the city's page plus the pages Wikivoyage files under it (sub-pages, or `{{IsPartOf|City}}`). */
+export function keepDistricts<T extends { title: string; text: string }>(pages: T[], main: string): T[] {
+  const n = norm(main);
+  return pages.filter((p) => norm(p.title) === n || p.title.startsWith(`${main}/`) || norm(partOf(p.text) ?? '') === n);
+}
+
+/**
  * The city's guide, or undefined when Wikivoyage has no "Stay safe" text for it.
  * Throws when Wikivoyage can't be reached, so the caller can try again later.
  */
 export async function loadSafetyGuide(cityName: string, center: LatLng): Promise<SafetyGuide | undefined> {
   const near = parseGuidesNear(await fetchJson(guidesNearUrl(center), {}, 15_000));
-  let titles = pickGuideTitles(near, cityName);
+  let titles = candidateTitles(near, cityName);
   if (!titles.length) titles = [cityName]; // some city pages have no coordinates; try the plain title
-  const pages = parseWikitexts(await fetchJson(`${wikitextUrl(titles)}&redirects=1`, {}, 20_000));
+  const fetched = parseWikitexts(await fetchJson(`${wikitextUrl(titles)}&redirects=1`, {}, 25_000));
+  const main = fetched.find((p) => norm(p.title) === norm(titles[0]))?.title ?? titles[0];
+  const pages = keepDistricts(fetched, main);
   // Keep the city's own page first.
-  pages.sort((a, b) => Number(a.title.includes('/')) - Number(b.title.includes('/')));
+  pages.sort((a, b) => Number(a.title !== main) - Number(b.title !== main));
   if (!pages.length || /\{\{\s*(disamb|dab|disambiguation)\b/i.test(pages[0].text)) return undefined;
   const withText = pages.flatMap((p) => {
     const text = staySafeSection(p.text);
     return text ? [{ title: p.title, text }] : [];
   });
   if (!withText.length) return undefined;
-  return { pages: withText };
+  return { pages: withText, main };
 }

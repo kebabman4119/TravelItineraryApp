@@ -34,7 +34,7 @@ function inRing(lng: number, lat: number, ring: Position[]): boolean {
 
 /** Bounding box of an area's outer rings, worked out once per geometry object. */
 const boxes = new WeakMap<AreaGeometry, BBox>();
-function boxOf(geometry: AreaGeometry): BBox {
+export function boxOf(geometry: AreaGeometry): BBox {
   let b = boxes.get(geometry);
   if (!b) {
     let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;

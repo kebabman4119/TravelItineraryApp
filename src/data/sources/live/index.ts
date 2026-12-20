@@ -1,6 +1,6 @@
 /** Live "any city" sources: Nominatim search + Overpass/Wikipedia city data, saved on the device. */
 import type { AttractionSource, DestinationCatalog, NeighborhoodSource } from '../types';
-import { loadSavedCity, prepareLiveCity, savedLiveCities, startEnrichment } from './liveCity';
+import { loadSavedCity, prepareLiveCity, queueMissingParts, savedLiveCities, startEnrichment } from './liveCity';
 import { isChainName, isFoodOrDrink } from '../../../core/chains';
 import { isLikelyNotAPhoto } from '../../../core/describe';
 import type { Destination } from '../../../core/types';
@@ -23,6 +23,9 @@ async function bundleFor(id: string) {
   const entry = (await savedLiveCities()).find((e) => e.id === id);
   const saved = await loadSavedCity(id);
   if (saved) {
+    // Cities saved before a newer background part existed (e.g. the safety check) get it queued here too:
+    // reopening a city from "Your cities" doesn't go through prepareLiveCity.
+    if (entry) await queueMissingParts(saved, entry.city);
     // A city whose restaurants or neighborhoods didn't finish loading picks them up now.
     if (saved.pending?.length && entry) startEnrichment(entry.city);
     return saved;
