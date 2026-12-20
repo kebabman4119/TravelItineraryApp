@@ -1,7 +1,7 @@
 import { estimateLeg } from '../src/core/routing';
 import { buildItinerary } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
-import { applyStreetRoute, legsNeedingStreetRoutes, streetKey, type StreetLeg } from '../src/core/streetRoutes';
+import { applyRoadRoute, applyStreetRoute, legsNeedingStreetRoutes, roadKey, streetKey, TAXI, type StreetLeg } from '../src/core/streetRoutes';
 import { itineraryMapData } from '../src/core/mapHtml';
 import type { Attraction, AreaGeometry, LatLng, NeighborhoodFeature, TripSettings } from '../src/core/types';
 import { fetchStreetRoute, STREET_RETRY, parseOsrmRoute, routeUrl, thin } from '../src/services/streetRoutes';
@@ -52,7 +52,7 @@ describe('OSRM client', () => {
     global.fetch = jest.fn(async () => reply({ code: 'Ok', routes: [{ distance: 100, duration: 120, geometry: { coordinates: [[0, 0], [0, 0.001]] } }] })) as jest.Mock;
     expect((await fetchStreetRoute([A, B])).durationMinutes).toBe(2);
     global.fetch = jest.fn(async () => reply({ code: 'NoRoute' })) as jest.Mock;
-    await expect(fetchStreetRoute([A, B])).rejects.toThrow(/no walking route found \(NoRoute\)/);
+    await expect(fetchStreetRoute([A, B])).rejects.toThrow(/no route found \(NoRoute\)/);
   });
 });
 
@@ -98,9 +98,45 @@ describe('laying a street route over an estimate', () => {
     const e1 = estimateLeg('a', A, 'b', B, opts);
     const e2 = estimateLeg('b', B, 'c', { lat: 0, lng: 0.02 }, opts);
     const have = new Map([[streetKey(e2.points!), street()]]);
-    const need = legsNeedingStreetRoutes([e1, e1, e2, { ...e1, mode: 'transit' }], have);
+    const need = legsNeedingStreetRoutes([e1, e1, e2], have);
     expect(need.map((n) => n.key)).toEqual([streetKey(e1.points!)]);
+    expect(need[0].profile).toBe('foot');
     expect(legsNeedingStreetRoutes([applyStreetRoute(e1, street(), [], [])], new Map())).toEqual([]);
+  });
+});
+
+describe('taxi legs on real roads', () => {
+  const ride = { ...estimateLeg('a', A, 'b', B, opts), mode: 'transit' as const };
+
+  it('asks for a car route between the two ends of rides with no real line', () => {
+    const need = legsNeedingStreetRoutes([ride, ride], new Map());
+    expect(need).toEqual([{ key: roadKey(ride.points!), points: [A, B], profile: 'car' }]);
+    expect(roadKey(ride.points!)).not.toBe(streetKey(ride.points!));
+    // A ride on a real line, or one already on the road, needs nothing.
+    const real = { ...ride, ride: {} as never };
+    expect(legsNeedingStreetRoutes([real, applyRoadRoute(ride, street(), [], [])], new Map())).toEqual([]);
+  });
+
+  it('follows the road, with traffic and a few minutes to get a taxi', () => {
+    const out = applyRoadRoute(ride, street({ durationMinutes: 10, distanceMeters: 2500 }), [], []);
+    expect(out).toMatchObject({ provider: 'osrm', mode: 'transit', distanceMeters: 2500 });
+    expect(out.durationMinutes).toBe(Math.ceil(10 * TAXI.trafficFactor + TAXI.pickupMinutes));
+    expect(out.geometry).toHaveLength(4);
+    const map = itineraryMapData(
+      { settings: {} as TripSettings, stops: [{ attractionId: 'b', legIn: { ...out, toId: 'b' } }] } as never,
+      new Map([['b', { id: 'b', name: 'B', location: B } as Attraction]]),
+      [],
+    );
+    expect(map.legs[0]).toMatchObject({ mode: 'taxi', road: true });
+    expect(map.legs[0].path).toHaveLength(4);
+  });
+
+  it('does not drive through a flagged area, and leaves walks and real rides alone', () => {
+    const crossed = applyRoadRoute(ride, street(), [box(0.003, 0.001, 0.005, 0.003)], []);
+    expect(crossed.provider).toBe('estimate');
+    expect(crossed.note).toMatch(/flagged area/);
+    const walk = estimateLeg('a', A, 'b', B, opts);
+    expect(applyRoadRoute(walk, street(), [], [])).toBe(walk);
   });
 });
 

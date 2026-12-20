@@ -1,5 +1,6 @@
 /**
- * Fetches street walking routes for the plan's walking legs in the background
+ * Fetches street walking routes for the plan's walking legs (and road routes for
+ * taxi legs) in the background
  * (3 at a time), then hands them to the trip state, which re-times the day.
  * Fails soft: if the routing server can't be reached, the plan keeps its
  * straight-line estimates and says so.
@@ -71,7 +72,7 @@ export function useStreetRoutes(
     const worker = async () => {
       for (let n = queue.shift(); n; n = queue.shift()) {
         try {
-          batch.push([n.key, await fetchStreetRoute(n.points)]);
+          batch.push([n.key, await fetchStreetRoute(n.points, n.profile === 'car' ? config.osrmCarBaseUrl : config.osrmBaseUrl)]);
         } catch (e) {
           failed.current.set(n.key, (e as Error).message);
         } finally {

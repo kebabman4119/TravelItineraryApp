@@ -22,7 +22,7 @@ import { endPointOf } from './endPoint';
 import { pointInArea } from './geo';
 import { openIntervals, type Interval } from './hours';
 import { estimateLeg, type RouteOptions } from './routing';
-import { applyStreetRoute, streetKey, type StreetLeg } from './streetRoutes';
+import { applyRoadRoute, applyStreetRoute, roadKey, streetKey, type StreetLeg } from './streetRoutes';
 import { applyTransitRide, transitKey } from './transitRides';
 import { DUSK_MINUTES, eligibleForTrip, scoreAttraction, scoreContextFrom, walkingKm } from './scoring';
 import { effectiveEndMinutes, fromMinutes, toMinutes } from './time';
@@ -159,6 +159,8 @@ export function buildItinerary(input: PlanInput): Itinerary {
       if (input.streetLegs?.size && l.points) l = applyStreetRoute(l, input.streetLegs.get(streetKey(l.points)), opts.avoid, neighborhoods);
       if (input.transitRides?.size && l.mode === 'transit' && l.points)
         l = applyTransitRide(l, input.transitRides.get(transitKey(l.points[0], l.points[l.points.length - 1])), opts.avoid, neighborhoods);
+      if (input.streetLegs?.size && l.mode !== 'walk' && !l.ride && l.points)
+        l = applyRoadRoute(l, input.streetLegs.get(roadKey(l.points)), opts.avoid, neighborhoods);
       legCache.set(key, l);
     }
     return l;

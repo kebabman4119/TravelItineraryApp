@@ -723,6 +723,10 @@ function MapsTransitLink({ leg, live }: { leg: RouteLeg; live: boolean }) {
 
 /** What a transit leg without a real ride says about itself. */
 function estimateLine(leg: RouteLeg, lookup: RideLookup | undefined): string {
+  if (leg.provider === 'osrm') {
+    const why = lookup === 'loading' ? 'Still looking for a transit line nearby. ' : lookup === 'failed' ? "Couldn't reach transit data. " : '';
+    return `${why}By road, with a few minutes to get a taxi and city traffic added. Google Maps below has transit options.`;
+  }
   if (lookup === 'loading') return 'Looking up lines and stops nearby…';
   if (lookup === 'failed') return "Couldn't reach transit data, so this time is a rough estimate. Google Maps below has the real route.";
   if (leg.note) return leg.note;
@@ -809,7 +813,7 @@ function Leg({
             <View style={styles.rideHead}>
               <Icon name="car-taxi-front" size={16} color={colors.muted} />
               <Text style={[styles.rideTitle, { flex: 1 }]}>
-              Transit or taxi · about {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
+              {leg.provider === 'osrm' ? 'Taxi' : 'Transit or taxi'} · about {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
               </Text>
             </View>
             <Text style={styles.legSub}>{estimateLine(leg, key ? lookup?.get(key) : undefined)}</Text>
