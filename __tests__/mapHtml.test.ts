@@ -1,4 +1,4 @@
-import { buildMapHtml, CAUTION_COLORS, itineraryMapData, MAPLIBRE_JS, MAP_MESSAGE_TYPE, MAP_READY_TYPE } from '../src/core/mapHtml';
+import { buildMapHtml, CAUTION_COLORS, RIDE_COLOR, TAXI_COLOR, WALK_COLOR, itineraryMapData, MAPLIBRE_JS, MAP_MESSAGE_TYPE, MAP_READY_TYPE } from '../src/core/mapHtml';
 import { buildItinerary } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
 import type { TripSettings } from '../src/core/types';
@@ -113,6 +113,17 @@ describe('buildMapHtml', () => {
     expect(html).toContain('Offline map');
     expect(html).toContain('window.__setData');
     expect(html).toContain(JSON.stringify(MAP_MESSAGE_TYPE));
+  });
+
+  it('has a map key that tells walk, bus/train, taxi and estimates apart, separate from area caution', () => {
+    const html = buildMapHtml(itineraryMapData(makePlan(), byId, neighborhoods.features), 'https://t/{z}/{x}/{y}.png');
+    for (const k of ['walk', 'transit', 'taxi', 'est']) expect(html).toContain(`data-k="${k}"`);
+    for (const label of ['Walk', 'Bus / train', 'Taxi', 'Rough estimate', 'Area caution']) expect(html).toContain(label);
+    expect(html).toContain(TAXI_COLOR);
+    expect(html).toContain(RIDE_COLOR);
+    expect(html).toContain(WALK_COLOR);
+    expect(new Set([TAXI_COLOR, RIDE_COLOR, WALK_COLOR, ...Object.values(CAUTION_COLORS)]).size).toBe(7);
+    expect(html).toContain('updateKey(DATA)');
   });
 
   it('says where each area\'s caution level comes from, and never calls unchecked areas sample data', () => {
