@@ -341,6 +341,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
       pinnedIds,
       removedIds,
       manualOrder,
+      country: data.destination.country,
     };
     const first = buildItinerary(input);
     if ((streetLegs.size || transitRides.size) && first.stops.length) {

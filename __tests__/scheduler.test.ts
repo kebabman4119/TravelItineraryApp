@@ -237,11 +237,12 @@ describe('hard deadline', () => {
   });
 });
 
-describe('meal stop', () => {
+describe('meal stops at mealtimes', () => {
   const sights = Array.from({ length: 8 }, (_, i) => place(`s${i}`, (i + 1) * 0.002, { visitMinutes: { typical: 40, min: 20, max: 60 } }));
   const cafe = place('cafe', 0.008, { lat: 0.001, cat: 'food', mealStop: true });
+  const meals = (it: ReturnType<typeof plan>) => it.stops.filter((s) => s.meal).map((s) => [s.meal, s.start]);
 
-  it('adds a suggested meal near the middle of a window over 4 hours', () => {
+  it('adds a suggested lunch at lunchtime when the day covers it', () => {
     const it = plan({
       attractions: [...sights, cafe],
       settings: settings({ startTime: '10:00', endTime: '16:00' }),
@@ -249,8 +250,11 @@ describe('meal stop', () => {
     });
     const meal = it.stops.find((s) => s.isMealStop);
     expect(meal?.attractionId).toBe(cafe.id);
+    expect(meal?.meal).toBe('lunch');
     expect(meal?.suggested).toBe(true);
-    expect(Math.abs(toMinutes(meal!.start) - toMinutes('13:00'))).toBeLessThanOrEqual(90);
+    expect(toMinutes(meal!.start)).toBeGreaterThanOrEqual(toMinutes('12:00'));
+    expect(toMinutes(meal!.start)).toBeLessThanOrEqual(toMinutes('14:00'));
+    expectConsistentTimes(it.stops);
   });
 
   it('uses a liked meal place when there is one', () => {
@@ -264,9 +268,83 @@ describe('meal stop', () => {
     expect(meal.suggested).toBe(false);
   });
 
-  it('skips the meal for windows of 4 hours or less', () => {
-    const it = plan({ attractions: [...sights, cafe], profile: profileFrom(sights.map((a) => [a, 'like'])) });
+  it('plans lunch even in a short day that spans lunchtime', () => {
+    const it = plan({
+      attractions: [...sights, cafe],
+      settings: settings({ startTime: '11:30', endTime: '14:00' }),
+      profile: profileFrom(sights.map((a) => [a, 'like'])),
+    });
+    expect(meals(it).map(([k]) => k)).toEqual(['lunch']);
+  });
+
+  it('skips meals when the day misses mealtimes', () => {
+    const it = plan({
+      attractions: [...sights, cafe],
+      settings: settings({ startTime: '14:30', endTime: '18:00' }),
+      profile: profileFrom(sights.map((a) => [a, 'like'])),
+    });
     expect(it.stops.some((s) => s.isMealStop)).toBe(false);
+    expect(it.warnings.map((w) => w.code)).not.toContain('no-meal-stop');
+  });
+
+  it('plans breakfast, lunch and dinner for a full day, each at a different place, breakfast at a café', () => {
+    const food = [
+      place('bistro', 0.006, { lat: 0.001, cat: 'food', mealStop: true, tags: ['restaurant'], visitMinutes: { typical: 60, min: 40, max: 90 } }),
+      place('trattoria', 0.01, { lat: 0.001, cat: 'food', mealStop: true, tags: ['restaurant'], visitMinutes: { typical: 60, min: 40, max: 90 } }),
+      place('coffee', 0.012, { lat: 0.001, cat: 'food', mealStop: true, tags: ['cafe'], visitMinutes: { typical: 30, min: 15, max: 60 } }),
+    ];
+    const it = plan({
+      attractions: [...sights, ...food],
+      settings: settings({ startTime: '08:00', endTime: '21:00' }),
+      profile: profileFrom(sights.map((a) => [a, 'like'])),
+    });
+    const m = it.stops.filter((s) => s.meal);
+    expect(m.map((s) => s.meal)).toEqual(['breakfast', 'lunch', 'dinner']);
+    expect(new Set(m.map((s) => s.attractionId)).size).toBe(3);
+    expect(m[0].attractionId).toBe('t:coffee');
+    expectConsistentTimes(it.stops);
+  });
+
+  it('follows local customs: late lunch and dinner in Spain', () => {
+    const resto = place('resto', 0.008, { lat: 0.001, cat: 'food', mealStop: true });
+    const resto2 = place('resto2', 0.004, { lat: 0.001, cat: 'food', mealStop: true });
+    const day = { attractions: [...sights, resto, resto2], profile: profileFrom(sights.map((a) => [a, 'like'])) };
+    const spain = plan({ ...day, settings: settings({ startTime: '11:00', endTime: '23:30' }), country: 'Spain' });
+    const [lunch, dinner] = spain.stops.filter((s) => s.meal);
+    expect(lunch.meal).toBe('lunch');
+    expect(toMinutes(lunch.start)).toBeGreaterThanOrEqual(toMinutes('14:00'));
+    expect(dinner.meal).toBe('dinner');
+    expect(toMinutes(dinner.start)).toBeGreaterThanOrEqual(toMinutes('21:00'));
+
+    const us = plan({ ...day, settings: settings({ startTime: '11:00', endTime: '23:30' }), country: 'United States' });
+    const usDinner = us.stops.find((s) => s.meal === 'dinner')!;
+    expect(toMinutes(usDinner.start)).toBeLessThanOrEqual(toMinutes('20:00'));
+  });
+
+  it("doesn't pick a place for dinner that is closed at dinnertime", () => {
+    const daytime = place('daytime', 0.004, { lat: 0.001, cat: 'food', mealStop: true, hours: { weekly: { tue: [{ open: '08:00', close: '17:00' }] } } });
+    const it = plan({
+      attractions: [...sights, daytime],
+      settings: settings({ startTime: '15:00', endTime: '21:00' }),
+      profile: profileFrom(sights.map((a) => [a, 'like'])),
+    });
+    expect(it.stops.some((s) => s.meal === 'dinner')).toBe(false);
+    expect(it.warnings.find((w) => w.code === 'no-meal-stop')?.message).toMatch(/dinner/);
+  });
+
+  it('keeps the meal on time when the user reorders the day', () => {
+    const first = plan({
+      attractions: [...sights, cafe],
+      settings: settings({ startTime: '10:00', endTime: '16:00' }),
+      profile: profileFrom(sights.map((a) => [a, 'like'])),
+    });
+    const again = plan({
+      attractions: [...sights, cafe],
+      settings: settings({ startTime: '10:00', endTime: '16:00' }),
+      profile: profileFrom(sights.map((a) => [a, 'like'])),
+      manualOrder: first.stops.map((s) => s.attractionId),
+    });
+    expect(meals(again)).toEqual(meals(first));
   });
 });
 
