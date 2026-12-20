@@ -26,6 +26,7 @@ import { Centered, ChipButton, Notice, Screen, SectionTitle, Toast, focusRing, t
 import { endPointOf } from '../src/core/endPoint';
 import { directionsUrl, googleMapsLinks } from '../src/core/googleMaps';
 import { liveStatus } from '../src/core/live';
+import { MEAL_LABEL } from '../src/core/meals';
 import { placeCheck, type PlaceCheck } from '../src/core/placeCheck';
 import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
@@ -275,13 +276,19 @@ export default function Plan() {
                       )}
                     </View>
                     <View style={styles.stopBody}>
+                      {st.meal ? (
+                        <View style={styles.mealRow}>
+                          <Icon name="utensils" size={12} color={colors.primary} />
+                          <Text style={styles.mealTag}>{MEAL_LABEL[st.meal].toUpperCase()}</Text>
+                        </View>
+                      ) : null}
                       <Text style={styles.stopName}>
                         {st.mustDo ? '★ ' : ''}
                         {a.name}
                         {isCurrent ? <Text style={styles.nowTag}>  NOW</Text> : null}
                       </Text>
                       <Text style={styles.stopMeta}>
-                        {st.waitMinutes > 0 ? `Opens ${st.start} · ` : ''}
+                        {st.waitMinutes > 0 ? `${st.meal ? `${MEAL_LABEL[st.meal]} at` : 'Opens'} ${st.start} · ` : ''}
                         {formatDuration(st.visitMinutes)} · leave {st.depart}
                       </Text>
                       {flag ? (
@@ -312,10 +319,14 @@ export default function Plan() {
                   {isOpen ? (
                     <View style={styles.stopMore}>
                       <Text style={styles.stopMeta}>
-                        {st.waitMinutes > 0 ? `Wait ${formatDuration(st.waitMinutes)} (opens ${st.start}). ` : ''}
+                        {st.waitMinutes > 0
+                          ? st.meal
+                            ? `${formatDuration(st.waitMinutes)} free before ${MEAL_LABEL[st.meal].toLowerCase()} at ${st.start}. `
+                            : `Wait ${formatDuration(st.waitMinutes)} (opens ${st.start}). `
+                          : ''}
                         Stay {formatDuration(st.visitMinutes)}
                         {st.spareMinutes ? ` + ${st.spareMinutes} min to spare` : ''}, leave {st.depart}.
-                        {st.isMealStop ? ' Meal stop.' : ''}
+                        {st.meal ? ` ${MEAL_LABEL[st.meal]} stop, at the usual local time.` : st.isMealStop ? ' Meal stop.' : ''}
                         {st.suggested ? ' Suggested by the app.' : ''}
                       </Text>
                       {area ? <CautionBadge neighborhood={area} compact /> : null}
@@ -988,6 +999,8 @@ const styles = StyleSheet.create({
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
   current: { backgroundColor: colors.selectedBg, borderRadius: radius.lg, marginLeft: -8, paddingLeft: 8, paddingRight: 8 },
+  mealRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 1 },
+  mealTag: { fontSize: 11, fontFamily: fonts.bold, color: colors.primary, letterSpacing: 0.6 },
   nowTag: { fontSize: 11, fontFamily: fonts.bold, color: colors.primary, letterSpacing: 0.6 },
   gmRow: { marginTop: 8 },
   gmBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.mapsBlue, borderRadius: radius.md, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, marginBottom: 6, alignSelf: 'flex-start' },

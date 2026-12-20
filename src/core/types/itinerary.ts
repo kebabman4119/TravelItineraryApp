@@ -92,6 +92,8 @@ export interface ItineraryStop {
   legIn: RouteLeg;
   mustDo: boolean;
   isMealStop: boolean;
+  /** Which meal this stop is, at local meal times (see core/meals.ts). */
+  meal?: 'breakfast' | 'lunch' | 'dinner';
   /** Added by the planner (e.g. a meal stop), not from the user's likes. */
   suggested: boolean;
 }

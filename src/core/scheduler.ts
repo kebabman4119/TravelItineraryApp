@@ -1,8 +1,9 @@
 /**
  * Itinerary generator. Pure and deterministic.
  *
- * Priority: must-dos (super likes) first, then a meal stop if the window is
- * longer than 4 hours, then places the user swapped in, then the other likes
+ * Priority: must-dos (super likes) first, then a food stop for each meal
+ * time the day covers (breakfast, lunch, dinner at the local times, see
+ * meals.ts), then places the user swapped in, then the other likes
  * by score. Each candidate is added only if the whole plan still works
  * (opening hours, end time or deadline minus buffer, a safe route). Anything
  * liked that can't be added goes on the "didn't fit" list with a reason:
@@ -11,16 +12,18 @@
  * Ordering looks at all the stops at once, including the walk back at the
  * end (to the start point for a round trip, or the deadline's return point).
  * The cost is travel time + waiting + penalties (closed on arrival, running
- * late, meal far from midday of the window). Small days (up to
+ * late, a meal outside its usual hours). Small days (up to
  * SCHEDULER.exactOrderMaxStops stops, which is most days) are solved exactly
  * by branch and bound over every order. Bigger days start from nearest
  * neighbor and improve with 2-opt (reverse a stretch) and Or-opt (move a run
  * of 1-3 stops elsewhere) until neither helps. Walks through neighborhoods
  * tagged interesting count a little cheaper, so routes lean through them.
  */
+import { isChainName } from './chains';
 import { endPointOf } from './endPoint';
 import { pointInArea } from './geo';
 import { openIntervals, type Interval } from './hours';
+import { MEAL_LABEL, mealTimesFor, mealsInWindow, mealWindowText, type MealWindow } from './meals';
 import { estimateLeg, type RouteOptions } from './routing';
 import { applyRoadRoute, applyStreetRoute, roadKey, streetKey, taxiIsMuchFaster, type StreetLeg } from './streetRoutes';
 import { applyTransitRide, segmentHead, transitKey } from './transitRides';
@@ -42,10 +45,10 @@ import type {
 } from './types';
 
 export const SCHEDULER = {
-  /** Windows longer than this get a meal stop. */
-  mealIfWindowOverMin: 240,
-  /** The meal should start within this many minutes of the window's midpoint. */
-  mealToleranceMin: 90,
+  /** Cost per minute a meal starts outside its usual window (e.g. lunch at 3:30 pm). */
+  mealOffTimePenalty: 4,
+  /** A meal starting more than this many minutes outside its window doesn't count as that meal. */
+  mealOffTimeMaxMin: 30,
   /** Meal stops are capped at this length. */
   mealMaxMin: 60,
   /** Warn when the deadline leaves less slack than this. */
@@ -57,7 +60,7 @@ export const SCHEDULER = {
   exactOrderMaxNodes: 60_000,
   /** Legs through neighborhoods tagged interesting count as this fraction of their minutes when ordering. */
   interestingLegDiscount: 0.85,
-  /** How many meal options to try before giving up. */
+  /** How many meal options to try per meal before giving up. */
   mealCandidatesToTry: 6,
   /**
    * Spare minutes kept after each stop (except the last) for queues, a coffee,
@@ -91,8 +94,16 @@ export interface PlanInput {
   streetLegs?: ReadonlyMap<string, StreetLeg>;
   /** Real transit rides by transitKey (null: looked, no direct line). They replace the estimate for that ride. */
   transitRides?: ReadonlyMap<string, TransitRide | null>;
+  /** The destination's country, for local meal times (late dinners in Spain). */
+  country?: string;
   now?: Date;
 }
+
+/** Meal stops in a plan: place id -> the meal it is. */
+type MealMap = ReadonlyMap<string, MealWindow>;
+const NO_MEALS: MealMap = new Map();
+/** Minutes a meal starting at `start` is outside its usual window. */
+const offTime = (m: MealWindow, start: number) => Math.max(0, m.start - start, start - m.end);
 
 const START = '__start__';
 const RETURN = '__return__';
@@ -115,8 +126,6 @@ export function buildItinerary(input: PlanInput): Itinerary {
   const statusById = new Map(neighborhoods.map((f) => [f.properties.id, f.properties]));
   const windowStart = toMinutes(s.startTime);
   const windowEnd = effectiveEndMinutes(s);
-  const windowLen = windowEnd - windowStart;
-  const mid = windowStart + windowLen / 2;
   const ctx = scoreContextFrom(s, !!input.rainExpected);
   const score = (a: Attraction) => scoreAttraction(profile, a, ctx).total;
 
@@ -189,7 +198,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
       : l.durationMinutes;
 
   // --- Simulation of one ordered plan -------------------------------------
-  const simulate = (order: string[], mealId?: string): SimResult => {
+  const simulate = (order: string[], meals: MealMap = NO_MEALS): SimResult => {
     let t = windowStart;
     let prev = START;
     let hard = 0;
@@ -210,19 +219,21 @@ export function buildItinerary(input: PlanInput): Itinerary {
       }
       travel += legCost(l);
       const arrive = t + l.durationMinutes;
-      const isMeal = id === mealId;
-      const visit = isMeal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
+      const meal = meals.get(id);
+      const visit = meal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
 
-      let start = arrive;
-      const iv = intervalsOf(a).find((i) => Math.max(arrive, i.start) + visit <= i.end);
-      if (iv) start = Math.max(arrive, iv.start);
+      // Early for a meal: free time until people eat here (lunch isn't at 11).
+      const earliest = meal ? Math.max(arrive, meal.start) : arrive;
+      let start = earliest;
+      const iv = intervalsOf(a).find((i) => Math.max(earliest, i.start) + visit <= i.end);
+      if (iv) start = Math.max(earliest, iv.start);
       else {
         hard += 1; // closed on arrival and no later slot today
         noSlot.add(id);
       }
       waiting += start - arrive;
 
-      if (isMeal) soft += Math.max(0, Math.abs(start - mid) - SCHEDULER.mealToleranceMin) * 3;
+      if (meal) soft += offTime(meal, start) * SCHEDULER.mealOffTimePenalty;
 
       const spare = i < order.length - 1 ? breather : 0;
       const depart = start + visit + spare;
@@ -236,7 +247,8 @@ export function buildItinerary(input: PlanInput): Itinerary {
         spareMinutes: spare,
         legIn: l,
         mustDo: mustSet.has(id),
-        isMealStop: isMeal,
+        isMealStop: !!meal,
+        ...(meal ? { meal: meal.kind } : {}),
         suggested: !likedSet.has(id),
       });
       t = depart;
@@ -271,7 +283,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
   let stepT = 0;
   /** Hard problems (blocked walk, closed) the last `step` added. */
   let stepHard = 0;
-  const step = (prev: string, t: number, id: string, mealId: string | undefined): number => {
+  const step = (prev: string, t: number, id: string, meals: MealMap): number => {
     // Spare minutes are kept after every stop but the last, so add the
     // previous stop's spare only once we know another stop follows.
     if (prev !== START) t += breather;
@@ -284,14 +296,15 @@ export function buildItinerary(input: PlanInput): Itinerary {
       stepHard += 1;
     }
     const arrive = t + l.durationMinutes;
-    const isMeal = id === mealId;
-    const visit = isMeal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
-    let start = arrive;
+    const meal = meals.get(id);
+    const visit = meal ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
+    const earliest = meal ? Math.max(arrive, meal.start) : arrive;
+    let start = earliest;
     const ivs = intervalsOf(a);
     let found = false;
     for (let k = 0; k < ivs.length; k++) {
-      if (Math.max(arrive, ivs[k].start) + visit <= ivs[k].end) {
-        start = Math.max(arrive, ivs[k].start);
+      if (Math.max(earliest, ivs[k].start) + visit <= ivs[k].end) {
+        start = Math.max(earliest, ivs[k].start);
         found = true;
         break;
       }
@@ -301,7 +314,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
       stepHard += 1;
     }
     c += (start - arrive) * 0.5;
-    if (isMeal) c += Math.max(0, Math.abs(start - mid) - SCHEDULER.mealToleranceMin) * 3;
+    if (meal) c += offTime(meal, start) * SCHEDULER.mealOffTimePenalty;
     stepT = start + visit;
     return c;
   };
@@ -326,12 +339,12 @@ export function buildItinerary(input: PlanInput): Itinerary {
     }
     return c;
   };
-  const costOf = (order: readonly string[], mealId: string | undefined): number => {
+  const costOf = (order: readonly string[], meals: MealMap): number => {
     let t = windowStart;
     let prev = START;
     let c = 0;
     for (let k = 0; k < order.length; k++) {
-      c += step(prev, t, order[k], mealId);
+      c += step(prev, t, order[k], meals);
       t = stepT;
       prev = order[k];
     }
@@ -361,16 +374,16 @@ export function buildItinerary(input: PlanInput): Itinerary {
   };
 
   /** 2-opt (reverse a stretch) and, with orOpt, Or-opt (move a run of 1-3 stops, either way round) until neither helps. */
-  const localSearch = (start: string[], mealId: string | undefined, orOpt = true): { order: string[]; cost: number } => {
+  const localSearch = (start: string[], meals: MealMap, orOpt = true): { order: string[]; cost: number } => {
     let best = start;
-    let bestCost = costOf(best, mealId);
+    let bestCost = costOf(best, meals);
     const n = best.length;
     for (let pass = 0; pass < SCHEDULER.maxTwoOptPasses; pass++) {
       let improved = false;
       for (let i = 0; i < n - 1; i++) {
         for (let j = i + 1; j < n; j++) {
           const cand = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
-          const c = costOf(cand, mealId);
+          const c = costOf(cand, meals);
           if (c < bestCost - 1e-9) [best, bestCost, improved] = [cand, c, true];
         }
       }
@@ -382,7 +395,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
             if (k === i) continue;
             for (const piece of len > 1 ? [seg, [...seg].reverse()] : [seg]) {
               const cand = [...rest.slice(0, k), ...piece, ...rest.slice(k)];
-              const c = costOf(cand, mealId);
+              const c = costOf(cand, meals);
               if (c < bestCost - 1e-9) [best, bestCost, improved] = [cand, c, true];
             }
           }
@@ -401,10 +414,10 @@ export function buildItinerary(input: PlanInput): Itinerary {
    * late), the only question is whether any order works, so prefixes with a
    * problem are dropped straight away.
    */
-  const exactOrder = (ids: string[], mealId: string | undefined, seed: { order: string[]; cost: number }) => {
+  const exactOrder = (ids: string[], meals: MealMap, seed: { order: string[]; cost: number }) => {
     let best = seed.order;
     let bestCost = seed.cost;
-    let feasibleOnly = seed.cost >= 1000 && simulate(seed.order, mealId).hardViolations > 0;
+    let feasibleOnly = seed.cost >= 1000 && simulate(seed.order, meals).hardViolations > 0;
     const n = ids.length;
     const sorted = [...ids].sort();
     const used = new Array<boolean>(n).fill(false);
@@ -430,7 +443,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
         }
       }
       const a = byId.get(to)!;
-      minInTime[k] += to === mealId ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
+      minInTime[k] += meals.has(to) ? Math.min(a.visitMinutes.typical, SCHEDULER.mealMaxMin) : a.visitMinutes.typical;
     }
     let minBack = 0;
     let minBackTime = 0;
@@ -460,7 +473,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
       for (let k = 0; k < n; k++) {
         if (used[k]) continue;
         const id = sorted[k];
-        const c2 = c + step(prev, t, id, mealId);
+        const c2 = c + step(prev, t, id, meals);
         const t2 = stepT;
         // The day can't end before t2 plus the least time the rest needs.
         const rest = toCome - minIn[k];
@@ -484,21 +497,21 @@ export function buildItinerary(input: PlanInput): Itinerary {
     return best;
   };
 
-  const orderUncached = (ids: string[], mealId?: string): SimResult => {
-    if (!ids.length) return simulate([], mealId);
+  const orderUncached = (ids: string[], meals: MealMap): SimResult => {
+    if (!ids.length) return simulate([], meals);
     const exact = ids.length <= SCHEDULER.exactOrderMaxStops;
     // The exact search only needs a decent first answer to prune with, so 2-opt is enough there.
-    const local = localSearch(nearestNeighbor(ids), mealId, !exact);
-    const best = exact ? exactOrder(ids, mealId, local) : local.order;
-    return simulate(best, mealId);
+    const local = localSearch(nearestNeighbor(ids), meals, !exact);
+    const best = exact ? exactOrder(ids, meals, local) : local.order;
+    return simulate(best, meals);
   };
   // The same set of stops always orders the same way, so remember the answers
   // (adding a place that doesn't fit asks twice: once to try, once for the reason).
   const orderCache = new Map<string, SimResult>();
-  const order = (ids: string[], mealId?: string): SimResult => {
-    const key = `${mealId ?? ''}|${ids.join('|')}`;
+  const order = (ids: string[], meals: MealMap = NO_MEALS): SimResult => {
+    const key = `${[...meals].map(([id, m]) => `${m.kind}=${id}`).join(',')}|${ids.join('|')}`;
     let r = orderCache.get(key);
-    if (!r) orderCache.set(key, (r = orderUncached(ids, mealId)));
+    if (!r) orderCache.set(key, (r = orderUncached(ids, meals)));
     return r;
   };
 
@@ -521,7 +534,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
 
   const didNotFit: DidNotFit[] = [];
   let selected: string[] = [];
-  let mealId: string | undefined;
+  let meals = new Map<string, MealWindow>();
   const warnings: ItineraryWarning[] = [];
   // Use the attraction's neighborhood id, or find the polygon it sits in (live sources won't set the id).
   const statusOf = (a: Attraction) =>
@@ -554,11 +567,34 @@ export function buildItinerary(input: PlanInput): Itinerary {
 
   let current = order([]);
 
-  const tryAdd = (id: string, asMeal = false): boolean => {
-    const trial = order([...selected, id], asMeal ? id : mealId);
-    if (trial.hardViolations === 0) {
+  // --- Meals -----------------------------------------------------------------
+  // Each meal time the day covers (local customs, see meals.ts) gets a food stop.
+  const mealWindows = mealsInWindow(windowStart, windowEnd, mealTimesFor(input.country));
+  const withMeal = (id: string, m: MealWindow) => new Map([...meals, [id, m]]);
+  /** Every meal in the plan starts close enough to its usual hours. */
+  const mealsOnTime = (r: SimResult, ms: MealMap) =>
+    r.stops.every((st) => {
+      const m = ms.get(st.attractionId);
+      return !m || offTime(m, toMinutes(st.start)) <= SCHEDULER.mealOffTimeMaxMin;
+    });
+  /** Open for at least half an hour starting some time in the meal's window. */
+  const servesMeal = (a: Attraction, m: MealWindow) =>
+    intervalsOf(a).some((i) => i.start <= m.end && i.end - Math.max(i.start, m.start) >= 30);
+  /** Cafés and bakeries for breakfast. */
+  const breakfastish = (a: Attraction) => a.tags.some((t) => /^(cafe|coffee_shop|bakery|breakfast|brunch|pastry|pastelaria)$/.test(t));
+  const mealWarning = (m: MealWindow, fits: boolean) =>
+    warnings.push({
+      code: 'no-meal-stop',
+      message: `No ${MEAL_LABEL[m.kind].toLowerCase()} stop ${fits ? 'fits' : 'in'} your plan (usually ${mealWindowText(m)} here). Consider a snack along the way.`,
+    });
+
+  const tryAdd = (id: string, meal?: MealWindow): boolean => {
+    const ms = meal ? withMeal(id, meal) : meals;
+    const trial = order([...selected, id], ms);
+    // A new stop may not push a meal out of its hours: food comes first at mealtimes.
+    if (trial.hardViolations === 0 && (mealsOnTime(trial, ms) || !mealsOnTime(current, meals))) {
       selected = trial.stops.map((st) => st.attractionId);
-      if (asMeal) mealId = id;
+      meals = ms;
       current = trial;
       return true;
     }
@@ -566,7 +602,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
   };
   const addOrReject = (id: string) => {
     if (!tryAdd(id)) {
-      const probe = order([...selected, id], mealId);
+      const probe = order([...selected, id], meals);
       reject(id, probe.blocked.has(id) ? 'no-safe-route' : 'not-enough-time');
     }
   };
@@ -578,15 +614,26 @@ export function buildItinerary(input: PlanInput): Itinerary {
     });
   }
 
-  const needMeal = windowLen > SCHEDULER.mealIfWindowOverMin;
-
   if (input.manualOrder) {
     // ---- The user's own order ------------------------------------------------
     let seq = input.manualOrder.filter((id) => byId.has(id) && usable(id));
     seq = seq.filter((id, i) => seq.indexOf(id) === i);
     // A planner-suggested meal the user kept still counts as a pick.
     for (const id of seq) likedSet.add(id);
-    if (needMeal) mealId = seq.find((id) => byId.get(id)!.mealStop);
+    // Food places in their order become the meals they fall closest to.
+    if (mealWindows.length) {
+      const plain = simulate(seq);
+      for (const m of mealWindows) {
+        let best: string | undefined;
+        let bestOff = Infinity;
+        for (const st of plain.stops) {
+          if (!byId.get(st.attractionId)!.mealStop || meals.has(st.attractionId)) continue;
+          const off = offTime(m, toMinutes(st.start));
+          if (off < bestOff) [best, bestOff] = [st.attractionId, off];
+        }
+        if (best && bestOff <= 2 * SCHEDULER.mealOffTimeMaxMin) meals.set(best, m);
+      }
+    }
 
     // Swapped-in places go where they cost least.
     for (const id of pinned) {
@@ -595,7 +642,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
       let bestCost = Infinity;
       for (let i = 0; i <= seq.length; i++) {
         const cand = [...seq.slice(0, i), id, ...seq.slice(i)];
-        const sim = simulate(cand, mealId);
+        const sim = simulate(cand, meals);
         const c = sim.cost;
         if (c < bestCost) {
           bestCost = c;
@@ -607,7 +654,7 @@ export function buildItinerary(input: PlanInput): Itinerary {
 
     // If the order no longer works, drop what breaks it, newest problems first.
     for (let guard = 0; guard < 100; guard++) {
-      const sim = simulate(seq, mealId);
+      const sim = simulate(seq, meals);
       if (sim.hardViolations === 0 || !seq.length) break;
       const blockedId = seq.find((id) => sim.blocked.has(id));
       const closedId = seq.find((id) => sim.noSlot.has(id));
@@ -616,59 +663,69 @@ export function buildItinerary(input: PlanInput): Itinerary {
       if (blockedId) [drop, reason] = [blockedId, 'no-safe-route'];
       else if (closedId) [drop, reason] = [closedId, 'closed-at-that-time'];
       else {
-        const lastOptional = [...seq].reverse().find((id) => !mustIds.includes(id) && !pinned.includes(id));
+        const lastOptional = [...seq].reverse().find((id) => !mustIds.includes(id) && !pinned.includes(id) && !meals.has(id));
         drop = lastOptional ?? seq[seq.length - 1];
         reason = 'not-enough-time';
       }
       seq = seq.filter((id) => id !== drop);
-      if (drop === mealId) mealId = undefined;
+      meals.delete(drop);
       reject(drop, reason);
     }
-    current = simulate(seq, mealId);
+    current = simulate(seq, meals);
     selected = seq;
     for (const id of [...mustSorted, ...pinned, ...others]) {
       if (!selected.includes(id) && usable(id)) reject(id, 'not-enough-time');
     }
-    if (needMeal && !mealId) {
-      warnings.push({ code: 'no-meal-stop', message: 'No meal stop in your plan. Consider a snack along the way.' });
-    }
+    const planned = new Set([...meals.values()].map((m) => m.kind));
+    for (const m of mealWindows) if (!planned.has(m.kind)) mealWarning(m, false);
   } else {
     // 1. Must-dos.
     for (const id of mustSorted) if (usable(id)) addOrReject(id);
 
-    // 2. Meal stop for long windows: a liked meal place if possible, else a suggestion.
-    if (needMeal) {
-      const inPlan = selected.filter((id) => byId.get(id)!.mealStop);
-      // Re-label an existing must-do as the meal if it is a meal place.
-      if (inPlan.length) {
-        const trial = order(selected, inPlan[0]);
-        if (trial.hardViolations === 0) {
-          mealId = inPlan[0];
-          current = trial;
+    // 2. A food stop at each mealtime: a must-do food place, else a liked one, else a suggestion.
+    for (const m of mealWindows) {
+      let done = false;
+      for (const id of selected) {
+        if (!byId.get(id)!.mealStop || meals.has(id) || !servesMeal(byId.get(id)!, m)) continue;
+        const ms = withMeal(id, m);
+        const trial = order(selected, ms);
+        if (trial.hardViolations === 0 && mealsOnTime(trial, ms)) {
+          [meals, current, done] = [ms, trial, true];
           selected = trial.stops.map((st) => st.attractionId);
+          break;
         }
       }
-      if (!mealId) {
-        const likedMeals = others.filter((id) => byId.get(id)!.mealStop);
-        for (const id of likedMeals) {
-          if (usable(id) && tryAdd(id, true)) {
+      if (!done) {
+        for (const id of others) {
+          const a = byId.get(id)!;
+          if (!a.mealStop || !servesMeal(a, m) || !usable(id)) continue;
+          if (tryAdd(id, m)) {
             others.splice(others.indexOf(id), 1);
+            done = true;
             break;
           }
         }
       }
-      if (!mealId) {
+      if (!done) {
         const centroid = routeCentroid(selected.map((id) => byId.get(id)!.location), s.startPoint);
         const suggestions = attractions
-          .filter((a) => a.mealStop && !likedSet.has(a.id) && !removed.has(a.id))
+          .filter((a) => a.mealStop && !likedSet.has(a.id) && !removed.has(a.id) && !selected.includes(a.id) && !isChainName(a.name) && servesMeal(a, m))
           .filter((a) => eligibleForTrip(a, s, (x) => (avoidOn ? statusOf(x) : undefined), sunset))
-          .sort((a, b) => walkingKm(centroid, a.location) - walkingKm(centroid, b.location) || a.id.localeCompare(b.id))
+          .sort(
+            (a, b) =>
+              (m.kind === 'breakfast' ? Number(breakfastish(b)) - Number(breakfastish(a)) : 0) ||
+              walkingKm(centroid, a.location) - walkingKm(centroid, b.location) ||
+              a.id.localeCompare(b.id),
+          )
           .slice(0, SCHEDULER.mealCandidatesToTry);
-        for (const a of suggestions) if (tryAdd(a.id, true)) break;
+        for (const a of suggestions) {
+          if (tryAdd(a.id, m)) {
+            done = true;
+            break;
+          }
+        }
       }
-      if (!mealId) {
-        warnings.push({ code: 'no-meal-stop', message: 'No meal stop fits your plan. Consider a snack along the way.' });
-      }
+      if (!done) mealWarning(m, true);
     }
 
     // 3. Swapped-in places, then 4. other likes by score.
