@@ -1,5 +1,7 @@
 import { buildItinerary } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
+import { legsNeedingStreetRoutes, roadKey, TAXI, taxiIsMuchFaster } from '../src/core/streetRoutes';
+import { formatDuration } from '../src/core/time';
 import { applyTransitRide, legsNeedingRides, lineLabel, modeWord, pickRide, rideTitle, transitKey, transitQuery } from '../src/core/transitRides';
 import { itineraryMapData } from '../src/core/mapHtml';
 import type { AreaGeometry, Attraction, NeighborhoodFeature, RouteLeg, TripSettings } from '../src/core/types';
@@ -286,6 +288,32 @@ describe('scheduler with real rides', () => {
     const after = buildItinerary({ ...input, transitRides: new Map([[transitKey(A, B), ride]]) });
     expect(after.stops[0].legIn.ride?.line).toBe('Bus 15');
     expect(after.stops[0].legIn.durationMinutes).toBe(Math.ceil(ride.totalMinutes));
+  });
+
+  it('suggests a taxi instead when it saves a lot of time over a slow line, and keeps a quick line', () => {
+    const fast = pickRide([line(1, eastbound, { route: 'bus', ref: '15' }), ...stops], A, B)!;
+    const road = { distanceMeters: 9000, durationMinutes: 15, geometry: [A, { lat: 0.01, lng: 0.05 }, B] };
+    const taxiMin = Math.ceil(15 * TAXI.trafficFactor + TAXI.pickupMinutes);
+
+    const slow = { ...fast, totalMinutes: 98 };
+    const withSlow = buildItinerary({ ...input, transitRides: new Map([[transitKey(A, B), slow]]), streetLegs: new Map([[roadKey([A, B]), road]]) });
+    const leg = withSlow.stops[0].legIn;
+    expect(leg).toMatchObject({ provider: 'osrm', mode: 'transit', durationMinutes: taxiMin });
+    expect(leg.ride).toBeUndefined();
+    expect(leg.note).toBe(`A taxi saves about ${formatDuration(98 - taxiMin)} over the Bus 15 (1 h 38 min door to door).`);
+
+    const quick = { ...fast, totalMinutes: taxiMin + 10 };
+    const withQuick = buildItinerary({ ...input, transitRides: new Map([[transitKey(A, B), quick]]), streetLegs: new Map([[roadKey([A, B]), road]]) });
+    expect(withQuick.stops[0].legIn.ride?.line).toBe('Bus 15');
+  });
+
+  it('only asks for a road route for rides long enough to compare', () => {
+    const r = pickRide([line(1, eastbound, { route: 'bus', ref: '15' }), ...stops], A, B)!;
+    const leg = applyTransitRide(transitLeg(), r, [], []);
+    expect(legsNeedingStreetRoutes([{ ...leg, durationMinutes: 20 }], new Map())).toEqual([]);
+    expect(legsNeedingStreetRoutes([{ ...leg, durationMinutes: 45 }], new Map()).map((n) => n.profile)).toEqual(['car']);
+    expect(taxiIsMuchFaster(98, 24)).toBe(true);
+    expect(taxiIsMuchFaster(40, 25)).toBe(false);
   });
 });
 
