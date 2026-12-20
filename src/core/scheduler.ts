@@ -22,10 +22,10 @@ import { endPointOf } from './endPoint';
 import { pointInArea } from './geo';
 import { openIntervals, type Interval } from './hours';
 import { estimateLeg, type RouteOptions } from './routing';
-import { applyRoadRoute, applyStreetRoute, roadKey, streetKey, type StreetLeg } from './streetRoutes';
-import { applyTransitRide, transitKey } from './transitRides';
+import { applyRoadRoute, applyStreetRoute, roadKey, streetKey, taxiIsMuchFaster, type StreetLeg } from './streetRoutes';
+import { applyTransitRide, segmentHead, transitKey } from './transitRides';
 import { DUSK_MINUTES, eligibleForTrip, scoreAttraction, scoreContextFrom, walkingKm } from './scoring';
-import { effectiveEndMinutes, fromMinutes, toMinutes } from './time';
+import { effectiveEndMinutes, formatDuration, fromMinutes, toMinutes } from './time';
 import type {
   AreaGeometry,
   Attraction,
@@ -157,10 +157,17 @@ export function buildItinerary(input: PlanInput): Itinerary {
       };
       l = estimateLeg(from, pointOf(from), to, pointOf(to), opts);
       if (input.streetLegs?.size && l.points) l = applyStreetRoute(l, input.streetLegs.get(streetKey(l.points)), opts.avoid, neighborhoods);
+      const road = input.streetLegs?.size && l.mode !== 'walk' && l.points ? input.streetLegs.get(roadKey(l.points)) : undefined;
+      const beforeRide = l;
       if (input.transitRides?.size && l.mode === 'transit' && l.points)
         l = applyTransitRide(l, input.transitRides.get(transitKey(l.points[0], l.points[l.points.length - 1])), opts.avoid, neighborhoods);
-      if (input.streetLegs?.size && l.mode !== 'walk' && !l.ride && l.points)
-        l = applyRoadRoute(l, input.streetLegs.get(roadKey(l.points)), opts.avoid, neighborhoods);
+      if (road && !l.ride) l = applyRoadRoute(l, road, opts.avoid, neighborhoods);
+      else if (road && l.ride) {
+        // A slow line (long waits, a winding bus): suggest the taxi when it saves a lot of time.
+        const taxi = applyRoadRoute({ ...beforeRide, note: undefined }, road, opts.avoid, neighborhoods);
+        if (taxi.provider === 'osrm' && taxiIsMuchFaster(l.durationMinutes, taxi.durationMinutes))
+          l = { ...taxi, note: `A taxi saves about ${formatDuration(l.durationMinutes - taxi.durationMinutes)} over the ${segmentHead(l.ride)} (${formatDuration(l.durationMinutes)} door to door).` };
+      }
       legCache.set(key, l);
     }
     return l;

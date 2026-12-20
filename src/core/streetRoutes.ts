@@ -35,13 +35,25 @@ export const TAXI = {
   trafficFactor: 1.3,
   /** Finding or waiting for a taxi. */
   pickupMinutes: 4,
+  /** A taxi replaces a real transit ride only if it saves at least this many minutes... */
+  muchFasterByMinutes: 20,
+  /** ...and takes at most this share of the ride's time. */
+  muchFasterRatio: 0.6,
+  /** Rides shorter than this never get a taxi comparison (no road route is fetched for them). */
+  compareRidesOverMinutes: 30,
 };
+
+/** Pure: whether a taxi saves enough time over a transit ride to suggest it instead. */
+export function taxiIsMuchFaster(rideMinutes: number, taxiMinutes: number): boolean {
+  return rideMinutes - taxiMinutes >= TAXI.muchFasterByMinutes && taxiMinutes <= rideMinutes * TAXI.muchFasterRatio;
+}
 
 export type RouteProfile = 'foot' | 'car';
 
 /**
  * Legs that still use the estimate and could get a real route: walks get a street
  * route (foot), and rides without a real transit line get a road route for a taxi (car).
+ * Long transit rides get one too, so a much faster taxi can be suggested instead.
  */
 export function legsNeedingStreetRoutes(
   legs: RouteLeg[],
@@ -53,7 +65,7 @@ export function legsNeedingStreetRoutes(
     if (l.mode === 'walk') {
       const key = streetKey(l.points);
       if (!have.has(key)) out.set(key, { points: l.points, profile: 'foot' });
-    } else if (!l.ride) {
+    } else if (!l.ride || l.durationMinutes > TAXI.compareRidesOverMinutes) {
       const key = roadKey(l.points);
       if (!have.has(key)) out.set(key, { points: [l.points[0], l.points[l.points.length - 1]], profile: 'car' });
     }

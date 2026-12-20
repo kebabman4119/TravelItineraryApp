@@ -725,7 +725,8 @@ function MapsTransitLink({ leg, live }: { leg: RouteLeg; live: boolean }) {
 function estimateLine(leg: RouteLeg, lookup: RideLookup | undefined): string {
   if (leg.provider === 'osrm') {
     const why = lookup === 'loading' ? 'Still looking for a transit line nearby. ' : lookup === 'failed' ? "Couldn't reach transit data. " : '';
-    return `${why}By road, with a few minutes to get a taxi and city traffic added. Google Maps below has transit options.`;
+    const note = leg.note ? `${leg.note} ` : '';
+    return `${note}${why}By road, with a few minutes to get a taxi and city traffic added. Google Maps below has transit options.`;
   }
   if (lookup === 'loading') return 'Looking up lines and stops nearby…';
   if (lookup === 'failed') return "Couldn't reach transit data, so this time is a rough estimate. Google Maps below has the real route.";
