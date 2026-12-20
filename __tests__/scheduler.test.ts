@@ -1,4 +1,4 @@
-import { buildItinerary, nextBestReplacement, type PlanInput } from '../src/core/scheduler';
+import { buildItinerary, nextBestReplacement, swapOptions, type PlanInput } from '../src/core/scheduler';
 import { applySwipe, createProfile } from '../src/core/scoring';
 import { toMinutes } from '../src/core/time';
 import type {
@@ -448,6 +448,37 @@ describe('swap for the next-best option', () => {
     expect(first.didNotFit).toEqual([]);
     const next = nextBestReplacement(first, liked[0].id, { attractions: [...liked, near, far], profile, neighborhoods: [] });
     expect(next).toBe(near.id);
+  });
+});
+
+describe('swap choices', () => {
+  const many = Array.from({ length: 10 }, (_, i) =>
+    place(`c${i}`, (i + 1) * 0.003, { cat: i % 2 ? 'art' : 'history' }),
+  );
+  it('lists every liked place that did not fit first, then new ideas, without plan stops', () => {
+    const liked = many.slice(0, 8);
+    const profile = profileFrom(liked.map((a) => [a, 'like']));
+    const first = plan({ attractions: many, profile });
+    const out = first.didNotFit.filter((d) => d.reason === 'not-enough-time').map((d) => d.attractionId);
+    expect(out.length).toBeGreaterThan(0);
+    const stopId = first.stops[0].attractionId;
+    const opts = swapOptions(first, stopId, { attractions: many, profile, neighborhoods: [] });
+    const likedOpts = opts.filter((o) => o.source === 'liked').map((o) => o.attractionId);
+    expect(new Set(likedOpts)).toEqual(new Set(out));
+    expect(opts.slice(0, likedOpts.length).every((o) => o.source === 'liked')).toBe(true);
+    expect(opts.some((o) => o.source === 'new')).toBe(true);
+    const inPlan = new Set(first.stops.map((st) => st.attractionId));
+    expect(opts.some((o) => inPlan.has(o.attractionId))).toBe(false);
+    expect(opts.every((o) => typeof o.km === 'number')).toBe(true);
+    expect(opts[0].attractionId).toBe(nextBestReplacement(first, stopId, { attractions: many, profile, neighborhoods: [] }));
+  });
+
+  it('caps the new ideas', () => {
+    const liked = many.slice(0, 1);
+    const profile = profileFrom(liked.map((a) => [a, 'like']));
+    const first = plan({ attractions: many, profile });
+    const opts = swapOptions(first, liked[0].id, { attractions: many, profile, neighborhoods: [] }, 3);
+    expect(opts.filter((o) => o.source === 'new')).toHaveLength(3);
   });
 });
 

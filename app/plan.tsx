@@ -82,6 +82,9 @@ export default function Plan() {
   // Stops whose edit tools (earlier, later, swap, remove) are showing. Hidden by default to keep each stop calm.
   const [editing, setEditing] = useState<string[]>([]);
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((i) => i !== id) : [...list, id]);
+  // The stop whose "swap for…" choices are showing, and the "didn't fit" place whose "swap in for…" choices are.
+  const [swapFor, setSwapFor] = useState<string>();
+  const [swapInFor, setSwapInFor] = useState<string>();
   const [moreOpen, setMoreOpen] = useState(false);
   const [mapView, setMapView] = useState<'sketch' | 'streets'>('sketch');
 
@@ -318,12 +321,10 @@ export default function Plan() {
                       }}
                     />
                     <ChipButton
-                      label="Swap"
-                      a11y={`Swap ${a.name} for the next-best option`}
-                      onPress={() => {
-                        const name = trip.swapStop(plan, st.attractionId);
-                        setToast(name ? `Swapped ${a.name} for ${name}.` : `Nothing else fits, so ${a.name} was removed.`);
-                      }}
+                      label={swapFor === st.attractionId ? 'Swap ▴' : 'Swap ▾'}
+                      a11y={swapFor === st.attractionId ? `Hide swap choices for ${a.name}` : `Choose what to swap ${a.name} for`}
+                      expanded={swapFor === st.attractionId}
+                      onPress={() => setSwapFor((cur) => (cur === st.attractionId ? undefined : st.attractionId))}
                     />
                     <ChipButton
                       label="Remove"
@@ -335,6 +336,44 @@ export default function Plan() {
                       }}
                     />
                   </View>
+                  ) : null}
+                  {editing.includes(st.attractionId) && swapFor === st.attractionId ? (
+                    <View style={styles.picker}>
+                      <Text style={styles.pickerTitle}>Swap {a.name} for…</Text>
+                      {(() => {
+                        const options = trip.swapOptions(plan, st.attractionId);
+                        if (!options.length) {
+                          return <Text style={styles.small}>Nothing else fits right now. You can still remove this stop.</Text>;
+                        }
+                        return options.map((o, i) => {
+                          const b = byId.get(o.attractionId);
+                          if (!b) return null;
+                          const showHead = i === 0 || options[i - 1].source !== o.source;
+                          return (
+                            <View key={o.attractionId}>
+                              {showHead ? (
+                                <Text style={styles.pickerHead}>{o.source === 'liked' ? 'You liked, didn’t fit' : 'New ideas nearby'}</Text>
+                              ) : null}
+                              <ChoiceRow
+                                name={b.name}
+                                meta={[
+                                  CATEGORY_STYLE[b.categories[0]]?.label,
+                                  `~${formatDuration(b.visitMinutes.typical)}`,
+                                  o.km !== undefined ? `${o.km < 0.1 ? 'next door' : `${o.km.toFixed(1)} km away`}` : undefined,
+                                ].filter(Boolean).join(' · ')}
+                                action="Swap in"
+                                a11y={`Swap ${a.name} for ${b.name}`}
+                                onPress={() => {
+                                  const name = trip.swapStop(plan, st.attractionId, o.attractionId);
+                                  setSwapFor(undefined);
+                                  setToast(`Swapped ${a.name} for ${name ?? b.name}. If it doesn't fit, it moves to "Didn't fit".`);
+                                }}
+                              />
+                            </View>
+                          );
+                        });
+                      })()}
+                    </View>
                   ) : null}
                 </View>
               </View>
@@ -356,13 +395,15 @@ export default function Plan() {
         <View>
           <SectionTitle>Didn’t fit ({plan.didNotFit.length})</SectionTitle>
           <Text style={styles.small}>
-            Everything you liked is either in your plan or listed here. Swap one in and the lowest-ranked stop makes room.
+            Everything you liked is either in your plan or listed here. Swap one in and pick which stop it replaces.
           </Text>
           {plan.didNotFit.map((d) => {
             const a = byId.get(d.attractionId);
             if (!a) return null;
+            const picking = swapInFor === d.attractionId;
             return (
-              <View key={d.attractionId} style={styles.dnf}>
+              <View key={d.attractionId}>
+              <View style={styles.dnf}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.stopName}>
                     {d.mustDo ? '★ ' : ''}
@@ -375,8 +416,47 @@ export default function Plan() {
                 {d.reason === 'removed-by-user' ? (
                   <SmallButton title="Add back" onPress={() => trip.restoreStop(d.attractionId)} />
                 ) : d.reason === 'not-enough-time' ? (
-                  <SmallButton title="Swap in" onPress={() => trip.swapIn(d.attractionId)} />
+                  <SmallButton
+                    title={picking ? 'Swap in ▴' : 'Swap in ▾'}
+                    a11y={picking ? `Hide swap choices for ${a.name}` : `Choose which stop ${a.name} replaces`}
+                    onPress={() => setSwapInFor((cur) => (cur === d.attractionId ? undefined : d.attractionId))}
+                  />
                 ) : null}
+              </View>
+              {picking ? (
+                <View style={[styles.picker, { marginTop: 0 }]}>
+                  <Text style={styles.pickerTitle}>Swap {a.name} in for…</Text>
+                  {plan.stops.map((st) => {
+                    const b = byId.get(st.attractionId);
+                    if (!b) return null;
+                    return (
+                      <ChoiceRow
+                        key={st.attractionId}
+                        name={b.name}
+                        meta={`${st.arrive}–${st.depart} · ${CATEGORY_STYLE[b.categories[0]]?.label ?? ''}`}
+                        action="Replace"
+                        a11y={`Replace ${b.name} with ${a.name}`}
+                        onPress={() => {
+                          trip.swapStop(plan, st.attractionId, d.attractionId);
+                          setSwapInFor(undefined);
+                          setToast(`Swapped ${b.name} for ${a.name}. If it doesn't fit, it moves to "Didn't fit".`);
+                        }}
+                      />
+                    );
+                  })}
+                  <ChoiceRow
+                    name="Let the app choose"
+                    meta="Adds it and drops whichever stop fits your likes least"
+                    action="Add"
+                    a11y={`Add ${a.name} and let the app choose what makes room`}
+                    onPress={() => {
+                      trip.swapIn(d.attractionId);
+                      setSwapInFor(undefined);
+                      setToast(`Added ${a.name}. The stop that fit your likes least made room.`);
+                    }}
+                  />
+                </View>
+              ) : null}
               </View>
             );
           })}
@@ -782,6 +862,19 @@ function SmallButton({ title, onPress, a11y, icon }: { title: string; onPress: (
   );
 }
 
+/** One choice in a swap picker: the place, a short line about it, and the action. */
+function ChoiceRow({ name, meta, action, a11y, onPress }: { name: string; meta: string; action: string; a11y: string; onPress: () => void }) {
+  return (
+    <View style={styles.choice}>
+      <View style={{ flex: 1, marginRight: space.sm }}>
+        <Text style={styles.choiceName} numberOfLines={2}>{name}</Text>
+        {meta ? <Text style={styles.stopMeta}>{meta}</Text> : null}
+      </View>
+      <ChipButton label={action} a11y={a11y} onPress={onPress} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, gap: space.sm },
   strip: { marginHorizontal: -space.lg, marginTop: -space.lg, overflow: 'hidden', backgroundColor: colors.night, justifyContent: 'flex-end' },
@@ -838,6 +931,11 @@ const styles = StyleSheet.create({
   viaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 },
   viaChip: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginRight: 4, marginBottom: 2 },
   viaDot: { width: 6, height: 6, borderRadius: 3, marginRight: 4 },
+  picker: { marginTop: space.sm, padding: space.sm, paddingBottom: 4, backgroundColor: colors.surface, borderRadius: radius.md },
+  pickerTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  pickerHead: { color: colors.muted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginTop: space.sm },
+  choice: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  choiceName: { color: colors.text, fontSize: 15, fontWeight: '600' },
   dnf: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   smallBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
   smallBtnText: { color: colors.primary, fontWeight: '700', fontSize: 14 },

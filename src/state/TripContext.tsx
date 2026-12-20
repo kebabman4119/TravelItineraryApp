@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { keepTop, rankDeck, type RankedCard } from '../core/deck';
-import { buildItinerary, DEFAULT_SUNSET_MINUTES, nextBestReplacement } from '../core/scheduler';
+import { buildItinerary, DEFAULT_SUNSET_MINUTES, swapOptions as listSwapOptions, type SwapOption } from '../core/scheduler';
 import { sunsetMinutesAt } from '../core/sun';
 import {
   applySwipe,
@@ -52,7 +52,13 @@ interface TripState {
   /** Move a stop one place earlier (-1) or later (+1) in the given plan. */
   moveStop: (plan: Itinerary, attractionId: string, dir: -1 | 1) => void;
   /** Replace a stop with the next-best option. Returns the replacement's name, if any. */
-  swapStop: (plan: Itinerary, attractionId: string) => string | undefined;
+  /**
+   * Swap a stop for `replacementId`, or for the next-best option when none is given.
+   * Returns the new place's name, or undefined if nothing fit and the stop was removed.
+   */
+  swapStop: (plan: Itinerary, attractionId: string, replacementId?: string) => string | undefined;
+  /** What a stop could be swapped for, best first (liked places that didn't fit, then new ones). */
+  swapOptions: (plan: Itinerary, attractionId: string) => SwapOption[];
   resetOrder: () => void;
   /** Undo the last plan edit (remove, swap, move, skip, add back). Returns false if there is nothing to undo. */
   undoEdit: () => boolean;
@@ -385,26 +391,34 @@ export function TripProvider({ children }: { children: ReactNode }) {
     setManualOrder(order);
   }, [rememberEdits]);
 
+  const swapOptions = useCallback(
+    (plan: Itinerary, id: string) =>
+      data
+        ? listSwapOptions(plan, id, {
+            attractions: data.attractions,
+            profile,
+            neighborhoods: data.neighborhoods.features,
+            rainExpected: rain.rainExpected,
+            sunsetMinutes,
+          })
+        : [],
+    [data, profile, rain, sunsetMinutes],
+  );
   const swapStop = useCallback(
-    (plan: Itinerary, id: string) => {
+    (plan: Itinerary, id: string, replacementId?: string) => {
       if (!data) return undefined;
-      const next = nextBestReplacement(plan, id, {
-        attractions: data.attractions,
-        profile,
-        neighborhoods: data.neighborhoods.features,
-        rainExpected: rain.rainExpected,
-        sunsetMinutes,
-      });
+      const next = replacementId ?? swapOptions(plan, id)[0]?.attractionId;
       rememberEdits();
       setRemovedIds((r) => [...r.filter((x) => x !== next), ...(r.includes(id) ? [] : [id])]);
       if (next) {
         setPinnedIds((p) => [next, ...p.filter((x) => x !== next && x !== id)]);
         // Keep the user's order: the replacement takes the removed stop's place.
-        setManualOrder((m) => (m ? m.map((x) => (x === id ? next : x)) : plan.stops.map((st) => (st.attractionId === id ? next : st.attractionId))));
+        const order = (m: string[]) => m.filter((x) => x !== next).map((x) => (x === id ? next : x));
+        setManualOrder((m) => order(m ?? plan.stops.map((st) => st.attractionId)));
       }
       return next ? data.attractions.find((a) => a.id === next)?.name : undefined;
     },
-    [data, profile, rain, sunsetMinutes, rememberEdits],
+    [data, swapOptions, rememberEdits],
   );
   const resetOrder = useCallback(() => {
     rememberEdits();
@@ -447,6 +461,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
     manualOrder,
     moveStop,
     swapStop,
+    swapOptions,
     resetOrder,
     undoEdit,
     streetLegs,
@@ -460,7 +475,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
     saveFailed,
     usingCachedData,
     cityEnriching,
-  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, resetOrder, undoEdit, streetLegs, addStreetLegs, transitRides, addTransitRides, doneIds, toggleDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching]);
+  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, swapOptions, resetOrder, undoEdit, streetLegs, addStreetLegs, transitRides, addTransitRides, doneIds, toggleDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching]);
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }
 
