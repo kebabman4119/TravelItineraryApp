@@ -7,9 +7,24 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { WebView } from 'react-native-webview';
 
-import { buildMapHtml, MAP_READY_TYPE, type MapData, type MapSource } from '../core/mapHtml';
+import { buildMapHtml, MAP_PICK_TYPE, MAP_READY_TYPE, type MapData, type MapSource } from '../core/mapHtml';
 
-export function RouteMap({ data, source, height = 320 }: { data: MapData; source: MapSource; height?: number }) {
+export function RouteMap({
+  data,
+  source,
+  height = 320,
+  onPick,
+  title = 'Route map',
+}: {
+  data: MapData;
+  source: MapSource;
+  height?: number;
+  /** Picker maps: called with a place's id when its pin is tapped. */
+  onPick?: (id: string) => void;
+  title?: string;
+}) {
+  const pick = useRef(onPick);
+  pick.current = onPick;
   const [html] = useState(() => buildMapHtml(data, source));
   const [loaded, setLoaded] = useState(false);
   // WebView's typings don't declare `ref`, but the component forwards it to the native view.
@@ -31,6 +46,7 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
         originWhitelist={['*']}
         source={{ html, baseUrl: 'https://localhost/' }}
         style={styles.web}
+        accessibilityLabel={title}
         javaScriptEnabled
         domStorageEnabled
         cacheEnabled
@@ -38,7 +54,9 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
         onLoadEnd={push}
         onMessage={(e) => {
           try {
-            if (JSON.parse(e.nativeEvent.data)?.type === MAP_READY_TYPE) setLoaded(true);
+            const m = JSON.parse(e.nativeEvent.data);
+            if (m?.type === MAP_READY_TYPE) setLoaded(true);
+            else if (m?.type === MAP_PICK_TYPE && typeof m.id === 'string') pick.current?.(m.id);
           } catch {
             /* not ours */
           }

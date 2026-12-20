@@ -10,7 +10,7 @@ import { Text } from '../src/components/Text';
 
 import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { customPoint, CUSTOM_RETURN_ID, CUSTOM_START_ID } from '../src/core/address';
-import type { PresetPoint } from '../src/core/types';
+import type { NeighborhoodFeature, PresetPoint } from '../src/core/types';
 import { Chip } from '../src/components/Chip';
 import { CityPicker } from '../src/components/CityPicker';
 import { Field, Row } from '../src/components/Field';
@@ -34,7 +34,11 @@ import {
   type TripSettings,
   type WalkingAbility,
 } from '../src/core/types';
-import { destinationCatalog, subscribeLiveUpdates } from '../src/data/sources';
+import { destinationCatalog, loadNeighborhoods, subscribeLiveUpdates } from '../src/data/sources';
+import { describeStartPlace, START_KIND, startMapData, startPlaceLine } from '../src/core/startPlaces';
+import type { IconName } from '../src/components/Icon';
+import { RouteMap } from '../src/components/RouteMap';
+import { config } from '../src/services/config';
 import { tripKey } from '../src/services/storage';
 import { useTrip } from '../src/state/TripContext';
 import { cityOfTheDay, cityPhoto } from '../src/data/cityPhotos';
@@ -131,6 +135,19 @@ export default function Setup() {
   }, [trip.ready]);
 
   const destination = destinations.find((d) => d.id === destId);
+  // Neighborhoods, so each start place can say which one it's in and the map can shade them.
+  const [areas, setAreas] = useState<NeighborhoodFeature[]>([]);
+  const areasKey = destination ? `${destination.id}:${destination.presetPoints.length}` : '';
+  useEffect(() => {
+    setAreas([]);
+    if (!destination) return;
+    let alive = true;
+    loadNeighborhoods(destination).then((f) => alive && setAreas(f));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [areasKey]);
   const local = useMemo(() => (destination ? nowInZone(destination.timeZone) : undefined), [destination?.id]);
   const nowMinutes = local ? toMinutes(local.time) : 0;
   // Today: the start can't be earlier than the current quarter hour.
@@ -188,6 +205,13 @@ export default function Setup() {
   const startChoices = destination ? [...destination.presetPoints, ...(customStart ? [customStart] : [])] : [];
   const returnChoices = destination ? [...destination.presetPoints, ...(customReturn ? [customReturn] : [])] : [];
   const startPoint = startChoices.find((p) => p.id === startPointId);
+  const isCustom = (p: PresetPoint) => p.id === CUSTOM_START_ID || p.id === CUSTOM_RETURN_ID;
+  const startMap = useMemo(
+    () => (destination ? startMapData(startChoices, startPointId, destination, areas, isCustom) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [destination, customStart, startPointId, areas],
+  );
+  const startInfo = startPoint && destination ? describeStartPlace(startPoint, destination, areas, isCustom(startPoint)) : undefined;
   const returnPoint = returnChoices.find((p) => p.id === returnPointId);
   const deadline: HardDeadline | undefined =
     useDeadline && returnPoint
@@ -379,12 +403,41 @@ export default function Setup() {
 
       {destination ? (
         <>
-          <Field label="Starting from" hint={startPoint ? undefined : 'Pick a place below or search for your own address.'}>
+          <Field label="Starting from" hint={startPoint ? undefined : 'Pick a place below or tap a pin on the map, or search for your own address.'}>
             <Row>
               {startChoices.map((p) => (
-                <Chip key={p.id} label={p.name} icon={p.id === CUSTOM_START_ID ? 'map-pin' : undefined} selected={p.id === startPointId} onPress={() => setStartPointId(p.id)} />
+                <Chip
+                  key={p.id}
+                  label={p.name}
+                  icon={p.id === CUSTOM_START_ID ? 'map-pin' : (START_KIND[p.kind].icon as IconName)}
+                  selected={p.id === startPointId}
+                  onPress={() => setStartPointId(p.id)}
+                />
               ))}
             </Row>
+            {startInfo && startPoint ? (
+              <View style={styles.placeInfo} accessibilityLiveRegion="polite">
+                <Icon name={isCustom(startPoint) ? 'map-pin' : (START_KIND[startPoint.kind].icon as IconName)} size={18} color={colors.primary} style={{ marginTop: 2, marginRight: space.sm }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.placeKind}>
+                    {startInfo.kind}
+                    {startInfo.area ? ` in ${startInfo.area}` : ''}
+                  </Text>
+                  <Text style={styles.placeWhere}>{startInfo.where}.</Text>
+                </View>
+              </View>
+            ) : null}
+            {startMap ? (
+              <View style={{ marginTop: space.sm }}>
+                <RouteMap
+                  data={startMap}
+                  source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }}
+                  height={260}
+                  title="Map of start places"
+                  onPick={(id) => setStartPointId(id)}
+                />
+              </View>
+            ) : null}
             <AddressSearch
               bbox={destination.bbox}
               cityName={destination.name}
@@ -516,9 +569,18 @@ export default function Setup() {
                     <Text style={styles.subLabel}>Be back at</Text>
                     <Row>
                       {returnChoices.map((p) => (
-                        <Chip key={p.id} label={p.name} icon={p.id === CUSTOM_RETURN_ID ? 'map-pin' : undefined} selected={p.id === returnPointId} onPress={() => setReturnPointId(p.id)} />
+                        <Chip
+                          key={p.id}
+                          label={p.name}
+                          icon={p.id === CUSTOM_RETURN_ID ? 'map-pin' : (START_KIND[p.kind].icon as IconName)}
+                          selected={p.id === returnPointId}
+                          onPress={() => setReturnPointId(p.id)}
+                        />
                       ))}
                     </Row>
+                    {returnPoint && destination ? (
+                      <Text style={styles.placeWhere}>{startPlaceLine(describeStartPlace(returnPoint, destination, areas, isCustom(returnPoint)))}.</Text>
+                    ) : null}
                     <AddressSearch
                       bbox={destination.bbox}
                       cityName={destination.name}
@@ -605,6 +667,9 @@ const styles = StyleSheet.create({
   moreTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   moreSummary: { fontSize: 13, color: colors.muted, marginTop: 2 },
   moreBox: { marginBottom: space.md },
+  placeInfo: { flexDirection: 'row', marginTop: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.selectedBg },
+  placeKind: { fontSize: 15, fontWeight: '700', color: colors.text },
+  placeWhere: { fontSize: 14, color: colors.muted, marginTop: 2 },
   footerNotice: { marginTop: 0, marginBottom: space.sm },
   footer: { marginTop: space.xxl, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   footerLabel: { fontSize: 12, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },

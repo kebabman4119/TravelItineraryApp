@@ -64,3 +64,13 @@ export async function loadDestinationData(destinationId: string): Promise<Destin
   ]);
   return { destination, attractions: await withPhotos(destination, attractions, neighborhoods.features), neighborhoods };
 }
+
+/** Just the neighborhoods (for the start picker's map and descriptions). Empty if they can't load. */
+export async function loadNeighborhoods(destination: Destination): Promise<NeighborhoodCollection['features']> {
+  const source = NEIGHBORHOOD_SOURCES.find((s) => s.supports(destination));
+  try {
+    return (await source?.getNeighborhoods(destination))?.features ?? [];
+  } catch {
+    return [];
+  }
+}

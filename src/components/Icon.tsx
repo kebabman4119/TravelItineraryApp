@@ -23,6 +23,7 @@ import Star from 'lucide-react-native/icons/star';
 import Undo2 from 'lucide-react-native/icons/undo-2';
 import Search from 'lucide-react-native/icons/search';
 import MapPin from 'lucide-react-native/icons/map-pin';
+import Plane from 'lucide-react-native/icons/plane';
 import ArrowRight from 'lucide-react-native/icons/arrow-right';
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
@@ -94,6 +95,7 @@ const ICONS = {
   'undo-2': Undo2,
   'search': Search,
   'map-pin': MapPin,
+  'plane': Plane,
   'arrow-right': ArrowRight,
   'arrow-left': ArrowLeft,
   'chevron-right': ChevronRight,

@@ -46,8 +46,14 @@ export interface MapPoint {
   name: string;
   time?: string;
   location: LatLng;
-  /** 'board' / 'alight': where to get on and off a real transit ride. */
-  kind: 'start' | 'stop' | 'return' | 'board' | 'alight';
+  /** 'board' / 'alight': where to get on and off a real transit ride. 'option': a start place not chosen (yet). */
+  kind: 'start' | 'stop' | 'return' | 'board' | 'alight' | 'option';
+  /** Picker maps: the place's id, sent back to the app when its pin is tapped. */
+  id?: string;
+  /** Extra line shown when the pin is tapped, e.g. "Train station in Baixa · 1.2 km north of the center". */
+  detail?: string;
+  /** Show the name in a tag beside the pin. */
+  tag?: boolean;
 }
 
 export interface MapData {
@@ -83,6 +89,10 @@ export interface MapData {
       };
     }[];
   };
+  /** Frame these points instead of the whole route (picker maps: the chosen place and the center). */
+  focus?: LatLng[];
+  /** Hide the route legend (picker maps have no route). */
+  hideLegend?: boolean;
 }
 
 /** Pure: turns an itinerary into the data the map page draws. */
@@ -168,31 +178,43 @@ export function itineraryMapData(
   return {
     points: [points[0], ...ridePoints, ...points.slice(1)],
     legs,
-    neighborhoods: {
-      type: 'FeatureCollection',
-      features: neighborhoods.map((f) => ({
-        type: 'Feature',
-        geometry: f.geometry,
-        properties: {
-          name: f.properties.name,
-          character: f.properties.character,
-          description: f.properties.description ?? '',
-          // Seed attractions inside the area, as "things to see".
-          highlights: [...byId.values()]
-            .filter((a) => a.neighborhoodId === f.properties.id)
-            .slice(0, 5)
-            .map((a) => a.name)
-            .join(' · '),
-          caution: f.properties.cautionLevel,
-          checked: f.properties.cautionLevel === 'unknown' && f.properties.statusSources.length > 0,
-          color: CAUTION_COLORS[f.properties.cautionLevel],
-          onRoute: onRoute.has(f.properties.id),
-          reason: f.properties.cautionReason,
-          status: f.properties.visitorStatus,
-          note: areaNote(f.properties, sampleData),
-        },
-      })),
-    },
+    neighborhoods: neighborhoodLayer(neighborhoods, onRoute, sampleData, (id) =>
+      // Seed attractions inside the area, as "things to see".
+      [...byId.values()]
+        .filter((a) => a.neighborhoodId === id)
+        .slice(0, 5)
+        .map((a) => a.name)
+        .join(' · '),
+    ),
+  };
+}
+
+/** The neighborhoods as the map page draws them; areas in `onRoute` are drawn stronger and labelled. */
+export function neighborhoodLayer(
+  neighborhoods: NeighborhoodFeature[],
+  onRoute: Set<string>,
+  sampleData = false,
+  highlights: (id: string) => string = () => '',
+): MapData['neighborhoods'] {
+  return {
+    type: 'FeatureCollection',
+    features: neighborhoods.map((f) => ({
+      type: 'Feature',
+      geometry: f.geometry,
+      properties: {
+        name: f.properties.name,
+        character: f.properties.character,
+        description: f.properties.description ?? '',
+        highlights: highlights(f.properties.id),
+        caution: f.properties.cautionLevel,
+        checked: f.properties.cautionLevel === 'unknown' && f.properties.statusSources.length > 0,
+        color: CAUTION_COLORS[f.properties.cautionLevel],
+        onRoute: onRoute.has(f.properties.id),
+        reason: f.properties.cautionReason,
+        status: f.properties.visitorStatus,
+        note: areaNote(f.properties, sampleData),
+      },
+    })),
   };
 }
 
@@ -211,6 +233,8 @@ export interface MapSource {
 export const MAP_MESSAGE_TYPE = 'map-data';
 /** Posted by the map page to the app once it has drawn something (basemap or offline drawing). */
 export const MAP_READY_TYPE = 'map-ready';
+/** Posted by a picker map when a place pin is tapped: {type, id}. */
+export const MAP_PICK_TYPE = 'map-pick';
 
 export function buildMapHtml(data: MapData, source: MapSource | string): string {
   const src: MapSource = typeof source === 'string' ? { tileUrl: source } : source;
@@ -229,6 +253,11 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
          text-align: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: pointer; }
   .pin.start { background: #231C17; }
   .pin.return { background: #1F4E5F; }
+  .pin.option { width: 24px; height: 24px; border-radius: 12px; background: #fff; color: #231C17; border: 2px solid #231C17;
+    font: 13px/22px system-ui, sans-serif; opacity: .9; }
+  .pin.start.picked { width: 34px; height: 34px; border-radius: 17px; font: 16px/34px system-ui, sans-serif; border-width: 3px; }
+  .pin-tag { font: 700 12px system-ui, sans-serif; color: #fff; background: #231C17; padding: 3px 8px; border-radius: 10px;
+    white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.35); pointer-events: none; }
   .pin.board, .pin.alight { width: 22px; height: 22px; border-radius: 11px; background: #fff; color: ${RIDE_COLOR};
     border: 2px solid ${RIDE_COLOR}; font: 700 12px/20px system-ui, sans-serif; }
   .legend { position: absolute; left: 8px; top: 8px; background: rgba(255,255,255,.92); border-radius: 8px; padding: 6px 8px;
@@ -252,7 +281,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
 <div id="map"></div>
 <div id="offline"></div>
 <div id="info" class="info" role="dialog"></div>
-<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;<b style="color:${RIDE_COLOR}">━</b> transit line &nbsp;<b style="color:${TAXI_COLOR}">━</b> taxi &nbsp;┅ transit/taxi estimate</div>
+<div class="legend" id="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;<b style="color:${RIDE_COLOR}">━</b> transit line &nbsp;<b style="color:${TAXI_COLOR}">━</b> taxi &nbsp;┅ transit/taxi estimate</div>
 <script src="${MAPLIBRE_JS}"></script>
 <script>
 (function () {
@@ -263,6 +292,21 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   var READY = ${safeJson(MAP_READY_TYPE)};
   var RIDE = ${safeJson(RIDE_COLOR)};
   var TAXI = ${safeJson(TAXI_COLOR)};
+  var PICK = ${safeJson(MAP_PICK_TYPE)};
+  function send(obj) {
+    var m = JSON.stringify(obj);
+    try {
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(m);
+      else if (window.parent && window.parent !== window) window.parent.postMessage(m, '*');
+    } catch (_) {}
+  }
+  /** Picker maps: a tapped place pin chooses that place in the app. */
+  function tapPoint(p) {
+    if (p.id) send({ type: PICK, id: p.id });
+    showStop(p);
+  }
+  function legend(d) { document.getElementById('legend').style.display = d.hideLegend ? 'none' : ''; }
+  legend(DATA);
   function signalReady() {
     var m = JSON.stringify({ type: READY });
     try {
@@ -284,6 +328,12 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   function boundsOf(d) {
     var b = [180, 90, -180, -90];
     function add(lng, lat) { b[0] = Math.min(b[0], lng); b[1] = Math.min(b[1], lat); b[2] = Math.max(b[2], lng); b[3] = Math.max(b[3], lat); }
+    if (d.focus && d.focus.length) {
+      d.focus.forEach(function (q) { add(q.lng, q.lat); });
+      // One place alone: show the streets around it (about 600 m each way).
+      if (b[2] - b[0] < 0.004 && b[3] - b[1] < 0.004) { b[0] -= 0.008; b[2] += 0.008; b[1] -= 0.005; b[3] += 0.005; }
+      return b;
+    }
     d.points.forEach(function (p) { add(p.location.lng, p.location.lat); });
     d.legs.forEach(function (l) { l.path.forEach(function (q) { add(q.lng, q.lat); }); });
     d.neighborhoods.features.forEach(function (f) {
@@ -315,7 +365,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     panel.scrollTop = 0;
   }
   function showStop(p) {
-    showInfo({ name: p.name, character: p.time ? 'At ' + p.time : '', caution: 'low', color: '#2F7D55', reason: '', status: '' });
+    showInfo({ name: p.name, character: p.time ? 'At ' + p.time : p.detail || '', caution: 'low', color: '#2F7D55', reason: '', status: '' });
     var c = document.querySelector('#info .ap-caution'); if (c) c.remove();
     var n = document.querySelector('#info .ap-note'); if (n) n.remove();
   }
@@ -371,10 +421,17 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
       g.style.cursor = 'pointer';
       var small = p.kind === 'board' || p.kind === 'alight';
       el('circle', { cx: X(p.location.lng), cy: Y(p.location.lat), r: small ? 10 : 13, stroke: small ? RIDE : '#fff', 'stroke-width': 2,
-        fill: small ? '#fff' : p.kind === 'start' ? '#231C17' : p.kind === 'return' ? '#1F4E5F' : '#B4462F' }, g);
-      var t = el('text', { x: X(p.location.lng), y: Y(p.location.lat) + 4.5, 'text-anchor': 'middle', 'font-size': small ? 11 : 13, 'font-weight': 700, fill: small ? RIDE : '#fff' }, g);
+        fill: small || p.kind === 'option' ? '#fff' : p.kind === 'start' ? '#231C17' : p.kind === 'return' ? '#1F4E5F' : '#B4462F' }, g);
+      if (p.kind === 'option') g.lastChild.setAttribute('stroke', '#231C17');
+      var t = el('text', { x: X(p.location.lng), y: Y(p.location.lat) + 4.5, 'text-anchor': 'middle', 'font-size': small ? 11 : 13, 'font-weight': 700,
+        fill: small ? RIDE : p.kind === 'option' ? '#231C17' : '#fff' }, g);
       t.textContent = p.label;
-      g.addEventListener('click', function () { showStop(p); });
+      if (p.tag) {
+        var tg = el('text', { x: X(p.location.lng), y: Y(p.location.lat) - 19, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#231C17',
+          stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke' }, g);
+        tg.textContent = p.name;
+      }
+      g.addEventListener('click', function () { tapPoint(p); });
     });
     box.appendChild(svg);
     var note = document.createElement('div');
@@ -392,9 +449,11 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
 
   // ---- Updates from the app: redraw in place, no page reload. ----
   window.__setData = function (d) {
+    var focusMoved = JSON.stringify(d.focus || null) !== JSON.stringify(DATA.focus || null);
     DATA = d;
+    legend(d);
     if (mode === 'offline') drawOffline(d);
-    else if (glReady) glUpdate(d, true);
+    else if (glReady) glUpdate(d, true, focusMoved);
   };
   function onMessage(e) {
     var m = e.data;
@@ -430,7 +489,9 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   function lngLatBounds(b) { return new maplibregl.LngLatBounds([b[0], b[1]], [b[2], b[3]]); }
   function fit(animate) {
     var b = boundsOf(DATA);
-    if (b) map.fitBounds(lngLatBounds(b), { padding: 56, maxZoom: 16, duration: animate ? 500 : 0 });
+    // Picker maps leave room at the sides and top for the chosen place's name tag.
+    var pad = DATA.focus ? { top: 64, bottom: 36, left: 80, right: 80 } : 56;
+    if (b) map.fitBounds(lngLatBounds(b), { padding: pad, maxZoom: 16, duration: animate ? 500 : 0 });
   }
   fit(false);
   // The frame can be measured before the app finishes laying it out, leaving
@@ -451,7 +512,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
         coordinates: l.path.map(function (q) { return [q.lng, q.lat]; }) } };
     }) };
   }
-  function glUpdate(d, refit) {
+  function glUpdate(d, refit, focusMoved) {
     map.getSource('areas').setData(d.neighborhoods);
     map.getSource('walk').setData(lines(d.legs.filter(function (l) { return l.mode === 'walk'; })));
     map.getSource('ride').setData(lines(d.legs.filter(function (l) { return l.mode !== 'walk' && !l.line && !l.road; })));
@@ -470,14 +531,22 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     });
     d.points.forEach(function (p) {
       var el = document.createElement('div');
-      el.className = 'pin ' + p.kind;
+      el.className = 'pin ' + p.kind + (p.tag ? ' picked' : '');
       el.textContent = p.label;
+      el.title = p.name;
+      if (p.tag) {
+        var tag = document.createElement('div');
+        tag.className = 'pin-tag';
+        tag.textContent = p.name;
+        markers.push(new maplibregl.Marker({ element: tag, offset: [0, -32] }).setLngLat([p.location.lng, p.location.lat]).addTo(map));
+      }
       // Keep the click on the stop: without stopPropagation the map also sees it and opens the
       // neighborhood underneath, whose panel then covers the stop.
-      el.addEventListener('click', function (e) { e.stopPropagation(); showStop(p); });
+      el.addEventListener('click', function (e) { e.stopPropagation(); tapPoint(p); });
       markers.push(new maplibregl.Marker({ element: el }).setLngLat([p.location.lng, p.location.lat]).addTo(map));
     });
-    if (refit) {
+    if (focusMoved) fit(true);
+    else if (refit) {
       // Only move the view if the new route doesn't fit in it.
       var nb = boundsOf(d), view = map.getBounds();
       if (nb && !(view.contains([nb[0], nb[1]]) && view.contains([nb[2], nb[3]]))) fit(true);
