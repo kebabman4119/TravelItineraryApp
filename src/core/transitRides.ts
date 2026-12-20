@@ -11,6 +11,7 @@
  * Pure: the network part lives in services/transitRides.ts.
  */
 import { haversineMeters, pointInArea } from './geo';
+import { properName } from './properName';
 import { neighborhoodsAlong, pathIsClear, ROUTING } from './routing';
 import type { AreaGeometry, LatLng, NeighborhoodFeature, RideSegment, RouteLeg, TransitRide, TransitVehicle } from './types';
 
@@ -176,7 +177,7 @@ export function lineLabel(tags: Record<string, string>, vehicle: TransitVehicle)
   name = name.replace(/^.{1,12}\s-\s/, '').trim();
   const byNumber = vehicle === 'bus' || vehicle === 'trolleybus' || vehicle === 'tram' || vehicle === 'ferry';
   if (tags.ref && (byNumber || !name || name.length > 24)) return `${word} ${tags.ref}`;
-  if (name && name.length <= 24) return name;
+  if (name && name.length <= 24) return properName(name);
   return tags.ref ? `${word} ${tags.ref}` : word;
 }
 
@@ -196,8 +197,9 @@ function parseLines(elements: El[]): { lines: Line[]; named: { at: LatLng; name:
   for (const e of elements) {
     const c = e.type === 'node' ? (e.lat !== undefined ? { lat: e.lat, lng: e.lon! } : undefined) : e.center ? { lat: e.center.lat, lng: e.center.lon } : undefined;
     if (!c || e.type === 'relation') continue;
-    where.set(`${e.type}/${e.id}`, { at: c, name: e.tags?.name });
-    if (e.tags?.name) named.push({ at: c, name: e.tags.name });
+    const name = properName(e.tags?.name);
+    where.set(`${e.type}/${e.id}`, { at: c, name });
+    if (name) named.push({ at: c, name });
   }
   const lines: Line[] = [];
   for (const r of elements) {

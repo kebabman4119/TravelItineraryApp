@@ -15,7 +15,7 @@ export const START_KIND: Record<PresetPointKind, { word: string; icon: string; g
   'ferry-terminal': { word: 'Ferry terminal', icon: 'ship', glyph: '⛴' },
   'train-station': { word: 'Train station', icon: 'train-front', glyph: '🚆' },
   'bus-station': { word: 'Bus station', icon: 'bus', glyph: '🚌' },
-  'city-center': { word: 'City center', icon: 'compass', glyph: '★' },
+  'city-center': { word: 'City Center', icon: 'compass', glyph: '★' },
   landmark: { word: 'Place', icon: 'map-pin', glyph: '📍' },
 };
 

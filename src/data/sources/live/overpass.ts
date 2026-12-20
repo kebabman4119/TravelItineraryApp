@@ -27,6 +27,7 @@ import type {
 } from '../../../core/types';
 import { config } from '../../../services/config';
 import { fetchJson } from '../../../services/http';
+import { properName } from '../../../core/properName';
 
 export interface OsmElement {
   type: 'node' | 'way' | 'relation';
@@ -419,7 +420,7 @@ export function parseAttractions(
   const candidates: { a: Attraction; score: number; wiki: WikiRef }[] = [];
   for (const e of elements) {
     const tags = e.tags ?? {};
-    const name = tags['name:en'] ?? tags.name;
+    const name = properName(tags['name:en'] ?? tags.name);
     const loc = elementLocation(e);
     if (!name || !loc) continue;
     const kind = classify(tags);
@@ -609,7 +610,7 @@ export function parseAreas(elements: OsmElement[], destinationId: string, cityNa
   for (const e of elements) {
     if (e.type !== 'relation' || !e.members) continue;
     const tags = e.tags ?? {};
-    const name = tags['name:en'] ?? tags.name;
+    const name = properName(tags['name:en'] ?? tags.name);
     if (!name) continue;
     const outer = e.members
       .filter((m) => m.type === 'way' && m.role !== 'inner' && m.geometry?.length)
