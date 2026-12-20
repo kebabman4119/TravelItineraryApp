@@ -190,7 +190,7 @@ function shortArea(name: string): string {
 }
 
 /** "★ 4.6 (12,345) · Google Maps ↗", linking to the place on Google Maps as Google asks. */
-function Rating({ d }: { d: GoogleDetails }) {
+export function Rating({ d }: { d: GoogleDetails }) {
   const label = ratingLabel(d.rating, d.ratingCount);
   if (!label) return null;
   return (
@@ -210,7 +210,7 @@ function Rating({ d }: { d: GoogleDetails }) {
 }
 
 /** What visitors like: Google's review summary (with its Gemini disclosure) or a couple of real reviews, each credited. */
-function PeopleSay({ d, more }: { d: GoogleDetails; more: boolean }) {
+export function PeopleSay({ d, more }: { d: GoogleDetails; more: boolean }) {
   if (!d.reviewSummary && !d.reviews.length) return null;
   const open = (url?: string) => url && Linking.openURL(url);
   return (
