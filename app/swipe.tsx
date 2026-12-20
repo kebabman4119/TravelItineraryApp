@@ -1,7 +1,7 @@
 /** Step 3: the swipe deck. Like / nope / must-do / undo, then "Build my day". */
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from '../src/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -82,9 +82,7 @@ export default function Swipe() {
               <Text style={styles.counterSub}> · {deck.length} left</Text>
             </Text>
           </View>
-          <View style={styles.meter} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <View style={[styles.meterFill, { width: `${Math.min(1, likes / MIN_LIKES_TO_BUILD) * 100}%` }]} />
-          </View>
+          <Segments filled={likes} total={MIN_LIKES_TO_BUILD} />
         </View>
         <Pressable
           onPress={() => router.push('/plan')}
@@ -101,10 +99,10 @@ export default function Swipe() {
       ) : null}
       {!ready ? (
         <Text style={styles.progress}>
-          Like {MIN_LIKES_TO_BUILD - likes} more for a fuller day, or build it now.
+          {likes === 0 ? `Like ${MIN_LIKES_TO_BUILD} places for a full day.` : `${MIN_LIKES_TO_BUILD - likes} more for a full day, or build it now.`}
         </Text>
       ) : (
-        <Text style={[styles.progress, { color: colors.primary }]}>Ready. Keep swiping or build your day.</Text>
+        <Text style={[styles.progress, { color: colors.primary }]}>That’s a full day. Keep going or build it.</Text>
       )}
 
       <EnrichmentNote />
@@ -143,8 +141,31 @@ export default function Swipe() {
         <RoundButton icon="undo-2" a11y="Undo" caption="Undo" color={colors.muted} onPress={trip.undo} disabled={!canUndo} small compact={compact} />
         <RoundButton icon="x" a11y="Skip" caption="Skip" color={colors.nope} onPress={() => press('dislike')} disabled={!deck.length} compact={compact} />
         <RoundButton icon="star" a11y="Must-do" caption="Must-do" color={colors.star} onPress={() => press('superlike')} disabled={!deck.length} small compact={compact} />
-        <RoundButton icon="heart" a11y="Like" caption="Like" color={colors.like} onPress={() => press('like')} disabled={!deck.length} compact={compact} filled />
+        <RoundButton icon="heart" a11y="Like" caption="Like" color={colors.primary} onPress={() => press('like')} disabled={!deck.length} compact={compact} filled />
       </View>
+    </View>
+  );
+}
+
+/** Five little bars that fill (with a bounce) as you like places: how close you are to a full day. */
+function Segments({ filled, total }: { filled: number; total: number }) {
+  return (
+    <View style={styles.segments} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {Array.from({ length: total }, (_, i) => (
+        <Segment key={i} on={i < filled} />
+      ))}
+    </View>
+  );
+}
+
+function Segment({ on }: { on: boolean }) {
+  const v = useState(() => new Animated.Value(on ? 1 : 0))[0];
+  useEffect(() => {
+    Animated.spring(v, { toValue: on ? 1 : 0, friction: 4, tension: 160, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [on, v]);
+  return (
+    <View style={styles.seg}>
+      <Animated.View style={[styles.segFill, { opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scaleY: v.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }, { scaleX: v }] }]} />
     </View>
   );
 }
@@ -202,8 +223,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   counterRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   counter: { color: colors.text, fontWeight: '700', fontSize: 16, flexShrink: 1 },
-  meter: { height: 4, borderRadius: 2, backgroundColor: colors.border, marginTop: 8, width: 150, overflow: 'hidden' },
-  meterFill: { height: 4, borderRadius: 2, backgroundColor: colors.primary },
+  segments: { flexDirection: 'row', gap: 5, marginTop: 8 },
+  seg: { width: 26, height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
+  segFill: { flex: 1, borderRadius: 3, backgroundColor: colors.primary },
   counterSub: { color: colors.muted, fontWeight: '400' },
   build: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1.5, borderColor: colors.primary },
   buildReady: { backgroundColor: colors.primary },

@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { keepTop, rankDeck, type RankedCard } from '../core/deck';
 import { buildItinerary, DEFAULT_SUNSET_MINUTES, nextBestReplacement } from '../core/scheduler';
+import { sunsetMinutesAt } from '../core/sun';
 import {
   applySwipe,
   createProfile,
@@ -286,14 +287,22 @@ export function TripProvider({ children }: { children: ReactNode }) {
     [settings, byId],
   );
 
+  // Forecast sunset when we have one, else worked out from the date and the city's position.
+  const sunsetMinutes = useMemo(() => {
+    if (rain.sunsetMinutes !== undefined) return rain.sunsetMinutes;
+    const d = data?.destination;
+    const at = d && settings ? sunsetMinutesAt(settings.date, d.center.lat, d.center.lng, d.timeZone) : undefined;
+    return at ?? DEFAULT_SUNSET_MINUTES;
+  }, [rain.sunsetMinutes, data, settings]);
+
   const eligible = useMemo(
     () => {
       if (!settings || !data) return [];
       const status = new Map(data.neighborhoods.features.map((f) => [f.properties.id, f.properties.visitorStatus]));
       const statusOf = (a: Attraction) => (a.neighborhoodId ? status.get(a.neighborhoodId) : undefined);
-      return data.attractions.filter((a) => eligibleForTrip(a, settings, statusOf, rain.sunsetMinutes ?? DEFAULT_SUNSET_MINUTES));
+      return data.attractions.filter((a) => eligibleForTrip(a, settings, statusOf, sunsetMinutes));
     },
-    [settings, data, rain],
+    [settings, data, sunsetMinutes],
   );
 
   // The card on screen stays put when photos or texts arrive in the background and re-rank the deck.
@@ -314,7 +323,6 @@ export function TripProvider({ children }: { children: ReactNode }) {
     [data],
   );
 
-  const sunsetMinutes = rain.sunsetMinutes ?? DEFAULT_SUNSET_MINUTES;
   const plan = useMemo<Itinerary | undefined>(() => {
     if (!settings || !data) return undefined;
     const input = {

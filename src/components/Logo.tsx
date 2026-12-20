@@ -27,11 +27,11 @@ export function LogoMark({ size = 28 }: { size?: number }) {
 }
 
 /** Logo and name, for the home screen header. */
-export function Wordmark() {
+export function Wordmark({ light }: { light?: boolean } = {}) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }} accessibilityRole="header" accessibilityLabel={APP_NAME}>
       <LogoMark />
-      <Text style={{ fontFamily: fonts.display, fontSize: 22, color: colors.text, marginLeft: 8, letterSpacing: -0.3 }}>{APP_NAME}</Text>
+      <Text style={{ fontFamily: fonts.display, fontSize: 22, color: light ? '#fff' : colors.text, marginLeft: 8, letterSpacing: -0.3 }}>{APP_NAME}</Text>
     </View>
   );
 }

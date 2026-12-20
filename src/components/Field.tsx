@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 
-import { colors, radius } from './theme';
+import { colors, fonts } from './theme';
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -19,8 +19,9 @@ export function Row({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  field: { marginBottom: 12, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 16 },
-  label: { fontSize: 16, fontWeight: '700', color: colors.text },
+  // No box: sections sit on the paper, split by a hairline, so the page reads like a page and not a stack of cards.
+  field: { paddingVertical: 18, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  label: { fontSize: 20, fontFamily: fonts.display, letterSpacing: -0.2, color: colors.text },
   hint: { fontSize: 13, lineHeight: 18, color: colors.muted, marginTop: 3 },
   body: { marginTop: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap' },

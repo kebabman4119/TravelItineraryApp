@@ -41,6 +41,10 @@ export const colors = {
   reservation: '#6B3F7A',
   reservationBg: '#F2EAF4',
   ink: '#231C17',
+  /** Near-black for the live "now" bar and photo scrims. */
+  night: '#1A1411',
+  /** Soft green that reads on dark photos and the night bar. */
+  glow: '#8FE0A8',
 };
 
 /**
@@ -50,6 +54,10 @@ export const colors = {
 export const fonts = {
   display: 'Fraunces_600SemiBold',
   displayBold: 'Fraunces_700Bold',
+  /** Italic serif for tips and quotes ("Order a bica at the bar"). */
+  displayItalic: 'Fraunces_400Regular_Italic',
+  /** Handwriting, only for labels on the sketched map. */
+  hand: 'Caveat_700Bold',
   regular: 'Inter_400Regular',
   medium: 'Inter_500Medium',
   semibold: 'Inter_600SemiBold',
