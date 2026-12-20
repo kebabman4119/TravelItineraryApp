@@ -33,6 +33,7 @@ import { modeWord, segmentHead, transitKey } from '../src/core/transitRides';
 import { RIDE_COLOR } from '../src/core/mapHtml';
 import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RideSegment, RouteLeg, TransitRide, TransitVehicle } from '../src/core/types';
 import { StopNotes } from '../src/components/StopNotes';
+import { estimateDayCost, formatEstimate, planBudgetStatus } from '../src/core/dayCost';
 import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
 import { config } from '../src/services/config';
 import { shareTrip } from '../src/services/shareTrip';
@@ -114,6 +115,9 @@ export default function Plan() {
       return (first === -1 ? plan.stops.length : first) === idx;
     });
   const spent = ex.extras.expenses.reduce((n, e) => n + e.amountCents, 0);
+  const money = (c: number) => formatEstimate(c, ex.extras.currency);
+  const cost = estimateDayCost(plan, byId, ex.extras.currency);
+  const costStatus = planBudgetStatus(cost, ex.extras.budgetCents);
 
   return (
     <Screen
@@ -137,7 +141,16 @@ export default function Plan() {
       <View style={styles.stats}>
         <Stat icon="footprints" label="Walking" value={walkSummary(plan)} />
         <Stat icon="hourglass" label="To spare" value={`${plan.slackMinutes} min`} />
+        <Stat icon="wallet" label="Est. cost" value={money(cost.totalCents)} />
       </View>
+      {costStatus.state === 'over' || costStatus.state === 'near' ? (
+        <Notice tone={costStatus.state === 'over' ? 'danger' : 'warn'} alert={costStatus.state === 'over'}>
+          {costStatus.state === 'over'
+            ? `This plan costs about ${money(cost.totalCents)}, ${money(-costStatus.remaining)} over your ${money(costStatus.budget)} budget. `
+            : `This plan costs about ${money(cost.totalCents)}, close to your ${money(costStatus.budget)} budget. `}
+          {cheaperTip(cost)}
+        </Notice>
+      ) : null}
       <LivePanel
         plan={plan}
         status={live}
@@ -583,6 +596,16 @@ function TextAction(props: { icon: IconName; label: string; a11y: string; onPres
   );
 }
 
+/** One concrete way to bring the day's cost down: the biggest line first. */
+function cheaperTip(cost: ReturnType<typeof estimateDayCost>): string {
+  const { entries, food, taxi } = cost.lines;
+  const top = Math.max(entries, food, taxi);
+  if (top === 0) return 'See Budget for the breakdown.';
+  if (top === taxi) return `Taxis are the biggest part (${cost.taxiRides} ride${cost.taxiRides === 1 ? '' : 's'}): walking or transit for a hop saves the most.`;
+  if (top === entries) return 'Entry tickets are the biggest part: swapping a paid stop for a free one saves the most.';
+  return 'Food is the biggest part: a cheaper meal stop saves the most.';
+}
+
 function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   return (
     <View style={styles.stat}>
@@ -930,7 +953,7 @@ const styles = StyleSheet.create({
   stripText: { paddingHorizontal: space.lg, paddingBottom: 14 },
   stripKicker: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
   stripTitle: { color: '#fff', fontFamily: fonts.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.6, marginTop: 2 },
-  stats: { flexDirection: 'row', marginTop: space.md, gap: space.xl },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, columnGap: space.xl, rowGap: space.sm },
   stat: {},
   statLabel: { fontSize: 11, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8 },
   statValue: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 4 },

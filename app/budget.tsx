@@ -9,6 +9,7 @@ import { Text } from '../src/components/Text';
 
 import { colors, fonts, space } from '../src/components/theme';
 import { Button, Centered, CommitField, IconButton, Notice, Screen, SectionTitle, TextField, Toast } from '../src/components/ui';
+import { COST_LINES, COST_LINE_LABEL, estimateDayCost, formatEstimate, planBudgetStatus } from '../src/core/dayCost';
 import { budgetStatus, formatMoney, parseAmount, type Expense } from '../src/core/tripExtras';
 import { useExtras } from '../src/state/ExtrasContext';
 import { useTrip } from '../src/state/TripContext';
@@ -27,6 +28,9 @@ export default function Budget() {
   const totalCents = useMemo(() => extras.expenses.reduce((n, e) => n + e.amountCents, 0), [extras.expenses]);
   const status = budgetStatus(totalCents, extras.budgetCents);
   const money = (c: number) => formatMoney(c, extras.currency);
+  const cost = useMemo(() => (trip.plan ? estimateDayCost(trip.plan, trip.byId, extras.currency) : undefined), [trip.plan, trip.byId, extras.currency]);
+  const about = (c: number) => formatEstimate(c, extras.currency);
+  const planStatus = cost ? planBudgetStatus(cost, extras.budgetCents) : undefined;
   const budgetValue = extras.budgetCents ? (extras.budgetCents / 100).toFixed(2) : '';
 
   const add = () => {
@@ -76,6 +80,33 @@ export default function Budget() {
       ) : (
         <Text style={styles.sub}>No budget set. Add one at the bottom if you want a warning before you overspend.</Text>
       )}
+
+      {cost ? (
+        <View style={styles.plan} accessibilityLabel={`Plan estimate about ${about(cost.totalCents)}`}>
+          <Text style={styles.planHead}>Today’s plan costs about {about(cost.totalCents)}</Text>
+          <Text style={styles.sub}>
+            {COST_LINES.filter((k) => cost.lines[k] > 0)
+              .map((k) => `${COST_LINE_LABEL[k]} ${about(cost.lines[k])}`)
+              .join(' · ') || 'Every stop is free and you walk everywhere.'}
+          </Text>
+          {planStatus && planStatus.state !== 'none' ? (
+            <Text
+              style={[styles.status, planStatus.state === 'over' && styles.over, planStatus.state === 'near' && styles.near]}
+              accessibilityRole={planStatus.state === 'over' ? 'alert' : undefined}
+            >
+              {planStatus.state === 'over'
+                ? `The plan goes over your budget by about ${about(-planStatus.remaining)}`
+                : planStatus.state === 'near'
+                  ? `The plan uses almost all of your budget`
+                  : `The plan fits your budget, with about ${about(planStatus.remaining)} to spare`}
+            </Text>
+          ) : null}
+          <Text style={styles.fine}>
+            A rough guess for one person from each place’s price level, meal stops and rides
+            {cost.scaled ? '' : ', at US or euro price levels (set the currency below for a local guess)'}. Real prices vary.
+          </Text>
+        </View>
+      ) : null}
 
       <SectionTitle>Add an expense</SectionTitle>
       <View style={[styles.row, { alignItems: 'flex-start' }]}>
@@ -230,6 +261,9 @@ const styles = StyleSheet.create({
   status: { marginTop: 6, fontSize: 15, color: colors.primary, fontWeight: '600' },
   near: { color: colors.warnText, backgroundColor: colors.warnBg, padding: 8, borderRadius: 8 },
   over: { color: colors.dangerText, backgroundColor: colors.dangerBg, padding: 8, borderRadius: 8 },
+  plan: { marginTop: space.lg, padding: space.md, borderRadius: 12, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  planHead: { fontSize: 16, fontWeight: '700', color: colors.text },
+  fine: { color: colors.muted, fontSize: 12, marginTop: space.sm },
   sub: { color: colors.muted, fontSize: 13, marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center' },
   exp: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

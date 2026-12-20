@@ -9,6 +9,7 @@ import {
   emptyExtras, emptyNote, newId, noteIsEmpty, sanitizeExtras,
   type Expense, type Person, type Reservation, type StopNote, type TripExtras,
 } from '../core/tripExtras';
+import { currencyForCountry } from '../core/dayCost';
 import { loadJson, saveJson, StorageKeys } from '../services/storage';
 import { useTrip } from './TripContext';
 
@@ -52,8 +53,9 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
     loadJson<unknown>(key).then((raw) => {
       if (cancelled) return;
       const e = sanitizeExtras(raw);
-      // A new trip day starts with the city's currency, if the city has one.
-      if (!raw && data?.destination.currency) e.currency = data.destination.currency;
+      // A new trip day starts with the city's currency, or the country's usual one for searched cities.
+      const cityCurrency = data?.destination.currency || currencyForCountry(data?.destination.country);
+      if (!raw && cityCurrency) e.currency = cityCurrency;
       loadedKey.current = key;
       setExtras(e);
       setReady(true);
