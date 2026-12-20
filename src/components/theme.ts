@@ -56,8 +56,6 @@ export const fonts = {
   displayBold: 'Fraunces_700Bold',
   /** Italic serif for tips and quotes ("Order a bica at the bar"). */
   displayItalic: 'Fraunces_400Regular_Italic',
-  /** Handwriting, only for labels on the sketched map. */
-  hand: 'Caveat_700Bold',
   regular: 'Inter_400Regular',
   medium: 'Inter_500Medium',
   semibold: 'Inter_600SemiBold',

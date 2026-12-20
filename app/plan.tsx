@@ -16,10 +16,8 @@ import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
-import { SketchMap } from '../src/components/SketchMap';
 import { cityPhoto } from '../src/data/cityPhotos';
 import { FloatingBar, useInsets } from '../src/components/Hero';
-import { Segmented } from '../src/components/Segmented';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Icon, type IconName } from '../src/components/Icon';
 import { PlaceArt } from '../src/components/PlaceArt';
@@ -79,14 +77,13 @@ export default function Plan() {
   const transit = useTransitRides(plan, trip.transitRides, trip.addTransitRides);
   const ex = useExtras();
   const [openNotes, setOpenNotes] = useState<string[]>([]);
-  // Stops whose edit tools (earlier, later, swap, remove) are showing. Hidden by default to keep each stop calm.
-  const [editing, setEditing] = useState<string[]>([]);
+  // The one stop whose details and options (notes, move, swap, remove) are open. Closed by default to keep the day calm.
+  const [openStop, setOpenStop] = useState<string>();
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((i) => i !== id) : [...list, id]);
   // The stop whose "swap for…" choices are showing, and the "didn't fit" place whose "swap in for…" choices are.
   const [swapFor, setSwapFor] = useState<string>();
   const [swapInFor, setSwapInFor] = useState<string>();
   const [moreOpen, setMoreOpen] = useState(false);
-  const [mapView, setMapView] = useState<'sketch' | 'streets'>('sketch');
 
   if (!trip.ready || (settings && !data)) {
     return (
@@ -204,25 +201,9 @@ export default function Plan() {
 
       {plan.stops.length ? (
         <View>
-          <SectionTitle>Your route</SectionTitle>
-          <View style={styles.mapHead}>
-            <Segmented
-              value={mapView}
-              onChange={setMapView}
-              options={[
-                { value: 'sketch', label: 'Sketch' },
-                { value: 'streets', label: 'Street map' },
-              ]}
-            />
-          </View>
-          {mapView === 'sketch' ? (
-            <SketchMap data={mapData} height={300} />
-          ) : (
-            <>
-              <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
-              <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
-            </>
-          )}
+          <SectionTitle>Map</SectionTitle>
+          <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
+          <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
           <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
           <TransitRideNote status={transit.status} plan={plan} onRetry={transit.retry} />
           <GoogleMapsButton links={googleMapsLinks(plan, byId)} />
@@ -242,6 +223,19 @@ export default function Plan() {
           const cat = CATEGORY_STYLE[a.categories[0]];
           const isDone = trip.doneIds.includes(st.attractionId);
           const isCurrent = live.phase === 'in-progress' && live.currentIndex === idx;
+          const isOpen = openStop === st.attractionId;
+          const check = placeCheck(a, settings.date);
+          const note = ex.noteFor(st.attractionId);
+          // At most one quiet line under the name, for the one thing worth knowing before you tap.
+          const caution = area ? cautionStyle(area) : undefined;
+          const flag =
+            area && (area.visitorStatus === 'avoid' || area.visitorStatus === 'avoid-after-dark' || area.cautionLevel === 'high' || area.cautionLevel === 'elevated')
+              ? { text: `${caution!.label}${area.visitorStatus === 'avoid-after-dark' ? ' · avoid after dark' : ''}`, color: caution!.fg }
+              : !noteIsEmpty(note)
+                ? { text: `Note: ${note.text.trim() || 'links and checklist'}`, color: colors.muted }
+                : check && /not listed/i.test(check.text)
+                  ? { text: 'Hours not listed', color: colors.warnText }
+                  : undefined;
           return (
             <View key={st.attractionId}>
               {resBefore(idx).map((r) => <ReservationRow key={r.reservation.id} entry={r} nameOf={(id) => byId.get(id)?.name ?? id} />)}
@@ -249,130 +243,155 @@ export default function Plan() {
               <View style={[styles.stop, isCurrent && styles.current, isDone && { opacity: 0.55 }]}>
                 <Text style={styles.time}>{st.arrive}</Text>
                 <View style={styles.stopCard}>
-                <View style={styles.stopHead}>
-                <View style={[styles.thumb, { backgroundColor: cat.color }]}>
-                  {a.photoUrl ? (
-                    <Image source={{ uri: a.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
-                  ) : (
-                    <PlaceArt id={a.id} category={a.categories[0]} label={false} thumb />
-                  )}
-                </View>
-                <View style={styles.stopBody}>
-                  <Text style={styles.stopName}>
-                    {isDone ? '✓ ' : st.mustDo ? '★ ' : ''}
-                    {a.name}
-                    {isCurrent ? <Text style={styles.nowTag}>  NOW</Text> : null}
-                  </Text>
-                  <Text style={styles.stopMeta}>
-                    {st.waitMinutes > 0 ? `Wait ${formatDuration(st.waitMinutes)} (opens ${st.start}) · ` : ''}
-                    Stay {formatDuration(st.visitMinutes)}
-                    {st.spareMinutes ? ` + ${st.spareMinutes} min spare` : ''} · leave {st.depart}
-                    {st.isMealStop ? ' · meal stop' : ''}
-                    {st.suggested ? ' · suggested' : ''}
-                  </Text>
-                </View>
-                </View>
-                  {area ? <CautionBadge neighborhood={area} compact /> : null}
-                  <PlaceCheckLine check={placeCheck(a, settings.date)} name={a.name} />
-                  {!openNotes.includes(st.attractionId) && !noteIsEmpty(ex.noteFor(st.attractionId)) ? (
-                    <Text style={styles.noteLine} numberOfLines={2}>
-                      Note: {ex.noteFor(st.attractionId).text.trim() || `${ex.noteFor(st.attractionId).links.length} link(s), ${ex.noteFor(st.attractionId).checklist.length} checklist item(s)`}
-                    </Text>
-                  ) : null}
-                  {openNotes.includes(st.attractionId) ? <StopNotes attractionId={st.attractionId} name={a.name} /> : null}
-                  <View style={styles.editRow}>
+                  {/* The row itself: photo, name, one line of times. One tap opens everything else. */}
+                  <Pressable
+                    onPress={() => {
+                      setOpenStop((cur) => (cur === st.attractionId ? undefined : st.attractionId));
+                      setSwapFor(undefined);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isOpen }}
+                    accessibilityLabel={`${a.name}, ${st.arrive} to ${st.depart}. ${isOpen ? 'Hide' : 'Show'} details and options.`}
+                    style={(state) => [styles.stopHead, focusRing(state)]}
+                  >
+                    <View style={[styles.thumb, { backgroundColor: cat.color }]}>
+                      {a.photoUrl ? (
+                        <Image source={{ uri: a.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+                      ) : (
+                        <PlaceArt id={a.id} category={a.categories[0]} label={false} thumb />
+                      )}
+                    </View>
+                    <View style={styles.stopBody}>
+                      <Text style={styles.stopName}>
+                        {st.mustDo ? '★ ' : ''}
+                        {a.name}
+                        {isCurrent ? <Text style={styles.nowTag}>  NOW</Text> : null}
+                      </Text>
+                      <Text style={styles.stopMeta}>
+                        {st.waitMinutes > 0 ? `Opens ${st.start} · ` : ''}
+                        {formatDuration(st.visitMinutes)} · leave {st.depart}
+                      </Text>
+                      {flag ? (
+                        <View style={styles.flagRow}>
+                          <View style={[styles.flagDot, { backgroundColor: flag.color }]} />
+                          <Text style={[styles.flagText, { color: flag.color }]} numberOfLines={1}>
+                            {flag.text}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
                     {live.phase !== 'not-trip-day' ? (
-                      <ChipButton
-                        label={isDone ? 'Undo done' : 'Done ✓'}
-                        a11y={isDone ? `Mark ${a.name} not done` : `Mark ${a.name} done`}
+                      <Pressable
                         onPress={() => trip.toggleDone(st.attractionId)}
-                      />
-                    ) : null}
-                    <ChipButton
-                      label={openNotes.includes(st.attractionId) ? 'Hide notes' : noteIsEmpty(ex.noteFor(st.attractionId)) ? 'Notes' : 'Notes ✎'}
-                      a11y={`Notes, links and checklist for ${a.name}`}
-                      onPress={() => setOpenNotes((cur) => toggleIn(cur, st.attractionId))}
-                    />
-                    <ChipButton
-                      label={editing.includes(st.attractionId) ? 'Edit ▴' : 'Edit ▾'}
-                      a11y={editing.includes(st.attractionId) ? `Hide edit options for ${a.name}` : `Edit ${a.name}: move, swap or remove`}
-                      expanded={editing.includes(st.attractionId)}
-                      onPress={() => setEditing((cur) => toggleIn(cur, st.attractionId))}
-                    />
-                  </View>
-                  {editing.includes(st.attractionId) ? (
-                  <View style={[styles.editRow, styles.editTools]}>
-                    <ChipButton
-                      label="↑ Earlier"
-                      a11y={`Move ${a.name} earlier`}
-                      disabled={idx === 0}
-                      onPress={() => {
-                        trip.moveStop(plan, st.attractionId, -1);
-                        setToast(`Moved ${a.name} earlier. Your order is kept; anything that no longer fits moves to "Didn't fit".`);
-                      }}
-                    />
-                    <ChipButton
-                      label="↓ Later"
-                      a11y={`Move ${a.name} later`}
-                      disabled={idx === plan.stops.length - 1}
-                      onPress={() => {
-                        trip.moveStop(plan, st.attractionId, 1);
-                        setToast(`Moved ${a.name} later. Your order is kept; anything that no longer fits moves to "Didn't fit".`);
-                      }}
-                    />
-                    <ChipButton
-                      label={swapFor === st.attractionId ? 'Swap ▴' : 'Swap ▾'}
-                      a11y={swapFor === st.attractionId ? `Hide swap choices for ${a.name}` : `Choose what to swap ${a.name} for`}
-                      expanded={swapFor === st.attractionId}
-                      onPress={() => setSwapFor((cur) => (cur === st.attractionId ? undefined : st.attractionId))}
-                    />
-                    <ChipButton
-                      label="Remove"
-                      a11y={`Remove ${a.name}`}
-                      danger
-                      onPress={() => {
-                        trip.removeStop(st.attractionId);
-                        setToast(`Removed ${a.name}. Find it under "Didn't fit" to add it back.`);
-                      }}
-                    />
-                  </View>
-                  ) : null}
-                  {editing.includes(st.attractionId) && swapFor === st.attractionId ? (
-                    <View style={styles.picker}>
-                      <Text style={styles.pickerTitle}>Swap {a.name} for…</Text>
-                      {(() => {
-                        const options = trip.swapOptions(plan, st.attractionId);
-                        if (!options.length) {
-                          return <Text style={styles.small}>Nothing else fits right now. You can still remove this stop.</Text>;
-                        }
-                        return options.map((o, i) => {
-                          const b = byId.get(o.attractionId);
-                          if (!b) return null;
-                          const showHead = i === 0 || options[i - 1].source !== o.source;
-                          return (
-                            <View key={o.attractionId}>
-                              {showHead ? (
-                                <Text style={styles.pickerHead}>{o.source === 'liked' ? 'You liked, didn’t fit' : 'New ideas nearby'}</Text>
-                              ) : null}
-                              <ChoiceRow
-                                name={b.name}
-                                meta={[
-                                  CATEGORY_STYLE[b.categories[0]]?.label,
-                                  `~${formatDuration(b.visitMinutes.typical)}`,
-                                  o.km !== undefined ? `${o.km < 0.1 ? 'next door' : `${o.km.toFixed(1)} km away`}` : undefined,
-                                ].filter(Boolean).join(' · ')}
-                                action="Swap in"
-                                a11y={`Swap ${a.name} for ${b.name}`}
-                                onPress={() => {
-                                  const name = trip.swapStop(plan, st.attractionId, o.attractionId);
-                                  setSwapFor(undefined);
-                                  setToast(`Swapped ${a.name} for ${name ?? b.name}. If it doesn't fit, it moves to "Didn't fit".`);
-                                }}
-                              />
-                            </View>
-                          );
-                        });
-                      })()}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: isDone }}
+                        accessibilityLabel={`${a.name} done`}
+                        hitSlop={6}
+                        style={(state) => [styles.doneBox, isDone && styles.doneBoxOn, focusRing(state)]}
+                      >
+                        {isDone ? <Icon name="check" size={18} color="#fff" strokeWidth={3} /> : null}
+                      </Pressable>
+                    ) : (
+                      <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={20} color={colors.muted} style={{ marginTop: 6 }} />
+                    )}
+                  </Pressable>
+
+                  {isOpen ? (
+                    <View style={styles.stopMore}>
+                      <Text style={styles.stopMeta}>
+                        {st.waitMinutes > 0 ? `Wait ${formatDuration(st.waitMinutes)} (opens ${st.start}). ` : ''}
+                        Stay {formatDuration(st.visitMinutes)}
+                        {st.spareMinutes ? ` + ${st.spareMinutes} min to spare` : ''}, leave {st.depart}.
+                        {st.isMealStop ? ' Meal stop.' : ''}
+                        {st.suggested ? ' Suggested by the app.' : ''}
+                      </Text>
+                      {area ? <CautionBadge neighborhood={area} compact /> : null}
+                      <PlaceCheckLine check={check} name={a.name} />
+                      {openNotes.includes(st.attractionId) ? <StopNotes attractionId={st.attractionId} name={a.name} /> : null}
+                      <View style={styles.actionRow}>
+                        <TextAction
+                          icon="notebook-pen"
+                          label={openNotes.includes(st.attractionId) ? 'Hide notes' : 'Notes'}
+                          a11y={`Notes, links and checklist for ${a.name}`}
+                          onPress={() => setOpenNotes((cur) => toggleIn(cur, st.attractionId))}
+                        />
+                        <TextAction
+                          icon="arrow-up"
+                          label="Earlier"
+                          a11y={`Move ${a.name} earlier`}
+                          disabled={idx === 0}
+                          onPress={() => {
+                            trip.moveStop(plan, st.attractionId, -1);
+                            setToast(`Moved ${a.name} earlier. Anything that no longer fits moves to "Didn't fit".`);
+                          }}
+                        />
+                        <TextAction
+                          icon="arrow-down"
+                          label="Later"
+                          a11y={`Move ${a.name} later`}
+                          disabled={idx === plan.stops.length - 1}
+                          onPress={() => {
+                            trip.moveStop(plan, st.attractionId, 1);
+                            setToast(`Moved ${a.name} later. Anything that no longer fits moves to "Didn't fit".`);
+                          }}
+                        />
+                        <TextAction
+                          icon="repeat"
+                          label="Swap"
+                          a11y={swapFor === st.attractionId ? `Hide swap choices for ${a.name}` : `Choose what to swap ${a.name} for`}
+                          expanded={swapFor === st.attractionId}
+                          onPress={() => setSwapFor((cur) => (cur === st.attractionId ? undefined : st.attractionId))}
+                        />
+                        <TextAction
+                          icon="x"
+                          label="Remove"
+                          a11y={`Remove ${a.name}`}
+                          danger
+                          onPress={() => {
+                            trip.removeStop(st.attractionId);
+                            setOpenStop(undefined);
+                            setToast(`Removed ${a.name}. Find it under "Didn't fit" to add it back.`);
+                          }}
+                        />
+                      </View>
+                      {swapFor === st.attractionId ? (
+                        <View style={styles.picker}>
+                          <Text style={styles.pickerTitle}>Swap {a.name} for…</Text>
+                          {(() => {
+                            const options = trip.swapOptions(plan, st.attractionId);
+                            if (!options.length) {
+                              return <Text style={styles.small}>Nothing else fits right now. You can still remove this stop.</Text>;
+                            }
+                            return options.map((o, i) => {
+                              const b = byId.get(o.attractionId);
+                              if (!b) return null;
+                              const showHead = i === 0 || options[i - 1].source !== o.source;
+                              return (
+                                <View key={o.attractionId}>
+                                  {showHead ? (
+                                    <Text style={styles.pickerHead}>{o.source === 'liked' ? 'You liked, didn’t fit' : 'New ideas nearby'}</Text>
+                                  ) : null}
+                                  <ChoiceRow
+                                    name={b.name}
+                                    meta={[
+                                      CATEGORY_STYLE[b.categories[0]]?.label,
+                                      `~${formatDuration(b.visitMinutes.typical)}`,
+                                      o.km !== undefined ? `${o.km < 0.1 ? 'next door' : `${o.km.toFixed(1)} km away`}` : undefined,
+                                    ].filter(Boolean).join(' · ')}
+                                    action="Swap in"
+                                    a11y={`Swap ${a.name} for ${b.name}`}
+                                    onPress={() => {
+                                      const name = trip.swapStop(plan, st.attractionId, o.attractionId);
+                                      setSwapFor(undefined);
+                                      setToast(`Swapped ${a.name} for ${name ?? b.name}. If it doesn't fit, it moves to "Didn't fit".`);
+                                    }}
+                                  />
+                                </View>
+                              );
+                            });
+                          })()}
+                        </View>
+                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -542,6 +561,25 @@ function PlaceCheckLine({ check, name }: { check?: PlaceCheck; name: string }) {
         </Pressable>
       ) : null}
     </View>
+  );
+}
+
+/** A quiet text button with an icon, for a stop's options once it's open. */
+function TextAction(props: { icon: IconName; label: string; a11y: string; onPress: () => void; disabled?: boolean; danger?: boolean; expanded?: boolean }) {
+  const color = props.danger ? colors.nope : colors.primary;
+  return (
+    <Pressable
+      onPress={props.onPress}
+      disabled={props.disabled}
+      accessibilityRole="button"
+      accessibilityLabel={props.a11y}
+      accessibilityState={{ disabled: !!props.disabled, expanded: props.expanded }}
+      hitSlop={4}
+      style={(state) => [styles.textAction, props.expanded && styles.textActionOn, props.disabled && { opacity: 0.35 }, focusRing(state)]}
+    >
+      <Icon name={props.icon} size={15} color={color} />
+      <Text style={[styles.textActionLabel, { color }]}>{props.label}</Text>
+    </Pressable>
   );
 }
 
@@ -740,7 +778,10 @@ function Leg({
   /** Transit legs: whether a real ride is still being looked up, or the lookup failed. */
   lookup?: ReadonlyMap<string, RideLookup>;
 }) {
-  const via = (leg.viaNeighborhoodIds ?? []).map((id) => nb(id)).filter((p): p is NeighborhoodProperties => !!p);
+  // Only name the areas on the way that call for care; calm ones would repeat under every walk.
+  const via = (leg.viaNeighborhoodIds ?? [])
+    .map((id) => nb(id))
+    .filter((p): p is NeighborhoodProperties => !!p && (p.cautionLevel === 'elevated' || p.cautionLevel === 'high' || p.visitorStatus === 'avoid' || p.visitorStatus === 'avoid-after-dark'));
   const isRide = leg.mode !== 'walk';
   const key = isRide && leg.points && leg.points.length > 1 ? transitKey(leg.points[0], leg.points[leg.points.length - 1]) : undefined;
   return (
@@ -884,12 +925,10 @@ const styles = StyleSheet.create({
   stripText: { paddingHorizontal: space.lg, paddingBottom: 14 },
   stripKicker: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
   stripTitle: { color: '#fff', fontFamily: fonts.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.6, marginTop: 2 },
-  mapHead: { marginBottom: space.sm },
   stats: { flexDirection: 'row', marginTop: space.md, gap: space.xl },
   stat: {},
   statLabel: { fontSize: 11, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8 },
   statValue: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 4 },
-  noteLine: { marginTop: 4, color: colors.muted, fontSize: 13 },
   checkRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 },
   checkLine: { color: colors.muted, fontSize: 12, flexShrink: 1 },
   checkLink: { color: colors.link, fontSize: 12, fontWeight: '600', textDecorationLine: 'underline' },
@@ -902,13 +941,21 @@ const styles = StyleSheet.create({
   time: { width: 54, fontFamily: fonts.display, fontSize: 18, color: colors.text, paddingTop: 4, fontVariant: ['tabular-nums'] },
   dotSmall: { width: 12, height: 12, borderRadius: 6, marginTop: 9, marginLeft: 10, marginRight: 20 },
   stopCard: { flex: 1, paddingVertical: space.xs },
-  stopHead: { flexDirection: 'row', alignItems: 'flex-start' },
+  stopHead: { flexDirection: 'row', alignItems: 'flex-start', borderRadius: radius.md },
   thumb: { width: 64, height: 64, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginRight: space.md, overflow: 'hidden' },
   stopBody: { flex: 1 },
   stopName: { fontSize: 19, lineHeight: 23, fontFamily: fonts.display, color: colors.text, paddingTop: 2 },
   stopMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
-  editRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.sm },
-  editTools: { marginTop: 0, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  flagRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  flagDot: { width: 6, height: 6, borderRadius: 3 },
+  flagText: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  doneBox: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginTop: 4, marginLeft: 8 },
+  doneBoxOn: { backgroundColor: colors.like, borderColor: colors.like },
+  stopMore: { marginTop: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.sm, marginLeft: -6 },
+  textAction: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: 6, borderRadius: 999 },
+  textActionOn: { backgroundColor: colors.selectedBg },
+  textActionLabel: { fontSize: 13, fontWeight: '600' },
   orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: radius.md, padding: 10 },
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
