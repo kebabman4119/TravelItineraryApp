@@ -16,10 +16,9 @@ import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
-import { cityPhoto } from '../src/data/cityPhotos';
-import { FloatingBar, useInsets } from '../src/components/Hero';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Icon, type IconName } from '../src/components/Icon';
+import { FloatingBar } from '../src/components/Hero';
+import { dayName, dayPart, PhotoStrip, stripPhotos } from '../src/components/PhotoStrip';
+import { Icon, VEHICLE_ICON, type IconName } from '../src/components/Icon';
 import { PlaceArt } from '../src/components/PlaceArt';
 import { CATEGORY_STYLE, colors, fonts, radius, space } from '../src/components/theme';
 import { Centered, ChipButton, Notice, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
@@ -32,12 +31,12 @@ import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
 import { modeWord, segmentHead, transitKey } from '../src/core/transitRides';
 import { RIDE_COLOR } from '../src/core/mapHtml';
-import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RideSegment, RouteLeg, TransitRide, TransitVehicle } from '../src/core/types';
+import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RideSegment, RouteLeg, TransitRide } from '../src/core/types';
 import { StopNotes } from '../src/components/StopNotes';
 import { estimateDayCost, formatEstimate, planBudgetStatus } from '../src/core/dayCost';
 import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
 import { config } from '../src/services/config';
-import { shareTrip } from '../src/services/shareTrip';
+import { shareDayLink, shareTrip } from '../src/services/shareTrip';
 import { useExtras } from '../src/state/ExtrasContext';
 import { useTrip } from '../src/state/TripContext';
 import { useLiveClock } from '../src/state/useLiveClock';
@@ -164,18 +163,18 @@ export default function Plan() {
       />
       <View style={styles.actions}>
         <SmallButton
-          icon="share"
-          title={Platform.OS === 'web' ? 'Save to share' : 'Share'}
-          a11y={Platform.OS === 'web' ? 'Save a page you can share' : 'Share plan'}
+          icon="link"
+          title="Share link"
+          a11y="Share a link to this day. Anyone can open it, no sign-in."
           onPress={async () => {
-            const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras });
-            setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason, false);
+            const r = await shareDayLink({ plan, byId, cityName: data.destination.name, extras: ex.extras });
+            setToast(shareMessage(r), false);
           }}
         />
         <SmallButton
           icon={moreOpen ? 'chevron-up' : 'chevron-down'}
           title="More"
-          a11y={moreOpen ? 'Hide budget and reservations' : 'More: budget and reservations'}
+          a11y={moreOpen ? 'Hide more options' : 'More: budget, reservations and saving a page'}
           onPress={() => setMoreOpen((v) => !v)}
         />
       </View>
@@ -183,6 +182,15 @@ export default function Plan() {
         <View style={styles.actions}>
           <SmallButton icon="wallet" title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
           <SmallButton icon="ticket" title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
+          <SmallButton
+            icon={Platform.OS === 'web' ? 'download' : 'share'}
+            title={Platform.OS === 'web' ? 'Save as page' : 'Share as text'}
+            a11y={Platform.OS === 'web' ? 'Save a page that opens offline in any browser' : 'Share the day as text'}
+            onPress={async () => {
+              const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras });
+              setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason, false);
+            }}
+          />
         </View>
       ) : null}
       {trip.manualOrder ? (
@@ -514,55 +522,12 @@ export default function Plan() {
   );
 }
 
-/** Up to three photos of the day's stops; the city's own photo when the stops have none. */
-function stripPhotos(stops: ({ name: string; photoUrl?: string } | undefined)[], city: string): { uri: string; name: string }[] {
-  const own = stops.filter((a): a is { name: string; photoUrl: string } => !!a?.photoUrl).slice(0, 3).map((a) => ({ uri: a.photoUrl, name: a.name }));
-  if (own.length) return own;
-  const c = cityPhoto(city);
-  return c ? [{ uri: c.uri, name: city }] : [];
-}
-
-/** "Saturday", from YYYY-MM-DD. */
-function dayName(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
-}
-
-/** "morning", "afternoon", "evening" or "day", from the start time. */
-function dayPart(start: string): string {
-  const h = Number(start.slice(0, 2));
-  return h < 11 ? 'morning' : h < 16 ? 'afternoon' : h < 21 ? 'evening' : 'night';
-}
-
-/** The top of the plan: the places you picked, side by side, with the day's title over them. */
-function PhotoStrip({ photos, kicker, title }: { photos: { uri: string; name: string }[]; kicker: string; title: string }) {
-  const insets = useInsets();
-  const h = 210 + insets.top;
-  return (
-    <View style={[styles.strip, { height: h }]}>
-      {photos.length ? (
-        <View style={styles.stripGrid}>
-          <Image source={{ uri: photos[0].uri }} style={styles.stripMain} resizeMode="cover" accessibilityLabel={photos[0].name} />
-          {photos.length > 1 ? (
-            <View style={styles.stripSide}>
-              {photos.slice(1).map((p) => (
-                <Image key={p.uri} source={{ uri: p.uri }} style={{ flex: 1 }} resizeMode="cover" accessibilityLabel={p.name} />
-              ))}
-            </View>
-          ) : null}
-        </View>
-      ) : (
-        <LinearGradient colors={['#E9A23B', '#C8693A', '#8F3E2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      )}
-      <LinearGradient colors={['rgba(26,20,17,0.4)', 'rgba(26,20,17,0)', 'rgba(26,20,17,0)', 'rgba(26,20,17,0.75)']} locations={[0, 0.35, 0.5, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-      <View style={styles.stripText}>
-        <Text style={styles.stripKicker}>{kicker}</Text>
-        <Text style={styles.stripTitle} accessibilityRole="header">
-          {title}
-        </Text>
-      </View>
-    </View>
-  );
+/** What the toast says after "Share link". */
+function shareMessage(r: Awaited<ReturnType<typeof shareDayLink>>): string {
+  if (!r.ok) return r.reason;
+  if (!('url' in r)) return 'Shared as text.';
+  const what = r.how === 'copied' ? 'Link copied. Anyone you send it to can open this day, no sign-in needed.' : 'Shared. They can open this day with no sign-in.';
+  return r.localOnly ? `${what} For now it only opens on this computer: it works for others once the app is online.` : what;
 }
 
 /** Where the hours came from and how fresh they are, plus the place's own website to confirm. */
@@ -697,18 +662,6 @@ function takeWhat(ride: RideSegment): string {
   if (ride.line.startsWith(`${word} `)) return `${word.toLowerCase()} ${ride.line.slice(word.length + 1)}`;
   return `the ${ride.line} (${word})`;
 }
-
-/** Line icon for each kind of ride (the core's emoji stay in shared text). */
-const VEHICLE_ICON: Record<TransitVehicle, IconName> = {
-  subway: 'train-front-tunnel',
-  light_rail: 'tram-front',
-  train: 'train-front',
-  monorail: 'train-front',
-  tram: 'tram-front',
-  bus: 'bus',
-  trolleybus: 'bus',
-  ferry: 'ship',
-};
 
 function RideSteps({ ride }: { ride: TransitRide }) {
   const take = (seg: RideSegment) =>
@@ -957,13 +910,6 @@ function ChoiceRow({ name, meta, action, a11y, onPress }: { name: string; meta: 
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, gap: space.sm },
-  strip: { marginHorizontal: -space.lg, marginTop: -space.lg, overflow: 'hidden', backgroundColor: colors.night, justifyContent: 'flex-end' },
-  stripGrid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 3 },
-  stripMain: { flex: 2 },
-  stripSide: { flex: 1, gap: 3 },
-  stripText: { paddingHorizontal: space.lg, paddingBottom: 14 },
-  stripKicker: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
-  stripTitle: { color: '#fff', fontFamily: fonts.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.6, marginTop: 2 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, columnGap: space.xl, rowGap: space.sm },
   stat: {},
   statLabel: { fontSize: 11, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8 },

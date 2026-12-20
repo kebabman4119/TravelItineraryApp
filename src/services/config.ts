@@ -42,6 +42,12 @@ export const config = {
    * them, labelled "Street view near here". Empty = off.
    */
   mapillaryToken: process.env.EXPO_PUBLIC_MAPILLARY_TOKEN ?? '',
+  /**
+   * Where the web app is served for share links (e.g. https://wayside.example).
+   * Empty = on the web, the address the app is open at right now; on phones,
+   * share as text instead of a link.
+   */
+  shareBaseUrl: process.env.EXPO_PUBLIC_SHARE_BASE_URL ?? '',
   /** Radius around the city center to look for attractions and neighborhoods. */
   liveRadiusMeters: Number(process.env.EXPO_PUBLIC_LIVE_RADIUS_METERS ?? 3500),
 } as const;

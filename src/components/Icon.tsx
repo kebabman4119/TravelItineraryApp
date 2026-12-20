@@ -6,6 +6,7 @@
 import type { ComponentType } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { View } from 'react-native';
+import type { TransitVehicle } from '../core/types';
 import Utensils from 'lucide-react-native/icons/utensils';
 import Landmark from 'lucide-react-native/icons/landmark';
 import Umbrella from 'lucide-react-native/icons/umbrella';
@@ -56,6 +57,8 @@ import Calendar from 'lucide-react-native/icons/calendar';
 import Ticket from 'lucide-react-native/icons/ticket';
 import Map from 'lucide-react-native/icons/map';
 import Navigation from 'lucide-react-native/icons/navigation';
+import Download from 'lucide-react-native/icons/download';
+import Link from 'lucide-react-native/icons/link';
 import Sparkles from 'lucide-react-native/icons/sparkles';
 import Coffee from 'lucide-react-native/icons/coffee';
 import Bus from 'lucide-react-native/icons/bus';
@@ -128,6 +131,8 @@ const ICONS = {
   'ticket': Ticket,
   'map': Map,
   'navigation': Navigation,
+  'download': Download,
+  'link': Link,
   'sparkles': Sparkles,
   'coffee': Coffee,
   'bus': Bus,
@@ -147,6 +152,19 @@ const ICONS = {
 } satisfies Record<string, ComponentType<LucideProps>>;
 
 export type IconName = keyof typeof ICONS;
+
+/** Line icon for each kind of ride (the core's emoji stay in shared text). */
+export const VEHICLE_ICON: Record<TransitVehicle, IconName> = {
+  subway: 'train-front-tunnel',
+  light_rail: 'tram-front',
+  train: 'train-front',
+  monorail: 'train-front',
+  tram: 'tram-front',
+  bus: 'bus',
+  trolleybus: 'bus',
+  ferry: 'ship',
+};
+
 
 export function Icon({
   name,

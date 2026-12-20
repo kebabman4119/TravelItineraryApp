@@ -65,6 +65,8 @@ export default function RootLayout() {
         <Stack.Screen name="google" options={{ title: 'Google Places photos' }} />
         <Stack.Screen name="budget" options={{ title: 'Budget and expenses' }} />
         <Stack.Screen name="reservations" options={{ title: 'Reservations' }} />
+        {/* A day someone shared by link: read-only, opens with no trip and no sign-in. */}
+        <Stack.Screen name="shared" options={{ title: 'A shared day', headerShown: false }} />
       </Stack>
       </ExtrasProvider>
     </TripProvider>
