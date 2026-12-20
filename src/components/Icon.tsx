@@ -40,6 +40,10 @@ import Share from 'lucide-react-native/icons/share';
 import Info from 'lucide-react-native/icons/info';
 import Check from 'lucide-react-native/icons/check';
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
+import LocateFixed from 'lucide-react-native/icons/locate-fixed';
+import Radio from 'lucide-react-native/icons/radio';
+import SkipForward from 'lucide-react-native/icons/skip-forward';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
 import CircleAlert from 'lucide-react-native/icons/circle-alert';
 import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import ShieldAlert from 'lucide-react-native/icons/shield-alert';
@@ -149,6 +153,10 @@ const ICONS = {
   'train-front-tunnel': TrainFrontTunnel,
   'ship': Ship,
   'car-taxi-front': CarTaxiFront,
+  'locate-fixed': LocateFixed,
+  'radio': Radio,
+  'skip-forward': SkipForward,
+  'calendar-clock': CalendarClock,
 } satisfies Record<string, ComponentType<LucideProps>>;
 
 export type IconName = keyof typeof ICONS;

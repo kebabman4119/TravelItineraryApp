@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { keepTop, rankDeck, type RankedCard } from '../core/deck';
+import { LIVE_START_ID } from '../core/live';
 import { buildItinerary, DEFAULT_SUNSET_MINUTES, swapOptions as listSwapOptions, type SwapOption } from '../core/scheduler';
 import { sunsetMinutesAt } from '../core/sun';
 import {
@@ -70,7 +71,12 @@ interface TripState {
   addTransitRides: (entries: [string, TransitRide | null][]) => void;
   /** Live mode: stops the user has ticked off. */
   doneIds: string[];
-  toggleDone: (attractionId: string) => void;
+  /** Live mode: when the user left each stop (local HH:MM), plus LIVE_START_ID for setting off. */
+  doneAt: Readonly<Record<string, string>>;
+  /** Tick a stop off (or set off from the start) at local time `at`. */
+  markDone: (attractionId: string, at: string) => void;
+  /** Take a tick back. */
+  undoDone: (attractionId: string) => void;
   /** Drop later stops to catch up, keeping the current order. */
   skipStops: (plan: Itinerary, attractionIds: string[]) => void;
   /** When the plan and data were last saved on the device (ISO), for "works offline". */
@@ -92,6 +98,7 @@ interface SavedEdits {
 interface SavedProgress {
   key: string;
   doneIds: string[];
+  doneAt?: Record<string, string>;
 }
 
 /** Load a destination; on failure (e.g. a live source with no signal) use the last saved copy. */
@@ -130,7 +137,8 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [manualOrder, setManualOrder] = useState<string[]>();
-  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const [doneAt, setDoneAt] = useState<Record<string, string>>({});
+  const doneIds = useMemo(() => Object.keys(doneAt).filter((k) => k !== LIVE_START_ID), [doneAt]);
   const [streetLegs, setStreetLegs] = useState<ReadonlyMap<string, StreetLeg>>(new Map());
   const [transitRides, setTransitRides] = useState<ReadonlyMap<string, TransitRide | null>>(new Map());
   const [savedAt, setSavedAt] = useState<string>();
@@ -175,7 +183,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
     setPinnedIds(sameTrip ? edits!.pinnedIds : []);
     setRemovedIds(sameTrip ? edits!.removedIds : []);
     setManualOrder(sameTrip ? edits!.manualOrder : undefined);
-    setDoneIds(progress?.key === key ? progress.doneIds : []);
+    setDoneAt(progress?.key === key && progress.doneAt ? progress.doneAt : {});
     forecastWithCache(d.destination, s).then((r) => {
       if (seq === loadSeq.current) setRain(r);
     });
@@ -260,8 +268,8 @@ export function TripProvider({ children }: { children: ReactNode }) {
     if (ready && settings) saveJson<SavedEdits>(StorageKeys.edits, { key: tripKey(settings), pinnedIds, removedIds, manualOrder });
   }, [ready, settings, pinnedIds, removedIds, manualOrder]);
   useEffect(() => {
-    if (ready && settings) saveJson<SavedProgress>(StorageKeys.progress, { key: tripKey(settings), doneIds });
-  }, [ready, settings, doneIds]);
+    if (ready && settings) saveJson<SavedProgress>(StorageKeys.progress, { key: tripKey(settings), doneIds, doneAt });
+  }, [ready, settings, doneIds, doneAt]);
 
   const startTrip = useCallback(
     async (s: TripSettings) => {
@@ -426,8 +434,13 @@ export function TripProvider({ children }: { children: ReactNode }) {
     setManualOrder(undefined);
   }, [rememberEdits]);
 
-  const toggleDone = useCallback(
-    (id: string) => setDoneIds((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id])),
+  const markDone = useCallback((id: string, at: string) => setDoneAt((d) => ({ ...d, [id]: at })), []);
+  const undoDone = useCallback(
+    (id: string) =>
+      setDoneAt((d) => {
+        const { [id]: _gone, ...rest } = d;
+        return rest;
+      }),
     [],
   );
   const skipStops = useCallback((plan: Itinerary, ids: string[]) => {
@@ -470,13 +483,15 @@ export function TripProvider({ children }: { children: ReactNode }) {
     transitRides,
     addTransitRides,
     doneIds,
-    toggleDone,
+    doneAt,
+    markDone,
+    undoDone,
     skipStops,
     savedAt,
     saveFailed,
     usingCachedData,
     cityEnriching,
-  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, swapOptions, resetOrder, undoEdit, streetLegs, addStreetLegs, transitRides, addTransitRides, doneIds, toggleDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching]);
+  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, swapOptions, resetOrder, undoEdit, streetLegs, addStreetLegs, transitRides, addTransitRides, doneIds, doneAt, markDone, undoDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching]);
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }
 

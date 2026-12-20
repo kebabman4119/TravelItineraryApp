@@ -1,19 +1,18 @@
 /**
  * "Build my day": the generated itinerary as a simple timeline, with caution
  * badges along the route, warnings, a "didn't fit" list with swap-in, and
- * remove. Stage (d) adds the map; stage (e) adds live mode (countdown,
- * ticking off stops, behind-schedule warnings) and the offline status line.
+ * remove, the map and the offline status line. Following the day live (ticking
+ * off stops, running late) is its own screen, app/now.tsx.
  */
 import { useNetInfo } from '@react-native-community/netinfo';
 import { router } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../src/components/Text';
 
 import { CautionBadge, cautionStyle, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
 import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { EnrichmentNote } from '../src/components/EnrichmentNote';
-import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
 import { FloatingBar } from '../src/components/Hero';
@@ -23,15 +22,13 @@ import { PlaceArt } from '../src/components/PlaceArt';
 import { CATEGORY_STYLE, colors, fonts, radius, space } from '../src/components/theme';
 import { Centered, ChipButton, Notice, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
 import { endPointOf } from '../src/core/endPoint';
-import { directionsUrl, googleMapsLinks } from '../src/core/googleMaps';
-import { liveStatus } from '../src/core/live';
+import { googleMapsLinks } from '../src/core/googleMaps';
 import { MEAL_LABEL } from '../src/core/meals';
 import { placeCheck, type PlaceCheck } from '../src/core/placeCheck';
 import { itineraryMapData } from '../src/core/mapHtml';
 import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
-import { modeWord, segmentHead, transitKey } from '../src/core/transitRides';
-import { RIDE_COLOR } from '../src/core/mapHtml';
-import type { DidNotFit, ItineraryWarning, NeighborhoodProperties, RideSegment, RouteLeg, TransitRide } from '../src/core/types';
+import type { DidNotFit, ItineraryWarning, RouteLeg } from '../src/core/types';
+import { Leg } from '../src/components/LegView';
 import { StopNotes } from '../src/components/StopNotes';
 import { estimateDayCost, formatEstimate, planBudgetStatus } from '../src/core/dayCost';
 import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
@@ -39,9 +36,8 @@ import { config } from '../src/services/config';
 import { shareDayLink, shareTrip } from '../src/services/shareTrip';
 import { useExtras } from '../src/state/ExtrasContext';
 import { useTrip } from '../src/state/TripContext';
-import { useLiveClock } from '../src/state/useLiveClock';
 import { useStreetRoutes } from '../src/state/useStreetRoutes';
-import { useTransitRides, type RideLookup } from '../src/state/useTransitRides';
+import { useTransitRides } from '../src/state/useTransitRides';
 
 const REASON_TEXT: Record<DidNotFit['reason'], string> = {
   'not-enough-time': 'Not enough time',
@@ -71,8 +67,6 @@ export default function Plan() {
     () => (plan && data ? itineraryMapData(plan, byId, data.neighborhoods.features, data.neighborhoods.metadata.sampleData) : undefined),
     [plan, data, byId],
   );
-  const clock = useLiveClock(data?.destination.timeZone);
-  const live = useMemo(() => (plan ? liveStatus(plan, trip.doneIds, clock.now) : undefined), [plan, trip.doneIds, clock.now]);
   const net = useNetInfo();
   const street = useStreetRoutes(plan, trip.streetLegs, trip.addStreetLegs);
   const transit = useTransitRides(plan, trip.transitRides, trip.addTransitRides);
@@ -94,7 +88,7 @@ export default function Plan() {
       </Centered>
     );
   }
-  if (!settings || !plan || !data || !mapData || !live) {
+  if (!settings || !plan || !data || !mapData) {
     return (
       <Centered>
         <Text style={[styles.sub, { marginBottom: space.lg, textAlign: 'center' }]}>No trip yet. Set one up to see your day.</Text>
@@ -151,16 +145,18 @@ export default function Plan() {
           {cheaperTip(cost)}
         </Notice>
       ) : null}
-      <LivePanel
-        plan={plan}
-        status={live}
-        clock={clock}
-        nameOf={(id) => byId.get(id)?.name ?? id}
-        onSkip={(ids) => {
-          trip.skipStops(plan, ids);
-          setToast(`Skipped ${ids.map((id) => byId.get(id)?.name ?? id).join(' and ')}. Find them under "Didn't fit" to add back.`);
-        }}
-      />
+      {settings.mode === 'live' ? (
+        <Pressable
+          onPress={() => router.navigate('/now')}
+          accessibilityRole="button"
+          accessibilityLabel="Back to the live Now screen"
+          style={(state) => [styles.liveLink, focusRing(state)]}
+        >
+          <Icon name="radio" size={18} color="#fff" />
+          <Text style={styles.liveLinkText}>You're live · back to Now</Text>
+          <Icon name="chevron-right" size={18} color="#fff" />
+        </Pressable>
+      ) : null}
       <View style={styles.actions}>
         <SmallButton
           icon="link"
@@ -243,8 +239,7 @@ export default function Plan() {
           if (!a) return null;
           const area = nb(a.neighborhoodId);
           const cat = CATEGORY_STYLE[a.categories[0]];
-          const isDone = trip.doneIds.includes(st.attractionId);
-          const isCurrent = live.phase === 'in-progress' && live.currentIndex === idx;
+          const isDone = settings.mode === 'live' && trip.doneIds.includes(st.attractionId);
           const isOpen = openStop === st.attractionId;
           const check = placeCheck(a, settings.date);
           const note = ex.noteFor(st.attractionId);
@@ -262,7 +257,7 @@ export default function Plan() {
             <View key={st.attractionId}>
               {resBefore(idx).map((r) => <ReservationRow key={r.reservation.id} entry={r} nameOf={(id) => byId.get(id)?.name ?? id} />)}
               <Leg leg={st.legIn} nb={nb} lookup={transit.lookup} />
-              <View style={[styles.stop, isCurrent && styles.current, isDone && { opacity: 0.55 }]}>
+              <View style={[styles.stop, isDone && { opacity: 0.55 }]}>
                 <Text style={styles.time}>{st.arrive}</Text>
                 <View style={styles.stopCard}>
                   {/* The row itself: photo, name, one line of times. One tap opens everything else. */}
@@ -293,7 +288,6 @@ export default function Plan() {
                       <Text style={styles.stopName}>
                         {st.mustDo ? '★ ' : ''}
                         {a.name}
-                        {isCurrent ? <Text style={styles.nowTag}>  NOW</Text> : null}
                       </Text>
                       <Text style={styles.stopMeta}>
                         {st.waitMinutes > 0 ? `${st.meal ? `${MEAL_LABEL[st.meal]} at` : 'Opens'} ${st.start} · ` : ''}
@@ -308,20 +302,7 @@ export default function Plan() {
                         </View>
                       ) : null}
                     </View>
-                    {live.phase !== 'not-trip-day' ? (
-                      <Pressable
-                        onPress={() => trip.toggleDone(st.attractionId)}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: isDone }}
-                        accessibilityLabel={`${a.name} done`}
-                        hitSlop={6}
-                        style={(state) => [styles.doneBox, isDone && styles.doneBoxOn, focusRing(state)]}
-                      >
-                        {isDone ? <Icon name="check" size={18} color="#fff" strokeWidth={3} /> : null}
-                      </Pressable>
-                    ) : (
-                      <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={20} color={colors.muted} style={{ marginTop: 6 }} />
-                    )}
+                    <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={20} color={colors.muted} style={{ marginTop: 6 }} />
                   </Pressable>
 
                   {isOpen ? (
@@ -656,71 +637,6 @@ function TransitRideNote({
   );
 }
 
-/** "bus 210", "tram 15E", "the Jubilee line (Underground)". */
-function takeWhat(ride: RideSegment): string {
-  const word = modeWord(ride);
-  if (ride.line.startsWith(`${word} `)) return `${word.toLowerCase()} ${ride.line.slice(word.length + 1)}`;
-  return `the ${ride.line} (${word})`;
-}
-
-function RideSteps({ ride }: { ride: TransitRide }) {
-  const take = (seg: RideSegment) =>
-    `Take ${takeWhat(seg)}${seg.towards ? ` towards ${seg.towards}` : ''} for ${seg.stopCount} stop${seg.stopCount > 1 ? 's' : ''} (about ${seg.rideMinutes} min, plus ~${seg.waitMinutes} min wait)`;
-  const second = ride.change?.ride;
-  const steps: ReactNode[] = [
-    <>Walk {ride.walkToMinutes} min to <Text style={styles.rideStop}>{ride.boardName}</Text></>,
-    take(ride),
-  ];
-  if (second) {
-    steps.push(
-      <>
-        Get off at <Text style={styles.rideStop}>{ride.alightName}</Text> and change
-        {ride.change!.walkMinutes > 1 ? ` (walk ${ride.change!.walkMinutes} min to ${second.boardName})` : ''}
-      </>,
-      take(second),
-    );
-  }
-  const last = second ?? ride;
-  steps.push(
-    <>
-      Get off at <Text style={styles.rideStop}>{last.alightName}</Text>, walk {ride.walkFromMinutes} min
-    </>,
-  );
-  return (
-    <View style={styles.rideSteps}>
-      {steps.map((st, i) => (
-        <Text key={i} style={styles.rideStep}>
-          {i + 1}. {st}
-        </Text>
-      ))}
-    </View>
-  );
-}
-
-/** Google Maps transit directions for one ride: live departures, and a way to go when no line was found. */
-function MapsTransitLink({ leg, live }: { leg: RouteLeg; live: boolean }) {
-  if (!leg.points || leg.points.length < 2) return null;
-  const url = directionsUrl([leg.points[0], leg.points[leg.points.length - 1]], 'transit');
-  return (
-    <Pressable onPress={() => Linking.openURL(url)} accessibilityRole="link" hitSlop={8} style={(state) => [{ alignSelf: 'flex-start', marginTop: 2 }, focusRing(state)]}>
-      <Text style={styles.orderLink}>{live ? 'Live times in Google Maps ↗' : 'Transit directions in Google Maps ↗'}</Text>
-    </Pressable>
-  );
-}
-
-/** What a transit leg without a real ride says about itself. */
-function estimateLine(leg: RouteLeg, lookup: RideLookup | undefined): string {
-  if (leg.provider === 'osrm') {
-    const why = lookup === 'loading' ? 'Still looking for a transit line nearby. ' : lookup === 'failed' ? "Couldn't reach transit data. " : '';
-    const note = leg.note ? `${leg.note} ` : '';
-    return `${note}${why}By road, with a few minutes to get a taxi and city traffic added. Google Maps below has transit options.`;
-  }
-  if (lookup === 'loading') return 'Looking up lines and stops nearby…';
-  if (lookup === 'failed') return "Couldn't reach transit data, so this time is a rough estimate. Google Maps below has the real route.";
-  if (leg.note) return leg.note;
-  return 'Rough estimate. Google Maps below has the real route, or take a taxi.';
-}
-
 function StreetRouteNote({
   status,
   streets,
@@ -757,79 +673,6 @@ function StreetRouteNote({
     <Text style={styles.small}>
       {streets.street === streets.walks ? 'Walks follow streets' : `${streets.street} of ${streets.walks} walks follow streets; the rest are estimates`} (OpenStreetMap routing).
     </Text>
-  );
-}
-
-function Leg({
-  leg,
-  nb,
-  lookup,
-}: {
-  leg: RouteLeg;
-  nb: (id?: string) => NeighborhoodProperties | undefined;
-  /** Transit legs: whether a real ride is still being looked up, or the lookup failed. */
-  lookup?: ReadonlyMap<string, RideLookup>;
-}) {
-  // Only name the areas on the way that call for care; calm ones would repeat under every walk.
-  const via = (leg.viaNeighborhoodIds ?? [])
-    .map((id) => nb(id))
-    .filter((p): p is NeighborhoodProperties => !!p && (p.cautionLevel === 'elevated' || p.cautionLevel === 'high' || p.visitorStatus === 'avoid' || p.visitorStatus === 'avoid-after-dark'));
-  const isRide = leg.mode !== 'walk';
-  const key = isRide && leg.points && leg.points.length > 1 ? transitKey(leg.points[0], leg.points[leg.points.length - 1]) : undefined;
-  return (
-    <View style={styles.leg}>
-      <View style={[styles.legLine, isRide ? (leg.ride ? styles.legLineRide : styles.legLineEstimate) : null]} />
-      <View style={{ flex: 1 }}>
-        {leg.ride ? (
-          <>
-            <View style={styles.rideHead}>
-              <Icon name={VEHICLE_ICON[leg.ride.vehicle]} size={16} color={RIDE_COLOR} />
-              <Text style={[styles.rideTitle, { flex: 1 }]}>
-                {leg.ride.change
-                  ? `${segmentHead(leg.ride)}, then ${segmentHead(leg.ride.change.ride)}`
-                  : `${segmentHead(leg.ride)}${leg.ride.towards ? ` towards ${leg.ride.towards}` : ''}`}
-              </Text>
-            </View>
-            <Text style={styles.legSub}>
-              {formatDuration(leg.durationMinutes)} door to door · {(leg.distanceMeters / 1000).toFixed(1)} km
-            </Text>
-            <RideSteps ride={leg.ride} />
-            <MapsTransitLink leg={leg} live />
-          </>
-        ) : isRide ? (
-          <>
-            <View style={styles.rideHead}>
-              <Icon name="car-taxi-front" size={16} color={colors.muted} />
-              <Text style={[styles.rideTitle, { flex: 1 }]}>
-              {leg.provider === 'osrm' ? 'Taxi' : 'Transit or taxi'} · about {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
-              </Text>
-            </View>
-            <Text style={styles.legSub}>{estimateLine(leg, key ? lookup?.get(key) : undefined)}</Text>
-            <MapsTransitLink leg={leg} live={false} />
-          </>
-        ) : (
-          <Text style={styles.legText}>
-            Walk {formatDuration(leg.durationMinutes)} · {(leg.distanceMeters / 1000).toFixed(1)} km
-            {leg.provider === 'osrm' ? ' · via streets' : ''}
-          </Text>
-        )}
-        {via.length ? (
-          <View style={styles.viaRow}>
-            <Text style={styles.legSub}>via </Text>
-            {via.map((p) => {
-              const c = cautionStyle(p);
-              return (
-                <View key={p.id} style={[styles.viaChip, { backgroundColor: c.bg }]} accessibilityLabel={`${p.name}, ${c.label}`}>
-                  <View style={[styles.viaDot, { backgroundColor: c.dot }]} />
-                  <Text style={[styles.legSub, { color: c.fg }]}>{p.name}</Text>
-                </View>
-              );
-            })}
-          </View>
-        ) : null}
-        {leg.note && !(isRide && !leg.ride) ? <Text style={[styles.legSub, leg.blocked ? { color: colors.nope } : null]}>{leg.note}</Text> : null}
-      </View>
-    </View>
   );
 }
 
@@ -909,6 +752,8 @@ function ChoiceRow({ name, meta, action, a11y, onPress }: { name: string; meta: 
 }
 
 const styles = StyleSheet.create({
+  liveLink: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.night, borderRadius: radius.md, minHeight: 48, paddingHorizontal: space.lg, marginTop: space.md },
+  liveLinkText: { color: '#fff', fontWeight: '700', fontSize: 15, flex: 1 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, gap: space.sm },
   stats: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, columnGap: space.xl, rowGap: space.sm },
   stat: {},
@@ -934,8 +779,6 @@ const styles = StyleSheet.create({
   flagRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   flagDot: { width: 6, height: 6, borderRadius: 3 },
   flagText: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
-  doneBox: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginTop: 4, marginLeft: 8 },
-  doneBoxOn: { backgroundColor: colors.like, borderColor: colors.like },
   stopMore: { marginTop: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.sm, marginLeft: -6 },
   textAction: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: 6, borderRadius: 999 },
@@ -944,27 +787,12 @@ const styles = StyleSheet.create({
   orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: radius.md, padding: 10 },
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
-  current: { backgroundColor: colors.selectedBg, borderRadius: radius.lg, marginLeft: -8, paddingLeft: 8, paddingRight: 8 },
   mealRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 1 },
   mealTag: { fontSize: 11, fontFamily: fonts.bold, color: colors.primary, letterSpacing: 0.6 },
-  nowTag: { fontSize: 11, fontFamily: fonts.bold, color: colors.primary, letterSpacing: 0.6 },
   gmRow: { marginTop: 8 },
   gmBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.mapsBlue, borderRadius: radius.md, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, marginBottom: 6, alignSelf: 'flex-start' },
   gmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  leg: { flexDirection: 'row', paddingLeft: 54 },
-  legLine: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: colors.primary, opacity: 0.5, marginLeft: 31, marginRight: 17, minHeight: 34 },
-  legLineRide: { width: 4, borderLeftWidth: 0, marginLeft: 30, marginRight: 16, backgroundColor: RIDE_COLOR, opacity: 1 },
-  legLineEstimate: { borderColor: colors.muted },
-  rideHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 4 },
-  rideTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
-  rideSteps: { marginTop: 4, marginBottom: 4, gap: 2 },
-  rideStep: { color: colors.text, fontSize: 13 },
-  rideStop: { fontWeight: '700' },
-  legText: { color: colors.text, fontSize: 13, paddingVertical: 4 },
   legSub: { color: colors.muted, fontSize: 13 },
-  viaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 },
-  viaChip: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginRight: 4, marginBottom: 2 },
-  viaDot: { width: 6, height: 6, borderRadius: 3, marginRight: 4 },
   picker: { marginTop: space.sm, padding: space.sm, paddingBottom: 4, backgroundColor: colors.surface, borderRadius: radius.md },
   pickerTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
   pickerHead: { color: colors.muted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginTop: space.sm },

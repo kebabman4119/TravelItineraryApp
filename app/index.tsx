@@ -303,7 +303,8 @@ export default function Setup() {
     );
   }
 
-  const resumeTarget = likes > 0 ? '/plan' : '/swipe';
+  const liveTrip = trip.settings?.mode === 'live';
+  const resumeTarget = liveTrip ? (likes > 0 ? '/now' : '/swipe') : likes > 0 ? '/plan' : '/swipe';
 
   const footer = destination ? (
     <>
@@ -353,14 +354,14 @@ export default function Setup() {
         <Pressable
           onPress={() => router.push(resumeTarget)}
           accessibilityRole="button"
-          accessibilityLabel={`Continue your day in ${trip.data.destination.name}`}
+          accessibilityLabel={`${liveTrip ? 'Continue live' : 'Continue your day'} in ${trip.data.destination.name}`}
           style={(state) => [styles.resume, focusRing(state)]}
         >
           <View style={styles.resumeIcon}>
             <Icon name="map" size={22} color="#fff" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.resumeKicker}>Continue your day</Text>
+            <Text style={styles.resumeKicker}>{liveTrip ? 'Continue live' : 'Continue your day'}</Text>
             <Text style={styles.resumeTitle}>{trip.data.destination.name}</Text>
             <Text style={styles.resumeSub}>
               {likes} liked · {trip.settings.date} · {trip.settings.startTime}–{trip.settings.endTime}
@@ -369,6 +370,25 @@ export default function Setup() {
           <Icon name="chevron-right" size={22} color="#fff" />
         </Pressable>
       ) : null}
+
+      {/* Live mode is its own path: start from where you are, right now. Everything below plans a day ahead. */}
+      <Pressable
+        onPress={() => router.push('/go')}
+        accessibilityRole="button"
+        accessibilityLabel="I'm out right now: go live from where you are"
+        style={(state) => [styles.live, focusRing(state)]}
+      >
+        <View style={styles.liveIcon}>
+          <Icon name="radio" size={22} color={colors.night} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.liveKicker}>Live</Text>
+          <Text style={styles.liveTitle}>I'm out right now</Text>
+          <Text style={styles.liveSub}>Start from where you are, this minute. The app tells you what's now and what's next.</Text>
+        </View>
+        <Icon name="chevron-right" size={22} color="#fff" />
+      </Pressable>
+      <Text style={styles.orText}>Or plan a day ahead</Text>
 
       <Field label="City">
         {destination && !pickerOpen ? (
@@ -652,6 +672,12 @@ const styles = StyleSheet.create({
   resumeKicker: { color: '#CFE3E8', fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },
   resumeTitle: { color: '#FFFFFF', fontSize: 20, fontFamily: fonts.display },
   resumeSub: { color: '#E3EEF0', fontSize: 13, marginTop: 2 },
+  live: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.night, borderRadius: radius.lg, padding: space.lg, ...shadow.card },
+  liveIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.glow, alignItems: 'center', justifyContent: 'center', marginRight: space.md },
+  liveKicker: { color: colors.glow, fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },
+  liveTitle: { color: '#FFFFFF', fontSize: 20, fontFamily: fonts.display },
+  liveSub: { color: 'rgba(255,255,255,0.78)', fontSize: 13, marginTop: 2, lineHeight: 18 },
+  orText: { color: colors.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', marginTop: space.xl, marginBottom: space.sm },
   cityRow: { flexDirection: 'row', alignItems: 'center', padding: space.md, borderRadius: radius.md, backgroundColor: colors.selectedBg },
   cityName: { fontSize: 20, fontFamily: fonts.display, color: colors.text },
   citySummary: { marginTop: 3, color: colors.muted, fontSize: 13 },
