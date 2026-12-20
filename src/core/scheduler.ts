@@ -735,36 +735,60 @@ function routeCentroid(points: LatLng[], fallback: LatLng): LatLng {
   return { lat, lng };
 }
 
+/** One place the user can swap a stop for. */
+export interface SwapOption {
+  attractionId: string;
+  /** "liked": a place they liked that didn't fit. "new": one they haven't swiped yet. */
+  source: 'liked' | 'new';
+  /** Straight-line distance from the stop being replaced, in km. */
+  km?: number;
+}
+
 /**
- * "Swap for the next-best option": the best liked place that didn't fit for
- * lack of time, or else the best-scoring place the user hasn't swiped yet,
- * favoring ones near the stop being replaced.
+ * The places a stop can be swapped for, best first: liked places that didn't
+ * fit for lack of time (by score), then the best-scoring places the user
+ * hasn't swiped yet, favoring ones near the stop being replaced.
  */
-export function nextBestReplacement(
+export function swapOptions(
   plan: Itinerary,
   stopId: string,
   input: Pick<PlanInput, 'attractions' | 'profile' | 'rainExpected' | 'neighborhoods' | 'sunsetMinutes'>,
-): string | undefined {
+  maxNew = 5,
+): SwapOption[] {
   const byId = new Map(input.attractions.map((a) => [a.id, a]));
   const removedStop = byId.get(stopId);
   const ctx = scoreContextFrom(plan.settings, !!input.rainExpected);
   const score = (a: Attraction) => scoreAttraction(input.profile, a, ctx).total;
   const inPlan = new Set(plan.stops.map((st) => st.attractionId));
+  const km = (a: Attraction) => (removedStop ? walkingKm(removedStop.location, a.location) : undefined);
 
   const liked = plan.didNotFit
     .filter((d) => d.reason === 'not-enough-time' && d.attractionId !== stopId)
     .map((d) => byId.get(d.attractionId))
     .filter((a): a is Attraction => !!a)
     .sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
-  if (liked.length) return liked[0].id;
 
   const swiped = new Set(input.profile.swipes.map((sw) => sw.attractionId));
   const statusById = new Map(input.neighborhoods.map((f) => [f.properties.id, f.properties.visitorStatus]));
   const statusOf = (a: Attraction) => (a.neighborhoodId ? statusById.get(a.neighborhoodId) : undefined);
-  const near = (a: Attraction) => (removedStop ? walkingKm(removedStop.location, a.location) * 0.5 : 0);
+  const near = (a: Attraction) => (km(a) ?? 0) * 0.5;
   const fresh = input.attractions
     .filter((a) => a.id !== stopId && !inPlan.has(a.id) && !swiped.has(a.id))
     .filter((a) => eligibleForTrip(a, plan.settings, (x) => (plan.settings.avoidFlaggedAreas !== false ? statusOf(x) : undefined), input.sunsetMinutes))
-    .sort((a, b) => score(b) - near(b) - (score(a) - near(a)) || a.id.localeCompare(b.id));
-  return fresh[0]?.id;
+    .sort((a, b) => score(b) - near(b) - (score(a) - near(a)) || a.id.localeCompare(b.id))
+    .slice(0, maxNew);
+
+  return [
+    ...liked.map((a): SwapOption => ({ attractionId: a.id, source: 'liked', km: km(a) })),
+    ...fresh.map((a): SwapOption => ({ attractionId: a.id, source: 'new', km: km(a) })),
+  ];
+}
+
+/** "Swap for the next-best option": the first of `swapOptions`. */
+export function nextBestReplacement(
+  plan: Itinerary,
+  stopId: string,
+  input: Pick<PlanInput, 'attractions' | 'profile' | 'rainExpected' | 'neighborhoods' | 'sunsetMinutes'>,
+): string | undefined {
+  return swapOptions(plan, stopId, input, 1)[0]?.attractionId;
 }
