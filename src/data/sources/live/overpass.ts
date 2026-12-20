@@ -22,7 +22,6 @@ import type {
   NeighborhoodFeature,
   OpeningHours,
   Position,
-  PresetPoint,
   TimeRange,
   VisitDuration,
 } from '../../../core/types';
@@ -252,14 +251,20 @@ out tags center 60;`;
 /** Start and return points: airports, ferry or cruise terminals, stations. Needed to set up a trip, so loaded with the sights. */
 export function presetsQuery(center: LatLng, radiusMeters: number): string {
   const far = boxAround(center, radiusMeters);
+  // Main-line stations a bit farther out (Paris Gare de Lyon sits just past the usual box).
+  const rail = boxAround(center, radiusMeters * 2);
+  // Each kind gets its own cap, so a city with hundreds of metro stops can't crowd out the airport.
   return `[out:json][timeout:30];
-(
-  nwr["aeroway"="aerodrome"]["iata"](${boxAround(center, 40_000)});
-  nwr["amenity"="ferry_terminal"]["name"](${far});
-  nwr["railway"="station"]["name"](${far});
-  nwr["amenity"="bus_station"]["name"](${far});
-);
-out tags center 40;`;
+nwr["aeroway"="aerodrome"]["iata"](${boxAround(center, 40_000)});
+out tags center 15;
+nwr["amenity"="ferry_terminal"]["name"](${far});
+out tags center 15;
+nwr["railway"="station"]["name"]["station"!~"^(subway|light_rail|monorail|tram|funicular|miniature)$"](${rail});
+out tags center 80;
+nwr["railway"="station"]["name"]["station"~"^(subway|light_rail|monorail)$"](${far});
+out tags center 150;
+nwr["amenity"="bus_station"]["name"](${far});
+out tags center 15;`;
 }
 
 /** Restaurants, cafés and bars (closer in). Loaded in the background after the city is usable. */
@@ -465,32 +470,7 @@ export function parseAttractions(
   return { items: kept, wiki };
 }
 
-/** Pure: airports, ferry/cruise terminals and stations near the city, plus the center. */
-export function parsePresetPoints(elements: OsmElement[], destinationId: string, center: LatLng, cityName: string): PresetPoint[] {
-  const out: PresetPoint[] = [{ id: `${destinationId}:center`, name: `${cityName} city center`, kind: 'city-center', location: center }];
-  const add = (kind: PresetPoint['kind'], limit: number, test: (t: Record<string, string>) => boolean, label: (t: Record<string, string>) => string) => {
-    elements
-      .filter((e) => test(e.tags ?? {}) && elementLocation(e))
-      .map((e) => ({ e, d: haversineMeters(center, elementLocation(e)!) }))
-      .sort((x, y) => Number(!!y.e.tags?.wikidata) - Number(!!x.e.tags?.wikidata) || x.d - y.d)
-      .filter((x, i, arr) => arr.findIndex((y) => label(y.e.tags!) === label(x.e.tags!)) === i)
-      .slice(0, limit)
-      .forEach(({ e, d }) =>
-        out.push({
-          id: `${destinationId}:${e.type[0]}${e.id}`,
-          name: label(e.tags!),
-          kind: kind === 'ferry-terminal' && /cruise/i.test(e.tags!.name ?? '') ? 'cruise-terminal' : kind,
-          location: elementLocation(e)!,
-          transferMinutesFromCenter: d > 5000 ? Math.round(10 + d / 1000 / 0.5) : undefined,
-        }),
-      );
-  };
-  add('airport', 2, (t) => t.aeroway === 'aerodrome' && !!t.iata, (t) => `${t['name:en'] ?? t.name ?? 'Airport'} (${t.iata})`);
-  add('ferry-terminal', 2, (t) => t.amenity === 'ferry_terminal', (t) => t['name:en'] ?? t.name);
-  add('train-station', 3, (t) => t.railway === 'station', (t) => t['name:en'] ?? t.name);
-  add('bus-station', 1, (t) => t.amenity === 'bus_station', (t) => t['name:en'] ?? t.name);
-  return out;
-}
+export { parsePresetPoints } from './presets';
 
 // ---------- Neighborhoods ----------
 
