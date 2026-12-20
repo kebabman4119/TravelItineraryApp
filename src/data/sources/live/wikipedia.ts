@@ -24,7 +24,7 @@ export function splitWikipediaTag(tag: string | undefined): { lang: string; titl
 }
 
 /** Pure: drop pronunciation/translation brackets and cap length at a sentence end. */
-export function cleanExtract(text: string, max = 280): string {
+export function cleanExtract(text: string, max = 700): string {
   let t = text.replace(/\s+/g, ' ').trim();
   // "Belém Tower (Portuguese: Torre de Belém, pronounced [...]) is..." -> "Belém Tower is..."
   // Only brackets that look like translations or pronunciations (they contain ":" or ";").
@@ -53,7 +53,7 @@ export function extractsUrl(lang: string, titles: string[]): string {
     prop: 'extracts|pageimages',
     exintro: '1',
     explaintext: '1',
-    exsentences: '3',
+    exsentences: '6',
     exlimit: '20',
     piprop: 'thumbnail',
     pithumbsize: '640',

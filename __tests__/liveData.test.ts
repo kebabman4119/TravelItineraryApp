@@ -261,7 +261,7 @@ describe('Wikipedia summaries', () => {
     expect(cleanExtract('Belém Tower (Portuguese: Torre de Belém, pronounced [ˈtoʁɨ]) is a fortification. It was built in 1519.')).toBe(
       'Belém Tower is a fortification. It was built in 1519.',
     );
-    expect(cleanExtract('A. '.repeat(200)).length).toBeLessThanOrEqual(281);
+    expect(cleanExtract('A. '.repeat(200), 280).length).toBeLessThanOrEqual(281);
   });
   it('follows normalized titles and redirects back to what was asked', () => {
     const json = {

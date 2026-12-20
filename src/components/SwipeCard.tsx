@@ -47,7 +47,10 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   // Google's own description only stands in for a line built from map details.
   const gText = details?.editorial && !hasRealDescription(a) ? { text: details.editorial, mapsUri: details.mapsUri } : undefined;
   const text = gText?.text ?? a.description;
-  const summary = useMemo(() => cardSummary(text), [text]);
+  // Google's one-liner is usually what a place is known for; it backs up a source text that doesn't say.
+  const gKnown = !gText && details?.editorial ? details.editorial : undefined;
+  const summary = useMemo(() => cardSummary(text, gKnown), [text, gKnown]);
+  const usesGKnown = !!gKnown && summary.includes(gKnown.trim().slice(0, 30));
   const tCredit = gText ? 'Text: Google Maps' : textCredit(a.descriptionSource);
   const creditUrl = gText ? gText.mapsUri : a.descriptionSource?.url;
   // Facts are already in a line built from them; next to real text they add something.
@@ -93,7 +96,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
           {a.name}
         </Text>
         {/* One or two whole sentences; the full text is under More. */}
-        <Text style={styles.tip} numberOfLines={5}>
+        <Text style={styles.tip} numberOfLines={6}>
           {summary}
         </Text>
         <View style={styles.facts}>
@@ -147,6 +150,18 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
               hitSlop={8}
             >
               <Text style={styles.textCredit}>{tCredit}{creditUrl ? ' ↗' : ''}</Text>
+            </Pressable>
+          ) : null}
+          {usesGKnown && details ? (
+            <Pressable
+              disabled={!details.mapsUri}
+              onPress={() => details.mapsUri && Linking.openURL(details.mapsUri)}
+              accessibilityRole={details.mapsUri ? 'link' : 'text'}
+              accessibilityLabel={`Google Maps says: ${gKnown}. Opens Google Maps.`}
+              hitSlop={8}
+            >
+              <Text style={styles.desc}>{gKnown}</Text>
+              <Text style={styles.textCredit}>Text: Google Maps{details.mapsUri ? ' ↗' : ''}</Text>
             </Pressable>
           ) : null}
           {details ? <PeopleSay d={details} more /> : null}
