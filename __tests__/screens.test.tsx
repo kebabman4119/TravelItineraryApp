@@ -149,7 +149,9 @@ describe('Plan screen', () => {
     const first = tripNow.plan!.stops[0].attractionId;
     const name = tripNow.byId.get(first)!.name;
 
-    await user.press(await screen.findByLabelText(`Edit ${name}: move, swap or remove`));
+    // A stop is one calm row; tapping it opens its options.
+    expect(screen.queryByLabelText(`Remove ${name}`)).toBeNull();
+    await user.press(await screen.findByLabelText(new RegExp(`^${name.replace(/[()]/g, '.')}, .*Show details and options`)));
     await user.press(await screen.findByLabelText(`Remove ${name}`));
     expect(await screen.findByText(new RegExp(`Removed ${name.replace(/[()]/g, '.')}`))).toBeTruthy();
     expect(tripNow.plan!.stops.map((s) => s.attractionId)).not.toContain(first);
