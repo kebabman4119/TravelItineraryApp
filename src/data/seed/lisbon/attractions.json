@@ -74,7 +74,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q215003",
+      "fame": 56
     },
     {
       "id": "lisbon:jeronimos",
@@ -146,7 +148,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q272781",
+      "fame": 52
     },
     {
       "id": "lisbon:pasteis-de-belem",
@@ -222,7 +226,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q3091352",
+      "fame": 2
     },
     {
       "id": "lisbon:padrao-descobrimentos",
@@ -300,7 +306,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q1133712",
+      "fame": 31
     },
     {
       "id": "lisbon:maat",
@@ -371,7 +379,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q27522479",
+      "fame": 11
     },
     {
       "id": "lisbon:lx-factory",
@@ -528,7 +538,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q636780",
+      "fame": 30
     },
     {
       "id": "lisbon:miradouro-santa-luzia",
@@ -561,7 +573,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q6837314",
+      "fame": 7
     },
     {
       "id": "lisbon:miradouro-senhora-do-monte",
@@ -594,7 +608,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q6813351",
+      "fame": 4
     },
     {
       "id": "lisbon:se-de-lisboa",
@@ -665,7 +681,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q432290",
+      "fame": 31
     },
     {
       "id": "lisbon:museu-azulejo",
@@ -735,7 +753,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q2313815",
+      "fame": 16
     },
     {
       "id": "lisbon:feira-da-ladra",
@@ -782,7 +802,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q3068026",
+      "fame": 6
     },
     {
       "id": "lisbon:panteao-nacional",
@@ -855,7 +877,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q3574594",
+      "fame": 36
     },
     {
       "id": "lisbon:praca-do-comercio",
@@ -890,7 +914,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q999002",
+      "fame": 31
     },
     {
       "id": "lisbon:arco-rua-augusta",
@@ -966,7 +992,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q637590",
+      "fame": 17
     },
     {
       "id": "lisbon:elevador-santa-justa",
@@ -1044,7 +1072,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q168001",
+      "fame": 25
     },
     {
       "id": "lisbon:convento-do-carmo",
@@ -1117,7 +1147,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q1470414",
+      "fame": 17
     },
     {
       "id": "lisbon:livraria-bertrand",
@@ -1193,7 +1225,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q1866547",
+      "fame": 7
     },
     {
       "id": "lisbon:a-brasileira",
@@ -1269,7 +1303,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q2547006",
+      "fame": 8
     },
     {
       "id": "lisbon:time-out-market",
@@ -1347,7 +1383,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q28226115",
+      "fame": 2
     },
     {
       "id": "lisbon:pink-street",
@@ -1493,7 +1531,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q1078864",
+      "fame": 16
     },
     {
       "id": "lisbon:museu-arte-antiga",
@@ -1563,7 +1603,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q212459",
+      "fame": 25
     },
     {
       "id": "lisbon:jardim-estrela",
@@ -1641,7 +1683,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q2657972",
+      "fame": 17
     },
     {
       "id": "lisbon:mercado-campo-de-ourique",
@@ -1718,7 +1762,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q30589995",
+      "fame": 3
     },
     {
       "id": "lisbon:gulbenkian",
@@ -1788,7 +1834,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q211262",
+      "fame": 26
     },
     {
       "id": "lisbon:oceanario",
@@ -1864,7 +1912,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q652806",
+      "fame": 16
     },
     {
       "id": "lisbon:museu-do-fado",
@@ -1935,7 +1985,9 @@
       "source": {
         "kind": "seed",
         "verified": false
-      }
+      },
+      "wikidata": "Q1954395",
+      "fame": 8
     }
   ]
 }
