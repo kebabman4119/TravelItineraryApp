@@ -107,7 +107,7 @@ export function articleSearchUrl(lat: number, lng: number, radiusMeters = 150): 
     pithumbsize: '640',
     exintro: '1',
     explaintext: '1',
-    exsentences: '3',
+    exsentences: '6',
     exlimit: '8',
   });
 }

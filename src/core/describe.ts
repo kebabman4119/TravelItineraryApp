@@ -180,3 +180,106 @@ export function usefulWikidataDescription(desc: string | undefined): boolean {
   if (!desc || desc.length < 12) return false;
   return !/^(wikimedia|building|structure|place|item|human settlement|disambiguation)/i.test(desc.trim());
 }
+
+/** Short words that end in a period without ending the sentence ("St. Peter", "U.S. Route"). */
+const ABBREV = /(?:\b(?:St|Ste|Sts|Dr|Mt|Mts|Ft|Ave|Av|Rd|Blvd|No|Nos|Nr|Jr|Sr|Mr|Mrs|Ms|Prof|Gen|Col|Capt|Rev|Fr|Sta|Sto|Bros|Inc|Co|Ltd|approx|ca|c|vs|etc|e\.g|i\.e|incl|est|op|vol|lit|transl|lat|pop|alt|ft|m|km|sq)|\b[A-Z]|\b(?:[A-Za-z]\.){1,3}[A-Za-z])\.$/;
+
+/** Split text into sentences, without breaking at "St.", "U.S." or initials. */
+export function sentences(text: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  // A sentence ends at . ! ? or … (maybe followed by a closing quote or bracket) and a space.
+  for (const part of clean(text).split(/(?<=[.!?…]["”’)\]]?)\s+/)) {
+    cur = cur ? `${cur} ${part}` : part;
+    const next = part;
+    if (!ABBREV.test(next.replace(/["”’)\]]+$/, ''))) {
+      out.push(cur);
+      cur = '';
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/**
+ * Sentences that are filing details rather than a reason to go: street
+ * addresses, postcodes, coordinates, the old "details not yet verified" line.
+ */
+const TRIVIA = /official (?:street |postal )?address|\bits (?:current |street |official )?address\b|postal code|post ?code|zip code|coordinates|\b(?:is|was) assigned the address|listed on openstreetmap; details|^(?:it|the \w+(?: \w+)?) (?:is |was )?(?:located|situated|stands) at \d/i;
+
+/** Drop asides: other-language names, "(also known as …)", unit conversions, ", also known as …,". */
+const stripAsides = (s: string) =>
+  s
+    .replace(/\s*\([^()]*\)/g, '')
+    // ", also known as Holy Rosary Cathedral," and ", formerly the X Foundation,"
+    .replace(/,\s+(?:(?:also|commonly|now|formerly|often|sometimes|locally|simply|officially)\s+)?(?:known|referred to|called)\s+(?:collectively\s+)?as\s+[^,]+,/gi, '')
+    .replace(/,\s+formerly\s+[^,]+,/gi, '')
+    .replace(/\s+([,.;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+/** Sentences that say why people go: what a place is known for, has, or is the biggest of. */
+const STRONG_WHY = /\b(?:known|famous|renowned|celebrated|noted|remembered|loved|popular|praised|beloved) for\b|\b(?:colloquially|popularly|affectionately|widely) known as\b|\bnicknamed\b|\b(?:famous|iconic|renowned|landmark|masterpiece|must-see|UNESCO|World Heritage)\b|\bone of the (?:most|largest|oldest|best|tallest|biggest|finest)\b/i;
+const KNOWN_FOR = /\bvenue\b|\b(?:known|famous|renowned|celebrated|noted|remembered|loved|popular|praised) for\b|\b(?:colloquially|popularly|affectionately|widely) known as\b|\b(?:famous|iconic|renowned|landmark|masterpiece|must-see|highlights?|attractions?|tourists?|visitors|pilgrims)\b|\bfeatures? (?:include|a|an|the)\b|\b(?:is |are )?home to\b|\b(?:houses|hosts|displays|exhibits|showcases|contains|holds|offers|overlooks)\b|\bcollections?\b|\bviews? (?:of|over|across)\b|\bone of the (?:most|largest|oldest|best|tallest|biggest|first|finest|few|last)\b|\b(?:largest|oldest|tallest|longest|biggest|best-preserved|best-known)\b|\bdesigned by\b|\bUNESCO\b|\bWorld Heritage\b/i;
+
+/** "Located within the city's business district, the park's features…" -> "The park's features…" */
+const dropLeadIn = (s: string) => {
+  const m = s.match(/^(?:Located|Situated|Set|Lying|Nestled|Standing|Built|Opened|Founded|Completed) [^,]{3,90}, (.{40,})$/);
+  return m ? capitalize(m[1]) : s;
+};
+
+const endWithStop = (s: string) => (/[.!?…]["”’)]?$/.test(s) ? s : `${s}.`);
+
+/**
+ * The short line under a card's name: what the place is, then what it is known
+ * for, in whole sentences, never cut mid-word with "…".
+ *
+ * 1. The first sentence that isn't address trivia (street address, postcode,
+ *    coordinates), without bracketed asides or "also known as …".
+ * 2. The first later sentence that says why people go (famous for, home to,
+ *    largest, designed by, views of, …); else Google's one-line summary when the
+ *    user turned Google on (`knownFor`); else the next sentence if it fits.
+ *
+ * A very long sentence ends at its last clause break. The full text stays
+ * under More.
+ */
+export function cardSummary(text: string | undefined, knownFor?: string, budget = 220): string {
+  if (!text) return knownFor ? endWithStop(knownFor.trim()) : '';
+  const all = sentences(text).map(stripAsides).filter(Boolean);
+  const kept = all.filter((s) => !TRIVIA.test(s));
+  const pool = kept.length ? kept : all;
+  if (!pool.length) return knownFor ? endWithStop(knownFor.trim()) : '';
+  const [first, ...rest] = pool;
+  // Strong reasons first ("famous for", "one of the oldest"), then any reason, then Google's line.
+  const candidates = [...rest.filter((s) => STRONG_WHY.test(s)), ...rest.filter((s) => KNOWN_FOR.test(s) && !STRONG_WHY.test(s))].map(dropLeadIn);
+  if (knownFor && !KNOWN_FOR.test(first)) candidates.push(endWithStop(knownFor.trim()));
+  for (const extra of candidates) {
+    const b = shortenSentence(extra, 160);
+    const a = shortenSentence(first, Math.max(90, budget - b.length - 1));
+    // A strong reason may run a little longer: it is the point of the card.
+    if (a.length + 1 + b.length <= budget + (STRONG_WHY.test(b) ? 50 : 10)) return `${a} ${b}`;
+  }
+  let out = shortenSentence(first, 200);
+  for (const s of rest) {
+    if (out.length + 1 + s.length > 150) break;
+    out = `${out} ${s}`;
+  }
+  return out;
+}
+
+/** A sentence over `max` characters, or already cut with "…", ends at its last comma that leaves a full clause. */
+function shortenSentence(s: string, max: number): string {
+  if (s.length <= max && !s.endsWith('…')) return s;
+  // "…, British Columbia,…": the source cut right after a clause.
+  if (/,…$/.test(s) && s.length <= max + 40) return s.replace(/,…$/, '.');
+  // A cut-off sentence may also end at the clause just before the cut, a little past `max`.
+  const limits = s.endsWith('…') ? [max, max + 40] : [max];
+  for (const limit of limits) {
+    const head = s.slice(0, limit);
+    for (let i = head.lastIndexOf(', '); i >= 90; i = head.lastIndexOf(', ', i - 1)) {
+      const clause = head.slice(0, i);
+      if (!/\b(?:and|or|of|the|a|an|in|at|by|with|to|for|from|on|as)$/i.test(clause)) return `${clause}.`;
+    }
+  }
+  return s;
+}
