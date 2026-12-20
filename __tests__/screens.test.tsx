@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 
 import Budget from '../app/budget';
 import Setup from '../app/index';
+import Reservations from '../app/reservations';
 import { loadDestinationData } from '../src/data/sources';
 import { ExtrasProvider, useExtras } from '../src/state/ExtrasContext';
 import { TripProvider, useTrip } from '../src/state/TripContext';
@@ -90,9 +91,73 @@ describe('Budget screen', () => {
     expect(screen.queryByText('Who owes whom')).toBeNull();
   });
 
+  it('edits an expense in place, keeping its id, and cancel leaves it alone', async () => {
+    await render(wrap(<Budget />));
+    await startLisbon();
+    await fireEvent.changeText(await screen.findByPlaceholderText('12.50'), '12.50');
+    await fireEvent.changeText(screen.getByLabelText('What the expense was for'), 'Lunch');
+    await fireEvent.press(screen.getByText('Add expense'));
+    const id = extrasNow.extras.expenses[0].id;
+
+    await fireEvent.press(screen.getByLabelText('Edit expense Lunch'));
+    await fireEvent.changeText(screen.getByLabelText('Edit amount'), '9');
+    await fireEvent.press(screen.getByText('Cancel'));
+    expect(extrasNow.extras.expenses[0]).toMatchObject({ id, amountCents: 1250, title: 'Lunch' });
+
+    await fireEvent.press(screen.getByLabelText('Edit expense Lunch'));
+    expect(screen.getByLabelText('Edit amount').props.value).toBe('12.50');
+    await fireEvent.changeText(screen.getByLabelText('Edit amount'), 'abc');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(screen.getByText('Enter an amount greater than zero, like 12.50.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Edit amount'), '14.20');
+    await fireEvent.changeText(screen.getByLabelText('Edit what the expense was for'), 'Lunch and coffee');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(extrasNow.extras.expenses).toHaveLength(1);
+    expect(extrasNow.extras.expenses[0]).toMatchObject({ id, amountCents: 1420, title: 'Lunch and coffee' });
+    expect(screen.getByText('Lunch and coffee')).toBeTruthy();
+    expect(screen.queryByText('Save changes')).toBeNull();
+  });
+
   it('says to set up a trip when there is none', async () => {
     await render(wrap(<Budget />));
     expect(await screen.findByText('Set up a trip first, then come back to track spending.')).toBeTruthy();
+  });
+});
+
+describe('Reservations screen', () => {
+  it('edits a reservation in place, keeping its id and the fields left unchanged', async () => {
+    await render(wrap(<Reservations />));
+    await startLisbon();
+    await act(async () =>
+      extrasNow.addReservation({ title: 'Dinner', time: '19:30', durationMinutes: 90, confirmation: 'AB12', notes: 'Window table' }),
+    );
+    const id = extrasNow.extras.reservations[0].id;
+
+    await fireEvent.press(await screen.findByLabelText('Edit reservation Dinner'));
+    const timeFields = screen.getAllByLabelText('Reservation time');
+    expect(timeFields[0].props.value).toBe('19:30');
+    await fireEvent.changeText(timeFields[0], '25:00');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(screen.getByText('Enter the time as HH:MM, like 19:30.')).toBeTruthy();
+    expect(extrasNow.extras.reservations[0].time).toBe('19:30');
+
+    await fireEvent.changeText(screen.getAllByLabelText('Reservation time')[0], '8:15');
+    await fireEvent.changeText(screen.getAllByLabelText('Reservation name')[0], 'Late dinner');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(extrasNow.extras.reservations).toHaveLength(1);
+    expect(extrasNow.extras.reservations[0]).toMatchObject({ id, title: 'Late dinner', time: '08:15', durationMinutes: 90, confirmation: 'AB12', notes: 'Window table' });
+    expect(screen.queryByText('Save changes')).toBeNull();
+    expect(screen.getByText('08:15  Late dinner')).toBeTruthy();
+  });
+
+  it('still adds a new reservation and clears the form afterwards', async () => {
+    await render(wrap(<Reservations />));
+    await startLisbon();
+    await fireEvent.changeText(await screen.findByLabelText('Reservation name'), 'Fado show');
+    await fireEvent.changeText(screen.getByLabelText('Reservation time'), '21:00');
+    await fireEvent.press(screen.getByText('Add reservation'));
+    expect(extrasNow.extras.reservations[0]).toMatchObject({ title: 'Fado show', time: '21:00', durationMinutes: 60 });
+    expect(screen.getByLabelText('Reservation name').props.value).toBe('');
   });
 });
 

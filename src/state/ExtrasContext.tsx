@@ -22,10 +22,14 @@ interface ExtrasState {
   renamePerson: (id: string, name: string) => void;
   removePerson: (id: string) => boolean;
   addExpense: (e: Omit<Expense, 'id'>) => void;
+  /** Changes an existing expense in place; its id and position stay the same. */
+  updateExpense: (id: string, patch: Partial<Omit<Expense, 'id'>>) => void;
   removeExpense: (id: string) => void;
   setBudget: (cents?: number) => void;
   setCurrency: (currency: string) => void;
   addReservation: (r: Omit<Reservation, 'id'>) => void;
+  /** Changes an existing reservation in place; its id stays the same. */
+  updateReservation: (id: string, patch: Partial<Omit<Reservation, 'id'>>) => void;
   removeReservation: (id: string) => void;
 }
 
@@ -99,10 +103,14 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         return true;
       },
       addExpense: (x) => update((e) => ({ ...e, expenses: [...e.expenses, { ...x, id: newId('x') }] })),
+      updateExpense: (id, patch) =>
+        update((e) => ({ ...e, expenses: e.expenses.map((x) => (x.id === id ? { ...x, ...patch, id } : x)) })),
       removeExpense: (id) => update((e) => ({ ...e, expenses: e.expenses.filter((x) => x.id !== id) })),
       setBudget: (cents) => update((e) => ({ ...e, budgetCents: cents })),
       setCurrency: (currency) => update((e) => ({ ...e, currency: currency.trim().slice(0, 4) })),
       addReservation: (r) => update((e) => ({ ...e, reservations: [...e.reservations, { ...r, id: newId('r') }] })),
+      updateReservation: (id, patch) =>
+        update((e) => ({ ...e, reservations: e.reservations.map((r) => (r.id === id ? { ...r, ...patch, id } : r)) })),
       removeReservation: (id) => update((e) => ({ ...e, reservations: e.reservations.filter((r) => r.id !== id) })),
     }),
     [extras, ready, update],
