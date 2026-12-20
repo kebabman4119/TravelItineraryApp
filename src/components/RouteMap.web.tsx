@@ -6,9 +6,24 @@ import { createElement, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 
-import { buildMapHtml, MAP_MESSAGE_TYPE, MAP_READY_TYPE, type MapData, type MapSource } from '../core/mapHtml';
+import { buildMapHtml, MAP_MESSAGE_TYPE, MAP_PICK_TYPE, MAP_READY_TYPE, type MapData, type MapSource } from '../core/mapHtml';
 
-export function RouteMap({ data, source, height = 320 }: { data: MapData; source: MapSource; height?: number }) {
+export function RouteMap({
+  data,
+  source,
+  height = 320,
+  onPick,
+  title = 'Route map',
+}: {
+  data: MapData;
+  source: MapSource;
+  height?: number;
+  /** Picker maps: called with a place's id when its pin is tapped. */
+  onPick?: (id: string) => void;
+  title?: string;
+}) {
+  const pick = useRef(onPick);
+  pick.current = onPick;
   const [html] = useState(() => buildMapHtml(data, source));
   const frame = useRef<HTMLIFrameElement | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -24,6 +39,7 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
       try {
         const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
         if (m?.type === MAP_READY_TYPE) setLoaded(true);
+        else if (m?.type === MAP_PICK_TYPE && typeof m.id === 'string') pick.current?.(m.id);
       } catch {
         /* not ours */
       }
@@ -39,7 +55,7 @@ export function RouteMap({ data, source, height = 320 }: { data: MapData; source
       {createElement('iframe', {
         ref: frame,
         srcDoc: html,
-        title: 'Route map',
+        title,
         sandbox: 'allow-scripts allow-popups',
         onLoad: post,
         style: { border: 0, width: '100%', height: '100%' },
