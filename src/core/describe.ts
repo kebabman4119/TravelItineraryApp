@@ -180,3 +180,79 @@ export function usefulWikidataDescription(desc: string | undefined): boolean {
   if (!desc || desc.length < 12) return false;
   return !/^(wikimedia|building|structure|place|item|human settlement|disambiguation)/i.test(desc.trim());
 }
+
+/** Short words that end in a period without ending the sentence ("St. Peter", "U.S. Route"). */
+const ABBREV = /(?:\b(?:St|Ste|Sts|Dr|Mt|Mts|Ft|Ave|Av|Rd|Blvd|No|Nos|Nr|Jr|Sr|Mr|Mrs|Ms|Prof|Gen|Col|Capt|Rev|Fr|Sta|Sto|Bros|Inc|Co|Ltd|approx|ca|c|vs|etc|e\.g|i\.e|incl|est|op|vol)|\b[A-Z]|\b(?:[A-Za-z]\.){1,3}[A-Za-z])\.$/;
+
+/** Split text into sentences, without breaking at "St.", "U.S." or initials. */
+export function sentences(text: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  // A sentence ends at . ! ? or … (maybe followed by a closing quote or bracket) and a space.
+  for (const part of clean(text).split(/(?<=[.!?…]["”’)\]]?)\s+/)) {
+    cur = cur ? `${cur} ${part}` : part;
+    const next = part;
+    if (!ABBREV.test(next.replace(/["”’)\]]+$/, ''))) {
+      out.push(cur);
+      cur = '';
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/**
+ * Sentences that are filing details rather than a reason to go: street
+ * addresses, postcodes, coordinates, the old "details not yet verified" line.
+ */
+const TRIVIA = /official (?:street |postal )?address|\bits (?:current |street |official )?address\b|postal code|post ?code|zip code|coordinates|\b(?:is|was) assigned the address|listed on openstreetmap; details|^(?:it|the \w+(?: \w+)?) (?:is |was )?(?:located|situated|stands) at \d/i;
+
+/** Drop asides: other-language names, "(also known as …)", unit conversions, ", also known as …,". */
+const stripAsides = (s: string) =>
+  s
+    .replace(/\s*\([^()]*\)/g, '')
+    // ", also known as Holy Rosary Cathedral," and ", formerly the X Foundation,"
+    .replace(/,\s+(?:(?:also|commonly|now|formerly|often|sometimes|locally|simply|officially)\s+)?(?:known|referred to|called)\s+(?:collectively\s+)?as\s+[^,]+,/gi, '')
+    .replace(/,\s+formerly\s+[^,]+,/gi, '')
+    .replace(/\s+([,.;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+/**
+ * The short line under a card's name: one or two whole sentences, never cut
+ * mid-word with "…". Prefers sentences about the place over address trivia,
+ * drops bracketed asides, and adds a second sentence only while the total stays
+ * within `budget` characters. A very long first sentence (or one a source
+ * already cut off with "…") ends at its last clause break instead. The full
+ * text stays under More.
+ */
+export function cardSummary(text: string | undefined, budget = 150, maxOne = 200): string {
+  if (!text) return '';
+  const all = sentences(text).map(stripAsides).filter(Boolean);
+  const kept = all.filter((s) => !TRIVIA.test(s));
+  const pool = kept.length ? kept : all;
+  if (!pool.length) return '';
+  let out = shortenSentence(pool[0], maxOne);
+  for (const s of pool.slice(1)) {
+    if (out.length + 1 + s.length > budget) break;
+    out = `${out} ${s}`;
+  }
+  return out;
+}
+
+/** A sentence over `max` characters, or already cut with "…", ends at its last comma that leaves a full clause. */
+function shortenSentence(s: string, max: number): string {
+  if (s.length <= max && !s.endsWith('…')) return s;
+  // "…, British Columbia,…": the source cut right after a clause.
+  if (/,…$/.test(s) && s.length <= max + 40) return s.replace(/,…$/, '.');
+  // A cut-off sentence may also end at the clause just before the cut, a little past `max`.
+  const limits = s.endsWith('…') ? [max, max + 40] : [max];
+  for (const limit of limits) {
+    const head = s.slice(0, limit);
+    for (let i = head.lastIndexOf(', '); i >= 90; i = head.lastIndexOf(', ', i - 1)) {
+      const clause = head.slice(0, i);
+      if (!/\b(?:and|or|of|the|a|an|in|at|by|with|to|for|from|on|as)$/i.test(clause)) return `${clause}.`;
+    }
+  }
+  return s;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Animated, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 
@@ -6,7 +6,7 @@ import { openIntervals } from '../core/hours';
 import { walkingKm } from '../core/scoring';
 import { formatDuration, fromMinutes } from '../core/time';
 import type { Attraction, NeighborhoodFeature, TripSettings } from '../core/types';
-import { hasRealDescription, textCredit } from '../core/describe';
+import { cardSummary, hasRealDescription, textCredit } from '../core/describe';
 import { useGoogleDetails, usePhotoGallery } from '../state/useGooglePhoto';
 import { ratingLabel, type GoogleDetails } from '../core/googlePlaces';
 import { useTrip } from '../state/TripContext';
@@ -47,6 +47,7 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
   // Google's own description only stands in for a line built from map details.
   const gText = details?.editorial && !hasRealDescription(a) ? { text: details.editorial, mapsUri: details.mapsUri } : undefined;
   const text = gText?.text ?? a.description;
+  const summary = useMemo(() => cardSummary(text), [text]);
   const tCredit = gText ? 'Text: Google Maps' : textCredit(a.descriptionSource);
   const creditUrl = gText ? gText.mapsUri : a.descriptionSource?.url;
   // Facts are already in a line built from them; next to real text they add something.
@@ -91,8 +92,9 @@ export function SwipeCard({ attraction: a, settings, neighborhood, variety, rain
         <Text style={styles.name} numberOfLines={2} accessibilityRole="header">
           {a.name}
         </Text>
-        <Text style={styles.tip} numberOfLines={3}>
-          {text}
+        {/* One or two whole sentences; the full text is under More. */}
+        <Text style={styles.tip} numberOfLines={5}>
+          {summary}
         </Text>
         <View style={styles.facts}>
           <Fact icon="clock" label="Visit" value={`~${formatDuration(a.visitMinutes.typical)}`} />

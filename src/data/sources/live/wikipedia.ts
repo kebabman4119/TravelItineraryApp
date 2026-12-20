@@ -5,6 +5,7 @@
  */
 import type { WikiRef } from './overpass';
 import { fetchJson } from '../../../services/http';
+import { sentences } from '../../../core/describe';
 
 export interface WikiSummary {
   extract: string;
@@ -29,9 +30,15 @@ export function cleanExtract(text: string, max = 280): string {
   // Only brackets that look like translations or pronunciations (they contain ":" or ";").
   t = t.replace(/^([^()]{0,120}?)\s*\(((?:[^()]|\([^()]*\))*)\)/, (m, head: string, inner: string) => (/[:;]|pronounc/i.test(inner) ? head : m));
   if (t.length <= max) return t;
-  const cut = t.slice(0, max);
-  const end = cut.lastIndexOf('. ');
-  return end > 60 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…';
+  // Whole sentences only ("in the U.S. state of …" is not a sentence end). A
+  // long first sentence is kept whole up to twice the cap.
+  const parts = sentences(t);
+  let out = parts[0];
+  for (const s of parts.slice(1)) {
+    if (out.length + 1 + s.length > max) break;
+    out = `${out} ${s}`;
+  }
+  return out.length <= max * 2 ? out : out.slice(0, max).replace(/\s+\S*$/, '') + '…';
 }
 
 const chunk = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
