@@ -8,7 +8,8 @@
  * Drawn layers:
  *  - every neighborhood, filled by caution color (stronger if the route passes through it)
  *  - the route: walking legs solid (following streets when a street route is loaded), real transit rides
- *    as a thick purple line through their stops, transit/taxi estimates dashed
+ *    as a thick purple line through their stops, taxis with a road route solid grey along the roads,
+ *    transit/taxi estimates dashed
  *  - numbered stop markers, a start marker, (with a deadline) a return marker, and for each real ride a
  *    small marker where to get on (vehicle icon) and where to get off
  *
@@ -26,6 +27,8 @@ import type { Attraction, CautionLevel, Itinerary, LatLng, NeighborhoodFeature, 
 
 /** Color of real transit rides, on the map and the schedule. */
 export const RIDE_COLOR = '#1F4E5F';
+/** Taxi legs on a real road route: charcoal, apart from walk, transit and caution colors. */
+export const TAXI_COLOR = '#3A322D';
 
 export const MAPLIBRE_VERSION = '5.24.1';
 export const MAPLIBRE_JS = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.js`;
@@ -50,7 +53,14 @@ export interface MapPoint {
 export interface MapData {
   points: MapPoint[];
   /** One entry per leg: its path (with detour points) and mode. */
-  legs: { path: LatLng[]; mode: 'walk' | 'transit' | 'taxi'; /** A real line (drawn solid), not an estimate. */ line?: boolean }[];
+  legs: {
+    path: LatLng[];
+    mode: 'walk' | 'transit' | 'taxi';
+    /** A real line (drawn solid), not an estimate. */
+    line?: boolean;
+    /** A taxi on a real road route (drawn solid along the roads). */
+    road?: boolean;
+  }[];
   neighborhoods: {
     type: 'FeatureCollection';
     features: {
@@ -106,7 +116,8 @@ export function itineraryMapData(
   const addLeg = (leg: RouteLeg, to: LatLng) => {
     const r = leg.ride;
     if (!r) {
-      legs.push({ path: leg.geometry ?? [prev, ...(leg.waypoints ?? []), to], mode: leg.mode });
+      const road = leg.mode !== 'walk' && leg.provider === 'osrm' && !!leg.geometry;
+      legs.push({ path: leg.geometry ?? [prev, ...(leg.waypoints ?? []), to], mode: road ? 'taxi' : leg.mode, ...(road ? { road: true } : {}) });
       return;
     }
     const segs: RideSegment[] = r.change ? [r, r.change.ride] : [r];
@@ -241,7 +252,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
 <div id="map"></div>
 <div id="offline"></div>
 <div id="info" class="info" role="dialog"></div>
-<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;<b style="color:${RIDE_COLOR}">━</b> transit line &nbsp;┅ transit/taxi estimate</div>
+<div class="legend" title="Tap a shaded area to learn about it"><span style="background:${CAUTION_COLORS.low}"></span>Low <span style="background:${CAUTION_COLORS.elevated}"></span>Elevated <span style="background:${CAUTION_COLORS.high}"></span>High <span style="background:${CAUTION_COLORS.unknown}"></span>Unknown &nbsp;— walk &nbsp;<b style="color:${RIDE_COLOR}">━</b> transit line &nbsp;<b style="color:${TAXI_COLOR}">━</b> taxi &nbsp;┅ transit/taxi estimate</div>
 <script src="${MAPLIBRE_JS}"></script>
 <script>
 (function () {
@@ -251,6 +262,7 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   var MSG = ${safeJson(MAP_MESSAGE_TYPE)};
   var READY = ${safeJson(MAP_READY_TYPE)};
   var RIDE = ${safeJson(RIDE_COLOR)};
+  var TAXI = ${safeJson(TAXI_COLOR)};
   function signalReady() {
     var m = JSON.stringify({ type: READY });
     try {
@@ -341,9 +353,10 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
     });
     d.legs.forEach(function (l) {
       var pts = l.path.map(function (q) { return X(q.lng).toFixed(1) + ',' + Y(q.lat).toFixed(1); }).join(' ');
-      if (l.mode === 'walk' || l.line) el('polyline', { points: pts, fill: 'none', stroke: '#fff', 'stroke-width': l.line ? 8 : 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-      el('polyline', { points: pts, fill: 'none', stroke: l.line ? RIDE : '#B4462F', 'stroke-width': l.line ? 5 : l.mode === 'walk' ? 4 : 3,
-        'stroke-dasharray': l.mode === 'walk' || l.line ? '' : '6 6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      var solid = l.mode === 'walk' || l.line || l.road;
+      if (solid) el('polyline', { points: pts, fill: 'none', stroke: '#fff', 'stroke-width': l.line ? 8 : 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      el('polyline', { points: pts, fill: 'none', stroke: l.line ? RIDE : l.road ? TAXI : '#B4462F', 'stroke-width': l.line ? 5 : l.mode === 'walk' || l.road ? 4 : 3,
+        'stroke-dasharray': solid ? '' : '6 6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
     });
     d.neighborhoods.features.forEach(function (f) {
       if (!f.properties.onRoute) return;
@@ -441,7 +454,8 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
   function glUpdate(d, refit) {
     map.getSource('areas').setData(d.neighborhoods);
     map.getSource('walk').setData(lines(d.legs.filter(function (l) { return l.mode === 'walk'; })));
-    map.getSource('ride').setData(lines(d.legs.filter(function (l) { return l.mode !== 'walk' && !l.line; })));
+    map.getSource('ride').setData(lines(d.legs.filter(function (l) { return l.mode !== 'walk' && !l.line && !l.road; })));
+    map.getSource('road').setData(lines(d.legs.filter(function (l) { return l.road; })));
     map.getSource('line').setData(lines(d.legs.filter(function (l) { return l.line; })));
     markers.forEach(function (m) { m.remove(); });
     markers = [];
@@ -511,6 +525,11 @@ export function buildMapHtml(data: MapData, source: MapSource | string): string 
       paint: { 'line-color': '#B4462F', 'line-width': 4 } });
     map.addLayer({ id: 'ride', type: 'line', source: 'ride', layout: { 'line-cap': 'round' },
       paint: { 'line-color': '#6E6259', 'line-width': 3, 'line-dasharray': [2, 2] } });
+    map.addSource('road', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'road-casing', type: 'line', source: 'road', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 7 } });
+    map.addLayer({ id: 'road', type: 'line', source: 'road', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': TAXI, 'line-width': 4 } });
     map.addSource('line', { type: 'geojson', data: empty });
     map.addLayer({ id: 'line-casing', type: 'line', source: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': '#ffffff', 'line-width': 8 } });

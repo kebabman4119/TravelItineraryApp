@@ -4,6 +4,8 @@
  * service they replace the estimate for that walk: real distance and time, the
  * street geometry for the map, and the neighborhoods it really passes through.
  *
+ * Rides with no real transit line get a road route the same way, drawn as a taxi.
+ *
  * Pure: the network part lives in services/streetRoutes.ts.
  */
 import { pathIsClear, neighborhoodsAlong } from './routing';
@@ -22,15 +24,41 @@ export function streetKey(points: LatLng[]): string {
   return points.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('>');
 }
 
-/** Walking legs that still use the estimate and could get a street route. */
-export function legsNeedingStreetRoutes(legs: RouteLeg[], have: ReadonlyMap<string, StreetLeg>): { key: string; points: LatLng[] }[] {
-  const out = new Map<string, LatLng[]>();
+/** Cache key for a taxi's road route between a leg's two end points (kept apart from walks). */
+export function roadKey(points: LatLng[]): string {
+  return `car:${streetKey([points[0], points[points.length - 1]])}`;
+}
+
+/** How a road route becomes a taxi time: cars in town rarely keep the router's free-flow speed. */
+export const TAXI = {
+  /** Router times assume empty roads; city traffic is slower. */
+  trafficFactor: 1.3,
+  /** Finding or waiting for a taxi. */
+  pickupMinutes: 4,
+};
+
+export type RouteProfile = 'foot' | 'car';
+
+/**
+ * Legs that still use the estimate and could get a real route: walks get a street
+ * route (foot), and rides without a real transit line get a road route for a taxi (car).
+ */
+export function legsNeedingStreetRoutes(
+  legs: RouteLeg[],
+  have: ReadonlyMap<string, StreetLeg>,
+): { key: string; points: LatLng[]; profile: RouteProfile }[] {
+  const out = new Map<string, { points: LatLng[]; profile: RouteProfile }>();
   for (const l of legs) {
-    if (l.mode !== 'walk' || l.blocked || l.provider === 'osrm' || !l.points || l.points.length < 2) continue;
-    const key = streetKey(l.points);
-    if (!have.has(key)) out.set(key, l.points);
+    if (l.blocked || l.provider === 'osrm' || !l.points || l.points.length < 2) continue;
+    if (l.mode === 'walk') {
+      const key = streetKey(l.points);
+      if (!have.has(key)) out.set(key, { points: l.points, profile: 'foot' });
+    } else if (!l.ride) {
+      const key = roadKey(l.points);
+      if (!have.has(key)) out.set(key, { points: [l.points[0], l.points[l.points.length - 1]], profile: 'car' });
+    }
   }
-  return [...out].map(([key, points]) => ({ key, points }));
+  return [...out].map(([key, v]) => ({ key, ...v }));
 }
 
 /**
@@ -58,6 +86,35 @@ export function applyStreetRoute(
     durationMinutes: Math.max(1, Math.ceil(street.durationMinutes)),
     geometry: street.geometry,
     viaNeighborhoodIds: neighborhoodsAlong(street.geometry, neighborhoods),
+    note: undefined,
+  };
+}
+
+/**
+ * Lay a road route over a ride that has no real transit line, so it reads as a
+ * taxi that follows the roads, with a driving time (traffic and pickup added).
+ * A road route through a flagged area is not used, as for walks.
+ */
+export function applyRoadRoute(
+  leg: RouteLeg,
+  road: StreetLeg | undefined,
+  avoid: AreaGeometry[],
+  neighborhoods: NeighborhoodFeature[],
+): RouteLeg {
+  if (!road || leg.mode === 'walk' || leg.ride || leg.blocked || !leg.points || road.geometry.length < 2) return leg;
+  const from = leg.points[0];
+  const to = leg.points[leg.points.length - 1];
+  const relevant = avoid.filter((g) => !pointInArea(from, g) && !pointInArea(to, g));
+  if (relevant.length && !pathIsClear(road.geometry, relevant)) {
+    return { ...leg, note: 'The road route crosses a flagged area, so this keeps the rough estimate. Ask the driver to go around it.' };
+  }
+  return {
+    ...leg,
+    provider: 'osrm',
+    distanceMeters: Math.round(road.distanceMeters),
+    durationMinutes: Math.max(1, Math.ceil(road.durationMinutes * TAXI.trafficFactor + TAXI.pickupMinutes)),
+    geometry: road.geometry,
+    viaNeighborhoodIds: neighborhoodsAlong(road.geometry, neighborhoods),
     note: undefined,
   };
 }

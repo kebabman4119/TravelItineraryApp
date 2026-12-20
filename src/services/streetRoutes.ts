@@ -50,11 +50,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * requests arrive together. Those are retried after a short wait; "no route" is a real
  * answer and is not retried.
  */
-export async function fetchStreetRoute(points: LatLng[]): Promise<StreetLeg> {
+export async function fetchStreetRoute(points: LatLng[], base = config.osrmBaseUrl): Promise<StreetLeg> {
   for (let attempt = 0; ; attempt++) {
     let json: unknown;
     try {
-      json = await fetchJson(routeUrl(points), {}, 12_000);
+      json = await fetchJson(routeUrl(points, base), {}, 12_000);
     } catch (e) {
       const wait = STREET_RETRY.waitsMs[attempt];
       if (wait === undefined) throw e;
@@ -62,7 +62,7 @@ export async function fetchStreetRoute(points: LatLng[]): Promise<StreetLeg> {
       continue;
     }
     const leg = parseOsrmRoute(json);
-    if (!leg) throw new Error(`no walking route found (${(json as OsrmResponse)?.code ?? 'no answer'})`);
+    if (!leg) throw new Error(`no route found (${(json as OsrmResponse)?.code ?? 'no answer'})`);
     return { ...leg, geometry: thin(leg.geometry) };
   }
 }
