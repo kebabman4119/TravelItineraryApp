@@ -22,7 +22,7 @@ import { Stepper } from '../src/components/Stepper';
 import { Icon } from '../src/components/Icon';
 import { colors, fonts, radius, shadow, space, SWITCH_COLORS } from '../src/components/theme';
 import { AddressSearch } from '../src/components/AddressSearch';
-import { Button, Centered, Notice, PageTitle, Screen, focusRing } from '../src/components/ui';
+import { Button, Centered, Notice, Screen, focusRing } from '../src/components/ui';
 import { likedIds } from '../src/core/scoring';
 import { addDays, formatDuration, fromMinutes, nowInZone, roundUpTo, toMinutes, windowMinutes } from '../src/core/time';
 import {
@@ -37,6 +37,9 @@ import {
 import { destinationCatalog, subscribeLiveUpdates } from '../src/data/sources';
 import { tripKey } from '../src/services/storage';
 import { useTrip } from '../src/state/TripContext';
+import { cityOfTheDay, cityPhoto } from '../src/data/cityPhotos';
+import { FloatingBar, PhotoHero, useInsets } from '../src/components/Hero';
+import { Wordmark } from '../src/components/Logo';
 
 const DEADLINE_KINDS: { value: HardDeadline['kind']; label: string }[] = [
   { value: 'flight', label: 'Flight' },
@@ -56,12 +59,20 @@ const PACE_HINT: Record<WalkingAbility, string> = {
 const PACE_LABEL: Record<WalkingAbility, string> = { easy: 'Relaxed', moderate: 'Balanced', lots: 'Packed' };
 const BUDGET_LABEL: Record<BudgetLevel, string> = { low: '$ budget', medium: '$$ budget', high: '$$$ budget' };
 
+/** "Saturday morning", from a local HH:MM (and today's weekday). */
+function partOfDay(time: string): string {
+  const h = Number(time.slice(0, 2));
+  const part = h < 5 ? 'Late night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night';
+  return part;
+}
+
 const LAST_START = 22 * 60 + 45; // leaves room for a one-hour window ending 23:45
 const LAST_END = 23 * 60 + 45;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 export default function Setup() {
   const trip = useTrip();
+  const insets = useInsets();
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [destId, setDestId] = useState<string>();
   const [pickerOpen, setPickerOpen] = useState(true);
@@ -290,8 +301,28 @@ export default function Setup() {
     </>
   ) : undefined;
 
+  // The photo: the picked city when we have one, else a different ready city each day.
+  const today = nowInZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const hero = destination
+    ? (() => {
+        const p = cityPhoto(destination.name);
+        return p ? { name: destination.name, photo: p } : undefined;
+      })()
+    : cityOfTheDay(today.date);
+  const kicker = destination && local ? `${partOfDay(local.time)} in ${destination.name} · ${local.time}` : `${partOfDay(today.time)} · wherever you've landed`;
+
   return (
-    <Screen footer={footer} scrollToTopKey={newSearch}>
+    <Screen footer={footer} scrollToTopKey={newSearch} overlay={<FloatingBar />}>
+      <PhotoHero uri={hero?.photo.uri} credit={hero ? `${hero.name} · ${hero.photo.credit}` : undefined} page={hero?.photo.page} height={250} label={hero ? `${hero.name}` : 'Warm evening colors'}>
+        <View style={[styles.heroMark, { top: insets.top + 12 }]}>
+          <Wordmark light />
+        </View>
+      </PhotoHero>
+      <Text style={styles.kicker}>{kicker}</Text>
+      <Text style={styles.headline} accessibilityRole="header">
+        {trip.settings ? 'Plan a different day.' : destination ? `${destination.name}, ` : 'Got a few free hours? '}
+        <Text style={styles.headlineAccent}>{trip.settings ? '' : destination ? 'here we go.' : 'Let’s spend them well.'}</Text>
+      </Text>
       {destination ? <SampleDataBanner live={destination.origin === 'osm'} /> : null}
 
       {trip.settings && trip.data ? (
@@ -314,8 +345,6 @@ export default function Setup() {
           <Icon name="chevron-right" size={22} color="#fff" />
         </Pressable>
       ) : null}
-
-      <PageTitle step="Step 1 of 3 · Your time">{trip.settings ? 'Plan a different day' : 'Where are you?'}</PageTitle>
 
       <Field label="City">
         {destination && !pickerOpen ? (
@@ -552,6 +581,10 @@ export default function Setup() {
 }
 
 const styles = StyleSheet.create({
+  heroMark: { position: 'absolute', left: space.lg },
+  kicker: { color: colors.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', marginTop: -28 },
+  headline: { fontFamily: fonts.display, fontSize: 36, lineHeight: 40, letterSpacing: -1, color: colors.text, marginTop: 6, marginBottom: space.lg },
+  headlineAccent: { fontFamily: fonts.displayItalic, color: colors.primary },
   resume: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.accent, borderRadius: radius.lg, padding: space.lg, marginBottom: space.xl, ...shadow.card },
   resumeIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center', marginRight: space.md },
   resumeKicker: { color: '#CFE3E8', fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 },

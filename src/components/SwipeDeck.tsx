@@ -70,14 +70,36 @@ export function SwipeDeck({ cards, renderCard, onSwipe, command }: Props) {
   const rotate = pos.x.interpolate({ inputRange: [-width, 0, width], outputRange: ['-12deg', '0deg', '12deg'] });
   const likeOpacity = pos.x.interpolate({ inputRange: [0, threshold], outputRange: [0, 1], extrapolate: 'clamp' });
   const nopeOpacity = pos.x.interpolate({ inputRange: [-threshold, 0], outputRange: [1, 0], extrapolate: 'clamp' });
-  const starOpacity = pos.y.interpolate({ inputRange: [-threshold, 0], outputRange: [1, 0], extrapolate: 'clamp' });
+  const starOpacity = pos.y.interpolate({ inputRange: [-threshold, -threshold * 0.4], outputRange: [1, 0], extrapolate: 'clamp' });
+
+  // The next card rises to meet you as you drag the top one away.
+  const pull = Animated.add(Animated.multiply(pos.x, pos.x), Animated.multiply(pos.y, pos.y)).interpolate({
+    inputRange: [0, threshold * threshold],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const nextScale = pull.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] });
+  const nextTilt = pull.interpolate({ inputRange: [0, 1], outputRange: ['2.5deg', '0deg'] });
+  const nextDrop = pull.interpolate({ inputRange: [0, 1], outputRange: [12, 0] });
 
   return (
     <View style={styles.wrap}>
-      {cards[1] ? (
-        <View style={[styles.layer, styles.behind]} key={cards[1].attraction.id + '-behind'}>
-          {renderCard(cards[1])}
+      {cards[2] ? (
+        <View style={[styles.layer, styles.behind2]} key={cards[2].attraction.id + '-behind2'} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          {renderCard(cards[2])}
         </View>
+      ) : null}
+      {cards[1] ? (
+        <Animated.View
+          style={[styles.layer, { transform: [{ translateY: nextDrop }, { scale: nextScale }, { rotate: nextTilt }] }]}
+          key={cards[1].attraction.id + '-behind'}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          {renderCard(cards[1])}
+        </Animated.View>
       ) : null}
       <Animated.View
         key={top.attraction.id}
@@ -85,9 +107,9 @@ export function SwipeDeck({ cards, renderCard, onSwipe, command }: Props) {
         {...responder.panHandlers}
       >
         {renderCard(top)}
-        <Animated.Text style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity }]}>Like</Animated.Text>
-        <Animated.Text style={[styles.stamp, styles.nopeStamp, { opacity: nopeOpacity }]}>Skip</Animated.Text>
-        <Animated.Text style={[styles.stamp, styles.starStamp, { opacity: starOpacity }]}>Must-do</Animated.Text>
+        <Animated.Text style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity, transform: [{ rotate: '-14deg' }, { scale: likeOpacity.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] }]}>YES!</Animated.Text>
+        <Animated.Text style={[styles.stamp, styles.nopeStamp, { opacity: nopeOpacity, transform: [{ rotate: '14deg' }, { scale: nopeOpacity.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] }]}>NAH</Animated.Text>
+        <Animated.Text style={[styles.stamp, styles.starStamp, { opacity: starOpacity, transform: [{ rotate: '-6deg' }, { scale: starOpacity.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] }]}>MUST-DO ★</Animated.Text>
       </Animated.View>
     </View>
   );
@@ -96,28 +118,30 @@ export function SwipeDeck({ cards, renderCard, onSwipe, command }: Props) {
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
   layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  behind: { transform: [{ scale: 0.96 }, { translateY: 10 }], opacity: 0.9 },
+  behind2: { transform: [{ translateY: 20 }, { scale: 0.9 }, { rotate: '-3deg' }], opacity: 0.85 },
+  // Rubber stamps that thump onto the photo as you drag.
   stamp: {
     position: 'absolute',
-    top: 20,
-    fontSize: 20,
+    top: 48,
+    fontSize: 30,
     fontWeight: '800',
-    borderWidth: 2,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 4,
+    letterSpacing: 2,
+    borderWidth: 4,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 2,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: 'rgba(26,20,17,0.25)',
   },
-  likeStamp: { left: 16, color: colors.primary, borderColor: colors.primary },
-  nopeStamp: { right: 16, color: colors.nope, borderColor: colors.nope },
-  starStamp: { alignSelf: 'center', left: '32%', color: colors.star, borderColor: colors.star },
+  likeStamp: { left: 22, color: colors.glow, borderColor: colors.glow },
+  nopeStamp: { right: 22, color: '#FF9C8C', borderColor: '#FF9C8C' },
+  starStamp: { alignSelf: 'center', left: '22%', top: 120, color: '#FFD166', borderColor: '#FFD166' },
 });
 
 export const SwipeHint = () => (
   <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12 }}>
     {Platform.OS === 'web'
-      ? 'Drag the card or use the buttons. Keys: ← skip · → like · ↑ must-do · Backspace undo'
+      ? 'Drag the card, or use ← → ↑ on your keyboard'
       : 'Drag right to like, left to skip, up for a must-do.'}
   </Text>
 );

@@ -4,7 +4,9 @@
  * places once (Overpass + Wikipedia) and saves them on the device.
  */
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { cityPhoto } from '../data/cityPhotos';
 import { Text } from './Text';
 
 import type { Destination } from '../core/types';
@@ -152,20 +154,44 @@ export function CityPicker({ destinations, selectedId, onSelect, onLoaded }: Pro
       {live.map((d) => (
         <CityCard key={d.id} d={d} selected={d.id === selectedId} onPress={() => onSelect(d.id)} tag="Live data" />
       ))}
-      {ready.length ? <Text style={styles.groupLabel}>Popular cities, ready offline</Text> : null}
-      <View style={styles.chips}>
+      {ready.length ? (
+        <View style={styles.railHead}>
+          <Text style={styles.railTitle}>Ready offline</Text>
+          <Text style={styles.railSub}>{ready.length} cities · swipe for more</Text>
+        </View>
+      ) : null}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railContent}>
         {ready.map((p) => (
-          <Pressable key={p.city.id} disabled={!!loading} style={(state) => [styles.chip, !!loading && { opacity: 0.5 }, focusRing(state)]} onPress={() => load(p.city)} accessibilityRole="button" accessibilityLabel={`Load ${p.city.label}`}>
-            <Icon name="map-pin" size={14} color={colors.primary} style={{ marginRight: 5 }} />
-            <Text style={styles.chipText}>{p.city.name}</Text>
-          </Pressable>
+          <CityTile key={p.city.id} name={p.city.name} label={p.city.label} disabled={!!loading} busy={loading === p.city.id} onPress={() => load(p.city)} />
         ))}
-      </View>
+      </ScrollView>
       <Text style={styles.groupLabel}>Curated examples</Text>
       {seeds.map((d) => (
         <CityCard key={d.id} d={d} selected={d.id === selectedId} onPress={() => onSelect(d.id)} tag="Sample data" />
       ))}
     </View>
+  );
+}
+
+/** A ready city as a photo tile: the city does the selling, not a pill with a pin. */
+function CityTile({ name, label, disabled, busy, onPress }: { name: string; label: string; disabled: boolean; busy: boolean; onPress: () => void }) {
+  const photo = cityPhoto(name, 500);
+  const short = name === 'Greater London' ? 'London' : name;
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Load ${label}`}
+      style={(state) => [styles.tile, disabled && !busy && { opacity: 0.5 }, state.pressed && { transform: [{ scale: 0.97 }] }, focusRing(state)]}
+    >
+      {photo ? <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(20,12,6,0.72)']} locations={[0.4, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      {busy ? <ActivityIndicator color="#fff" style={styles.tileSpin} /> : null}
+      <Text style={styles.tileName} numberOfLines={2}>
+        {short}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -177,15 +203,28 @@ function CityCard({ d, selected, onPress, tag }: { d: Destination; selected: boo
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
     >
-      <Text style={styles.cityName}>
-        {d.name}{d.country ? `, ${d.country}` : ''} <Text style={styles.tag}> {tag} </Text>
-      </Text>
-      <Text style={styles.citySummary} numberOfLines={2}>{d.summary}</Text>
+      {cityPhoto(d.name, 500) ? (
+        <Image source={{ uri: cityPhoto(d.name, 500)!.uri }} style={styles.cityThumb} resizeMode="cover" accessibilityIgnoresInvertColors />
+      ) : null}
+      <View style={{ flex: 1 }}>
+        <Text style={styles.cityName}>
+          {d.name}{d.country ? `, ${d.country}` : ''} <Text style={styles.tag}> {tag} </Text>
+        </Text>
+        <Text style={styles.citySummary} numberOfLines={2}>{d.summary}</Text>
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  railHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 22, marginBottom: 10 },
+  railTitle: { fontFamily: fonts.display, fontSize: 18, color: colors.text },
+  railSub: { fontSize: 12, color: colors.muted },
+  rail: { marginHorizontal: -16 },
+  railContent: { paddingHorizontal: 16, gap: 10 },
+  tile: { width: 118, height: 156, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.primaryDark, justifyContent: 'flex-end' },
+  tileName: { color: '#fff', fontFamily: fonts.display, fontSize: 18, lineHeight: 21, paddingHorizontal: 10, paddingBottom: 9 },
+  tileSpin: { position: 'absolute', top: 12, right: 12 },
   searchRow: { flexDirection: 'row', alignItems: 'center' },
   searchIcon: { position: 'absolute', left: 14, zIndex: 1 },
   input: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingLeft: 42, paddingRight: 12, paddingVertical: 12, fontSize: 16, fontFamily: fonts.regular, color: colors.text, backgroundColor: colors.card, minHeight: 50 },
@@ -202,7 +241,8 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', marginRight: 8, marginBottom: 8 },
   chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   groupLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 22, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 1 },
-  city: { padding: 16, borderRadius: radius.lg, backgroundColor: colors.card, marginBottom: 10, borderWidth: 1.5, borderColor: colors.border },
+  city: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: radius.lg, backgroundColor: colors.card, marginBottom: 10, borderWidth: 1.5, borderColor: colors.border },
+  cityThumb: { width: 64, height: 64, borderRadius: radius.sm },
   citySelected: { borderColor: colors.primary, backgroundColor: colors.selectedBg },
   cityName: { fontSize: 19, fontFamily: fonts.display, color: colors.text },
   tag: { fontSize: 12, fontWeight: '700', color: colors.muted },

@@ -16,10 +16,15 @@ import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { LivePanel } from '../src/components/LivePanel';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
+import { SketchMap } from '../src/components/SketchMap';
+import { cityPhoto } from '../src/data/cityPhotos';
+import { FloatingBar, useInsets } from '../src/components/Hero';
+import { Segmented } from '../src/components/Segmented';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Icon, type IconName } from '../src/components/Icon';
 import { PlaceArt } from '../src/components/PlaceArt';
-import { CATEGORY_STYLE, colors, fonts, radius, shadow, space } from '../src/components/theme';
-import { Centered, ChipButton, Notice, PageTitle, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
+import { CATEGORY_STYLE, colors, fonts, radius, space } from '../src/components/theme';
+import { Centered, ChipButton, Notice, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
 import { endPointOf } from '../src/core/endPoint';
 import { directionsUrl, googleMapsLinks } from '../src/core/googleMaps';
 import { liveStatus } from '../src/core/live';
@@ -78,6 +83,7 @@ export default function Plan() {
   const [editing, setEditing] = useState<string[]>([]);
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((i) => i !== id) : [...list, id]);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [mapView, setMapView] = useState<'sketch' | 'streets'>('sketch');
 
   if (!trip.ready || (settings && !data)) {
     return (
@@ -110,21 +116,38 @@ export default function Plan() {
   const spent = ex.extras.expenses.reduce((n, e) => n + e.amountCents, 0);
 
   return (
-    <Screen overlay={<Toast message={toast?.text} actionLabel={toast?.undo ? 'Undo' : undefined} onAction={() => trip.undoEdit()} onDismiss={dismissToast} />}>
-      <PageTitle
-        sub={`${settings.startTime}–${plan.endsAt} · ${plan.stops.length} stop${plan.stops.length === 1 ? '' : 's'}${
-          deadline
-            ? ` · back at ${deadline.returnPointName} by ${fromMinutes(toMinutes(deadline.at) - deadline.bufferMinutes)} (${deadline.bufferMinutes} min before your ${deadline.kind})`
-            : ''
-        }`}
-      >
-        Your day in {data.destination.name}
-      </PageTitle>
+    <Screen
+      overlay={
+        <>
+          <FloatingBar back />
+          <Toast message={toast?.text} actionLabel={toast?.undo ? 'Undo' : undefined} onAction={() => trip.undoEdit()} onDismiss={dismissToast} />
+        </>
+      }
+    >
+      <PhotoStrip
+        photos={stripPhotos(plan.stops.map((st) => byId.get(st.attractionId)), data.destination.name)}
+        kicker={`${dayName(settings.date)} · ${settings.startTime}–${plan.endsAt} · ${plan.stops.length} stop${plan.stops.length === 1 ? '' : 's'}`}
+        title={`Your ${dayPart(settings.startTime)} in ${data.destination.name}`}
+      />
+      {deadline ? (
+        <Text style={styles.sub}>
+          Back at {deadline.returnPointName} by {fromMinutes(toMinutes(deadline.at) - deadline.bufferMinutes)} ({deadline.bufferMinutes} min before your {deadline.kind}).
+        </Text>
+      ) : null}
       <View style={styles.stats}>
         <Stat icon="footprints" label="Walking" value={walkSummary(plan)} />
         <Stat icon="hourglass" label="To spare" value={`${plan.slackMinutes} min`} />
-        <Stat icon="sunset" label="Sunset" value={fromMinutes(plan.sunsetMinutes)} />
       </View>
+      <LivePanel
+        plan={plan}
+        status={live}
+        clock={clock}
+        nameOf={(id) => byId.get(id)?.name ?? id}
+        onSkip={(ids) => {
+          trip.skipStops(plan, ids);
+          setToast(`Skipped ${ids.map((id) => byId.get(id)?.name ?? id).join(' and ')}. Find them under "Didn't fit" to add back.`);
+        }}
+      />
       <View style={styles.actions}>
         <SmallButton
           icon="share"
@@ -170,16 +193,6 @@ export default function Plan() {
         </Text>
       )}
       <EnrichmentNote />
-      <LivePanel
-        plan={plan}
-        status={live}
-        clock={clock}
-        nameOf={(id) => byId.get(id)?.name ?? id}
-        onSkip={(ids) => {
-          trip.skipStops(plan, ids);
-          setToast(`Skipped ${ids.map((id) => byId.get(id)?.name ?? id).join(' and ')}. Find them under "Didn't fit" to add back.`);
-        }}
-      />
       {plan.warnings.map((w, i) => (
         <Notice key={i} tone={WARNING_STYLE[w.code] ?? 'info'}>
           {w.message}
@@ -188,9 +201,25 @@ export default function Plan() {
 
       {plan.stops.length ? (
         <View>
-          <SectionTitle>Map</SectionTitle>
-          <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
-          <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
+          <SectionTitle>Your route</SectionTitle>
+          <View style={styles.mapHead}>
+            <Segmented
+              value={mapView}
+              onChange={setMapView}
+              options={[
+                { value: 'sketch', label: 'Sketch' },
+                { value: 'streets', label: 'Street map' },
+              ]}
+            />
+          </View>
+          {mapView === 'sketch' ? (
+            <SketchMap data={mapData} height={300} />
+          ) : (
+            <>
+              <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
+              <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
+            </>
+          )}
           <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
           <TransitRideNote status={transit.status} plan={plan} onRetry={transit.retry} />
           <GoogleMapsButton links={googleMapsLinks(plan, byId)} />
@@ -359,6 +388,57 @@ export default function Plan() {
       <View style={{ height: 12 }} />
       <PrimaryButton title="Keep swiping" variant="outline" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/swipe'))} />
     </Screen>
+  );
+}
+
+/** Up to three photos of the day's stops; the city's own photo when the stops have none. */
+function stripPhotos(stops: ({ name: string; photoUrl?: string } | undefined)[], city: string): { uri: string; name: string }[] {
+  const own = stops.filter((a): a is { name: string; photoUrl: string } => !!a?.photoUrl).slice(0, 3).map((a) => ({ uri: a.photoUrl, name: a.name }));
+  if (own.length) return own;
+  const c = cityPhoto(city);
+  return c ? [{ uri: c.uri, name: city }] : [];
+}
+
+/** "Saturday", from YYYY-MM-DD. */
+function dayName(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+}
+
+/** "morning", "afternoon", "evening" or "day", from the start time. */
+function dayPart(start: string): string {
+  const h = Number(start.slice(0, 2));
+  return h < 11 ? 'morning' : h < 16 ? 'afternoon' : h < 21 ? 'evening' : 'night';
+}
+
+/** The top of the plan: the places you picked, side by side, with the day's title over them. */
+function PhotoStrip({ photos, kicker, title }: { photos: { uri: string; name: string }[]; kicker: string; title: string }) {
+  const insets = useInsets();
+  const h = 210 + insets.top;
+  return (
+    <View style={[styles.strip, { height: h }]}>
+      {photos.length ? (
+        <View style={styles.stripGrid}>
+          <Image source={{ uri: photos[0].uri }} style={styles.stripMain} resizeMode="cover" accessibilityLabel={photos[0].name} />
+          {photos.length > 1 ? (
+            <View style={styles.stripSide}>
+              {photos.slice(1).map((p) => (
+                <Image key={p.uri} source={{ uri: p.uri }} style={{ flex: 1 }} resizeMode="cover" accessibilityLabel={p.name} />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <LinearGradient colors={['#E9A23B', '#C8693A', '#8F3E2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      )}
+      <LinearGradient colors={['rgba(26,20,17,0.4)', 'rgba(26,20,17,0)', 'rgba(26,20,17,0)', 'rgba(26,20,17,0.75)']} locations={[0, 0.35, 0.5, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      <View style={styles.stripText}>
+        <Text style={styles.stripKicker}>{kicker}</Text>
+        <Text style={styles.stripTitle} accessibilityRole="header">
+          {title}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -704,8 +784,16 @@ function SmallButton({ title, onPress, a11y, icon }: { title: string; onPress: (
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.md, gap: space.sm },
-  stats: { flexDirection: 'row', marginTop: space.xs, gap: space.sm },
-  stat: { flex: 1, padding: space.md, backgroundColor: colors.surface, borderRadius: radius.md },
+  strip: { marginHorizontal: -space.lg, marginTop: -space.lg, overflow: 'hidden', backgroundColor: colors.night, justifyContent: 'flex-end' },
+  stripGrid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 3 },
+  stripMain: { flex: 2 },
+  stripSide: { flex: 1, gap: 3 },
+  stripText: { paddingHorizontal: space.lg, paddingBottom: 14 },
+  stripKicker: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
+  stripTitle: { color: '#fff', fontFamily: fonts.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.6, marginTop: 2 },
+  mapHead: { marginBottom: space.sm },
+  stats: { flexDirection: 'row', marginTop: space.md, gap: space.xl },
+  stat: {},
   statLabel: { fontSize: 11, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8 },
   statValue: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 4 },
   noteLine: { marginTop: 4, color: colors.muted, fontSize: 13 },
@@ -718,27 +806,27 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 13, marginTop: space.sm },
   timeline: { marginTop: 0 },
   stop: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 6 },
-  time: { width: 50, fontWeight: '700', color: colors.text, paddingTop: 6, fontVariant: ['tabular-nums'] },
+  time: { width: 54, fontFamily: fonts.display, fontSize: 18, color: colors.text, paddingTop: 4, fontVariant: ['tabular-nums'] },
   dotSmall: { width: 12, height: 12, borderRadius: 6, marginTop: 9, marginLeft: 10, marginRight: 20 },
-  stopCard: { flex: 1, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, ...shadow.card },
+  stopCard: { flex: 1, paddingVertical: space.xs },
   stopHead: { flexDirection: 'row', alignItems: 'flex-start' },
-  thumb: { width: 52, height: 52, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', marginRight: space.md, overflow: 'hidden' },
+  thumb: { width: 64, height: 64, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginRight: space.md, overflow: 'hidden' },
   stopBody: { flex: 1 },
-  stopName: { fontSize: 17, fontFamily: fonts.display, color: colors.text, paddingTop: 2 },
+  stopName: { fontSize: 19, lineHeight: 23, fontFamily: fonts.display, color: colors.text, paddingTop: 2 },
   stopMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
   editRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.sm },
   editTools: { marginTop: 0, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   orderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: colors.surface, borderRadius: radius.md, padding: 10 },
   orderText: { color: colors.text, fontSize: 13 },
   orderLink: { color: colors.primary, fontWeight: '700', fontSize: 13 },
-  current: { backgroundColor: colors.successBg, borderRadius: radius.lg, marginLeft: -6, paddingLeft: 6, paddingRight: 6 },
-  nowTag: { fontSize: 11, fontWeight: '800', color: colors.primary },
+  current: { backgroundColor: colors.selectedBg, borderRadius: radius.lg, marginLeft: -8, paddingLeft: 8, paddingRight: 8 },
+  nowTag: { fontSize: 11, fontFamily: fonts.bold, color: colors.primary, letterSpacing: 0.6 },
   gmRow: { marginTop: 8 },
   gmBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.mapsBlue, borderRadius: radius.md, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, marginBottom: 6, alignSelf: 'flex-start' },
   gmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  leg: { flexDirection: 'row', paddingLeft: 50 },
-  legLine: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: '#D3C6B6', marginLeft: 15, marginRight: 17, minHeight: 34 },
-  legLineRide: { width: 4, borderLeftWidth: 0, marginLeft: 14, marginRight: 16, backgroundColor: RIDE_COLOR },
+  leg: { flexDirection: 'row', paddingLeft: 54 },
+  legLine: { width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: colors.primary, opacity: 0.5, marginLeft: 31, marginRight: 17, minHeight: 34 },
+  legLineRide: { width: 4, borderLeftWidth: 0, marginLeft: 30, marginRight: 16, backgroundColor: RIDE_COLOR, opacity: 1 },
   legLineEstimate: { borderColor: colors.muted },
   rideHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 4 },
   rideTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },

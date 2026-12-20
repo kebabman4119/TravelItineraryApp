@@ -4,7 +4,6 @@ import { Text } from '../src/components/Text';
 
 import { useFonts } from 'expo-font';
 
-import { Wordmark } from '../src/components/Logo';
 import { colors, fonts } from '../src/components/theme';
 
 import { NewSearchButton } from '../src/components/NewSearchButton';
@@ -32,6 +31,8 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 const FONT_FILES = {
   [fonts.display]: require('@expo-google-fonts/fraunces/600SemiBold/Fraunces_600SemiBold.ttf'),
   [fonts.displayBold]: require('@expo-google-fonts/fraunces/700Bold/Fraunces_700Bold.ttf'),
+  [fonts.displayItalic]: require('@expo-google-fonts/fraunces/400Regular_Italic/Fraunces_400Regular_Italic.ttf'),
+  [fonts.hand]: require('@expo-google-fonts/caveat/700Bold/Caveat_700Bold.ttf'),
   [fonts.regular]: require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),
   [fonts.medium]: require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'),
   [fonts.semibold]: require('@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf'),
@@ -57,10 +58,11 @@ export default function RootLayout() {
           headerRight: () => <NewSearchButton />,
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Plan your free time', headerTitle: () => <Wordmark /> }} />
+        {/* Home and the plan open on a photo, with their own floating bar (FloatingBar) instead of a header. */}
+        <Stack.Screen name="index" options={{ title: 'Plan your free time', headerShown: false }} />
         <Stack.Screen name="taste" options={{ title: 'Interests' }} />
         <Stack.Screen name="swipe" options={{ title: 'Pick places' }} />
-        <Stack.Screen name="plan" options={{ title: 'Your day' }} />
+        <Stack.Screen name="plan" options={{ title: 'Your day', headerShown: false }} />
         <Stack.Screen name="google" options={{ title: 'Google Places photos' }} />
         <Stack.Screen name="budget" options={{ title: 'Budget and expenses' }} />
         <Stack.Screen name="reservations" options={{ title: 'Reservations' }} />
