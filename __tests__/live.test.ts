@@ -1,5 +1,5 @@
-import { countdownText, liveStatus } from '../src/core/live';
-import type { Itinerary, ItineraryStop, RouteLeg } from '../src/core/types';
+import { cityAt, countdownText, joinNames, LIVE_START_ID, liveDay, liveWindow, whenText } from '../src/core/live';
+import type { Attraction, Itinerary, ItineraryStop, RouteLeg } from '../src/core/types';
 
 const leg = (min = 10): RouteLeg => ({ fromId: 'a', toId: 'b', mode: 'walk', distanceMeters: 500, durationMinutes: min, provider: 'estimate' });
 const stop = (id: string, arrive: string, depart: string, extra: Partial<ItineraryStop> = {}): ItineraryStop => ({
@@ -22,82 +22,132 @@ function plan(extra: Partial<Itinerary> = {}): Itinerary {
   };
 }
 const at = (time: string, date = '2026-12-08') => ({ date, time });
+const m = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+const started = { [LIVE_START_ID]: '09:00' };
 
-describe('live status', () => {
-  it('waits for the trip day', () => {
-    const s = liveStatus(plan(), [], at('10:00', '2026-12-07'));
-    expect(s.phase).toBe('not-trip-day');
-    expect(s.message).toContain('2026-12-08');
+describe('live day', () => {
+  it('waits for the trip day and the start time', () => {
+    expect(liveDay(plan(), {}, at('10:00', '2026-12-07')).phase).toBe('not-trip-day');
+    const before = liveDay(plan(), {}, at('08:30'));
+    expect(before.phase).toBe('before-start');
+    expect(before.rest.map((r) => r.attractionId)).toEqual(['A', 'B', 'C']);
   });
 
-  it('counts down to the deadline and the leave-by time', () => {
-    const s = liveStatus(plan(), [], at('08:30'));
-    expect(s.phase).toBe('before-start');
-    expect(s.minutesToDeadline).toBe(330);
-    expect(s.minutesToEnd).toBe(270); // 13:00 = flight minus buffer
+  it('is on the way to the first stop, then at it', () => {
+    expect(liveDay(plan(), started, at('09:05'))).toMatchObject({ phase: 'heading', currentIndex: 0 });
+    const here = liveDay(plan(), started, at('09:45'));
+    expect(here).toMatchObject({ phase: 'here', behindMinutes: 0, severity: 'ok' });
+    expect(here.rest[0].depart).toBe(m('10:00'));
   });
 
-  it('is on schedule while within a stop’s planned time', () => {
-    const s = liveStatus(plan(), [], at('09:45'));
-    expect(s).toMatchObject({ phase: 'in-progress', currentIndex: 0, behindMinutes: 0, severity: 'ok' });
+  it('counts the journey from when you actually set off', () => {
+    const d = liveDay(plan(), { [LIVE_START_ID]: '09:20' }, at('09:25'));
+    expect(d.phase).toBe('heading');
+    expect(d.rest[0].arrive).toBe(m('09:30'));
   });
 
-  it('uses spare buffer quietly, then warns as the buffer is eaten', () => {
-    // Still at A 40 min after its leave time: day ends 12:50, inside 13:00.
-    expect(liveStatus(plan(), [], at('10:40'))).toMatchObject({ behindMinutes: 40, severity: 'ok', projectedEnd: 770 });
-    // 70 min behind: back at 13:20, past leave-by 13:00 but before the 14:00 flight.
-    const tight = liveStatus(plan(), [], at('11:10'));
+  it('moves the whole day earlier when you leave a place early', () => {
+    const d = liveDay(plan(), { ...started, A: '09:40' }, at('09:42'));
+    expect(d).toMatchObject({ phase: 'heading', currentIndex: 1 });
+    expect(d.rest.map((r) => [r.attractionId, r.arrive])).toEqual([['B', m('09:50')], ['C', m('10:50')]]);
+    expect(d.projectedEnd).toBe(m('11:50'));
+  });
+
+  it('pushes the rest back when you stay longer, and warns as the buffer is eaten', () => {
+    // Still at A at 10:40: B 10:50, C 11:50, back 12:50 (inside the 13:00 leave-by).
+    const ok = liveDay(plan(), started, at('10:40'));
+    expect(ok).toMatchObject({ behindMinutes: 40, overMinutes: 0, severity: 'ok', projectedEnd: m('12:50') });
+    expect(ok.rest[1]).toMatchObject({ arrive: m('10:50'), plannedArrive: m('10:10') });
+    const tight = liveDay(plan(), started, at('11:10'));
     expect(tight.severity).toBe('tight');
-    expect(tight.message).toContain('buffer');
     expect(tight.suggestSkip).toEqual(['C']);
   });
 
-  it('flags a missed deadline and suggests skipping later stops, latest first', () => {
-    const s = liveStatus(plan(), [], at('12:00'));
-    expect(s.severity).toBe('late');
-    expect(s.message).toContain('after your flight');
-    expect(s.suggestSkip).toEqual(['C', 'B']);
-  });
-
-  it('never suggests skipping a must-do', () => {
+  it('flags a missed deadline and suggests skipping later stops, latest first, never a must-do', () => {
+    const late = liveDay(plan(), started, at('12:00'));
+    expect(late.severity).toBe('late');
+    expect(late.suggestSkip).toEqual(['C', 'B']);
     const p = plan();
     p.stops[2].mustDo = true;
-    expect(liveStatus(p, [], at('11:10')).suggestSkip).toEqual(['B']);
-  });
-
-  it('lets planned waits absorb a delay', () => {
-    const p = plan();
-    p.stops[1].waitMinutes = 30;
-    expect(liveStatus(p, [], at('10:30')).projectedEnd).toBe(730); // 12:10, unchanged
+    expect(liveDay(p, started, at('11:10')).suggestSkip).toEqual(['B']);
   });
 
   it('lets the breathing room from the pace absorb a delay', () => {
     const p = plan();
-    p.stops[1].spareMinutes = 10;
-    p.stops[2].spareMinutes = 10;
-    expect(liveStatus(p, [], at('10:20')).projectedEnd).toBe(730); // 20 min late, 20 min spare later on
+    p.stops[1] = stop('B', '10:10', '11:10', { spareMinutes: 10 });
+    p.stops[2] = stop('C', '11:20', '12:20', { spareMinutes: 10 });
+    p.endsAt = '12:30';
+    // 20 min late leaving A: both breathers go, the day still ends at 12:30.
+    expect(liveDay(p, started, at('10:20')).projectedEnd).toBe(m('12:30'));
+  });
+
+  it('waits for a place that opens later instead of arriving early', () => {
+    const p = plan();
+    p.stops[1] = stop('B', '10:10', '11:30', { start: '10:40', waitMinutes: 30 });
+    const d = liveDay(p, { ...started, A: '09:30' }, at('09:31'));
+    expect(d.rest[0]).toMatchObject({ arrive: m('09:40'), start: m('10:40'), depart: m('11:30') });
+  });
+
+  it('flags a stop that will have closed by the time you get there', () => {
+    const b = { id: 'B', hours: { weekly: { tue: [{ open: '09:00', close: '11:00' }] } } } as unknown as Attraction;
+    const byId = new Map([['B', b]]);
+    // 2026-12-08 is a Tuesday. On time, B (10:10-11:00) is fine; 30 min late it would close mid-visit.
+    expect(liveDay(plan(), started, at('09:50'), byId).suggestSkip).toEqual([]);
+    const late = liveDay(plan(), started, at('10:30'), byId);
+    expect(late.severity).toBe('ok');
+    expect(late.rest[1].closedThen).toBe(true);
+    expect(late.suggestSkip).toEqual(['B']);
   });
 
   it('follows ticked-off stops to the return leg and the finish', () => {
-    expect(liveStatus(plan(), ['A'], at('10:30'))).toMatchObject({ currentIndex: 1, behindMinutes: 0 });
-    const back = liveStatus(plan(), ['A', 'B', 'C'], at('12:05'));
-    expect(back.phase).toBe('returning');
-    expect(back.message).toContain('Airport');
-    expect(liveStatus(plan(), ['A', 'B', 'C'], at('12:30')).phase).toBe('finished');
+    const all = { ...started, A: '10:00', B: '11:00', C: '12:00' };
+    const back = liveDay(plan(), all, at('12:05'));
+    expect(back).toMatchObject({ phase: 'returning', currentIndex: -1, projectedEnd: m('12:10') });
+    expect(liveDay(plan(), all, at('12:30')).phase).toBe('finished');
+    expect(liveDay(plan({ returnLeg: undefined }), all, at('12:05')).phase).toBe('finished');
   });
 
   it('uses the end time when there is no deadline', () => {
     const p = plan({ returnLeg: undefined, endsAt: '12:00' });
     p.settings = { ...p.settings, deadline: undefined, endTime: '12:30' };
-    const s = liveStatus(p, [], at('11:00'));
-    expect(s.minutesToDeadline).toBeUndefined();
-    expect(s.severity).toBe('tight');
-    expect(s.message).toContain('past 12:30');
+    expect(liveDay(p, started, at('11:00')).severity).toBe('tight');
+  });
+});
+
+describe('live helpers', () => {
+  it('starts a live day now, rounded up to 5 minutes, for the chosen hours', () => {
+    expect(liveWindow({ date: '2026-12-08', time: '10:42' })).toEqual({ date: '2026-12-08', startTime: '10:45', endTime: '14:45' });
+    expect(liveWindow({ date: '2026-12-08', time: '21:00' }, 6).endTime).toBe('23:45');
   });
 
-  it('formats countdowns', () => {
+  it('finds the city you are standing in', () => {
+    const lisbon = { id: 'lis', center: { lat: 38.72, lng: -9.14 }, bbox: [-9.23, 38.69, -9.09, 38.8] as [number, number, number, number] };
+    const porto = { id: 'opo', center: { lat: 41.15, lng: -8.61 }, bbox: [-8.69, 41.13, -8.55, 41.19] as [number, number, number, number] };
+    expect(cityAt([lisbon, porto], { lat: 38.71, lng: -9.13 })?.id).toBe('lis');
+    expect(cityAt([lisbon, porto], { lat: 38.68, lng: -9.3 })?.id).toBe('lis'); // just outside the box, near
+    expect(cityAt([lisbon, porto], { lat: 40.4, lng: -3.7 })).toBeUndefined(); // Madrid
+  });
+
+  it('formats countdowns and "when"', () => {
     expect(countdownText(125)).toBe('2 h 05 min');
-    expect(countdownText(9)).toBe('9 min');
     expect(countdownText(-5)).toBe('5 min ago');
+    expect(whenText(600, 600)).toBe('now');
+    expect(whenText(612, 600)).toBe('in 12 min');
+    expect(whenText(700, 600)).toBe('at 11:40');
+  });
+});
+
+describe('catching up', () => {
+  it('prefers one stop that frees enough time over several', () => {
+    const p = plan();
+    p.stops[1] = stop('B', '10:10', '12:00', { visitMinutes: 110 });
+    p.stops[2] = stop('C', '12:10', '12:40', { visitMinutes: 30 });
+    p.endsAt = '12:50';
+    // 50 min late leaving A: back 13:40, 40 min past 13:00. C saves 35, B saves 115: skip just B.
+    expect(liveDay(p, started, at('10:50')).suggestSkip).toEqual(['B']);
+  });
+  it('lists names naturally', () => {
+    expect(joinNames(['A', 'B', 'C'])).toBe('A, B and C');
+    expect(joinNames(['A', 'B'])).toBe('A and B');
   });
 });

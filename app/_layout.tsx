@@ -61,6 +61,8 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ title: 'Plan your free time', headerShown: false }} />
         <Stack.Screen name="taste" options={{ title: 'Interests' }} />
         <Stack.Screen name="swipe" options={{ title: 'Pick places' }} />
+        <Stack.Screen name="go" options={{ title: 'Live' }} />
+        <Stack.Screen name="now" options={{ title: 'Now' }} />
         <Stack.Screen name="plan" options={{ title: 'Your day', headerShown: false }} />
         <Stack.Screen name="google" options={{ title: 'Google Places photos' }} />
         <Stack.Screen name="budget" options={{ title: 'Budget and expenses' }} />
