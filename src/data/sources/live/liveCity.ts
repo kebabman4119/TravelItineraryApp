@@ -27,7 +27,7 @@ import {
 } from './overpass';
 import { wikiSummaries, type WikiSummary } from './wikipedia';
 import { fromWikidataDescription, hasRealDescription, isLikelyNotAPhoto, usefulWikidataDescription, withArea } from '../../../core/describe';
-import { applyCrime, hasPoliceData, loadCrime } from './crime';
+import { applyCrime, hasCrimeData, loadCityCrime, ratedByCrimeSource } from './crime';
 import { loadSafetyGuide } from './safetyGuide';
 import { applyGuide } from '../../../core/safetyGuide';
 import { PREBUILT } from '../../prebuilt';
@@ -61,6 +61,8 @@ export interface LiveCityBundle {
   pending?: ('presets' | 'food' | 'areas' | 'crime' | 'safety')[];
   /** ISO time the travel-guide safety check ran (see core/safetyGuide.ts). Missing on cities saved before it existed. */
   safetyCheckedAt?: string;
+  /** ISO time an official crime source was checked (see crime.ts). Missing on cities saved before their city's source was added. */
+  crimeCheckedAt?: string;
 }
 
 const KEY_INDEX = 'live:index';
@@ -161,7 +163,8 @@ export async function prepareLiveCity(city: CityResult, onProgress: Progress = (
   if (!saved && shipped) {
     // First time on this device: use the copy that came with the app, no servers needed.
     if (!force && Date.now() - Date.parse(shipped.fetchedAt) < PREBUILT_MAX_AGE_DAYS * 86_400_000) {
-      const add = needsSafety(shipped);
+      const crime = needsCrime(shipped, city);
+      const add = needsSafety(shipped) || crime;
       await remember(shipped, city);
       if (add) startEnrichment(city);
       return shipped;
@@ -169,7 +172,7 @@ export async function prepareLiveCity(city: CityResult, onProgress: Progress = (
     saved = shipped;
   }
   if (saved && !force && isFresh(saved.fetchedAt)) {
-    if (needsSafety(saved)) await remember(saved, city);
+    await queueMissingParts(saved, city);
     if (saved.pending?.length) startEnrichment(city);
     return saved;
   }
@@ -193,6 +196,26 @@ export async function prepareLiveCity(city: CityResult, onProgress: Progress = (
 export function needsSafety(bundle: LiveCityBundle): boolean {
   if (bundle.safetyCheckedAt || bundle.pending?.includes('safety') || !bundle.neighborhoods.features.length) return false;
   bundle.pending = [...(bundle.pending ?? []), 'safety'];
+  return true;
+}
+
+/** Queues (and saves) the background parts a saved city is missing, e.g. one saved before the safety check existed. */
+export async function queueMissingParts(bundle: LiveCityBundle, city: CityResult): Promise<void> {
+  const crime = needsCrime(bundle, city);
+  if (needsSafety(bundle) || crime) await remember(bundle, city);
+}
+
+/**
+ * Cities saved (or shipped) before their official crime source was added get it
+ * queued, followed by the travel-guide check again so its warnings sit on top of
+ * the new numbers. Mutates the bundle; true if it changed.
+ */
+export function needsCrime(bundle: LiveCityBundle, city: Pick<CityResult, 'country' | 'center'>): boolean {
+  const areas = bundle.neighborhoods.features;
+  if (bundle.crimeCheckedAt || bundle.pending?.includes('crime') || !areas.length || !hasCrimeData(city) || areas.some(ratedByCrimeSource)) return false;
+  const rest = (bundle.pending ?? []).filter((p) => p !== 'safety');
+  bundle.pending = [...rest, 'crime', 'safety'];
+  delete bundle.safetyCheckedAt;
   return true;
 }
 
@@ -254,7 +277,7 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
   const wdText = new Map<string, string>();
   const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs, wdText), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
   const pending: NonNullable<LiveCityBundle['pending']> = ['food', 'areas'];
-  if (hasPoliceData(city.country)) pending.push('crime');
+  if (hasCrimeData(city)) pending.push('crime');
   pending.push('safety');
   if (!presets) {
     // Slow server: don't make the user wait for airports and stations. They arrive with the background part.
@@ -432,18 +455,20 @@ async function enrich(rawCity: CityResult): Promise<void> {
   }
 
   // Relative street-crime caution, only where an official open source exists (see crime.ts).
-  const crimeWanted = hasPoliceData(city.country) && !todo.has('areas') && areas.length > 0 && !areas.some((f) => f.properties.statusSources.some((src) => src.publisher.startsWith('data.police.uk')));
+  let crimeCheckedAt = saved.crimeCheckedAt;
+  const crimeWanted = hasCrimeData(city) && todo.has('crime') && !todo.has('areas') && areas.length > 0 && !areas.some(ratedByCrimeSource);
   if (crimeWanted) {
     try {
-      const result = await loadCrime(areas);
+      const result = await loadCityCrime(city, areas);
       if (result) applyCrime(areas, result, city.name);
       else notes.push('Crime data: too little data to compare areas, so they stay "Caution unknown".');
+      crimeCheckedAt = new Date().toISOString();
       todo.delete('crime');
     } catch (e) {
       notes.push(`Crime data couldn't load: ${(e as Error).message}`);
       todo.add('crime');
     }
-  } else if (todo.has('crime') && (!hasPoliceData(city.country) || (!todo.has('areas') && areas.length === 0))) todo.delete('crime');
+  } else if (todo.has('crime') && (!hasCrimeData(city) || (!todo.has('areas') && (areas.length === 0 || areas.some(ratedByCrimeSource))))) todo.delete('crime');
 
   // Travel-guide caution for areas no crime source rated (see core/safetyGuide.ts). Runs after crime, which rewrites areas it rates.
   let safetyCheckedAt = saved.safetyCheckedAt;
@@ -474,6 +499,7 @@ async function enrich(rawCity: CityResult): Promise<void> {
     notes: [...(saved.notes ?? []).filter((n) => !/^(Airports|Restaurants|Neighborhoods|No usable|Neighborhood outlines|Crime data|Safety)/.test(n)), ...notes],
     pending: [...todo],
     ...(safetyCheckedAt ? { safetyCheckedAt } : {}),
+    ...(crimeCheckedAt ? { crimeCheckedAt } : {}),
   };
   await remember(bundle, city);
 }

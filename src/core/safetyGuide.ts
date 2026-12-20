@@ -26,7 +26,13 @@ export interface GuidePage {
 export interface SafetyGuide {
   /** The city's own page (first) and any district pages that have a "Stay safe" section. */
   pages: GuidePage[];
+  /** Title of the city's own page, when known (district pages don't all use "City/District" titles). */
+  main?: string;
 }
+
+/** Pure: the city's own page in the guide, if it has a "Stay safe" section. */
+export const mainPage = (guide: SafetyGuide): GuidePage | undefined =>
+  guide.main ? guide.pages.find((p) => p.title === guide.main) : guide.pages[0] && !guide.pages[0].title.includes('/') ? guide.pages[0] : undefined;
 
 export const GUIDE_PUBLISHER = 'Wikivoyage (travel guide written by travelers, CC BY-SA)';
 export const GUIDE_NOTE = 'Travelers wrote this guide; it is not official data. Conditions change: use your own judgment.';
@@ -154,8 +160,8 @@ export function findingFor(guide: SafetyGuide, areaName: string): AreaFinding | 
 
 /** Pure: the guide's opening line about the city as a whole, for areas it doesn't name. */
 export function cityLine(guide: SafetyGuide, max = 180): string | undefined {
-  const main = guide.pages[0];
-  const all = main && !main.title.includes('/') ? sentences(main.text) : [];
+  const main = mainPage(guide);
+  const all = main ? sentences(main.text) : [];
   const first = all.find((x) => SAFE.test(x) || WARN.test(x)) ?? all[0];
   if (!first) return undefined;
   return first.length <= max ? first : `${first.slice(0, max - 1).replace(/\s+\S*$/, '')}…`;
@@ -198,7 +204,7 @@ export function applyGuide(areas: NeighborhoodFeature[], guide: SafetyGuide | un
     }
     if (p.cautionLevel !== 'unknown') continue; // another source already rated it
     if (guide) {
-      const page = guide.pages[0].title;
+      const page = guide.main ?? guide.pages[0].title;
       p.cautionReason = `No warnings name this area in the ${cityName} travel guide.${line ? ` City-wide: "${line}"` : ''}`;
       p.statusNote = `Checked Wikivoyage's ${page} "Stay safe" section: it doesn't mention ${p.name}. Not being mentioned doesn't mean risk-free. ${GUIDE_NOTE}`;
       p.statusSources = [
