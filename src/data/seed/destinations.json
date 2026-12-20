@@ -24,6 +24,43 @@
       "sampleData": true,
       "presetPoints": [
         {
+          "id": "lisbon:rossio",
+          "name": "Rossio Square (center)",
+          "kind": "city-center",
+          "location": {
+            "lat": 38.7138,
+            "lng": -9.1394
+          }
+        },
+        {
+          "id": "lisbon:santa-apolonia",
+          "name": "Santa Apolónia station",
+          "kind": "train-station",
+          "location": {
+            "lat": 38.714,
+            "lng": -9.1225
+          }
+        },
+        {
+          "id": "lisbon:oriente",
+          "name": "Oriente station",
+          "kind": "train-station",
+          "location": {
+            "lat": 38.7678,
+            "lng": -9.099
+          },
+          "transferMinutesFromCenter": 20
+        },
+        {
+          "id": "lisbon:cais-do-sodre",
+          "name": "Cais do Sodré station",
+          "kind": "train-station",
+          "location": {
+            "lat": 38.7058,
+            "lng": -9.1453
+          }
+        },
+        {
           "id": "lisbon:airport",
           "name": "Lisbon Airport (LIS)",
           "kind": "airport",
@@ -40,43 +77,6 @@
           "location": {
             "lat": 38.7123,
             "lng": -9.1225
-          }
-        },
-        {
-          "id": "lisbon:santa-apolonia",
-          "name": "Santa Apolónia station",
-          "kind": "train-station",
-          "location": {
-            "lat": 38.714,
-            "lng": -9.1225
-          }
-        },
-        {
-          "id": "lisbon:cais-do-sodre",
-          "name": "Cais do Sodré station",
-          "kind": "train-station",
-          "location": {
-            "lat": 38.7058,
-            "lng": -9.1453
-          }
-        },
-        {
-          "id": "lisbon:oriente",
-          "name": "Oriente station",
-          "kind": "train-station",
-          "location": {
-            "lat": 38.7678,
-            "lng": -9.099
-          },
-          "transferMinutesFromCenter": 20
-        },
-        {
-          "id": "lisbon:rossio",
-          "name": "Rossio Square (center)",
-          "kind": "city-center",
-          "location": {
-            "lat": 38.7138,
-            "lng": -9.1394
           }
         }
       ]
@@ -102,6 +102,15 @@
       "summary": "Small, flat island town at the end of the Florida Keys: beaches, conch houses, sunsets and a busy cruise port.",
       "sampleData": true,
       "presetPoints": [
+        {
+          "id": "key-west:duval-caroline",
+          "name": "Duval St & Caroline St (center)",
+          "kind": "city-center",
+          "location": {
+            "lat": 24.5594,
+            "lng": -81.804
+          }
+        },
         {
           "id": "key-west:airport",
           "name": "Key West International Airport (EYW)",
@@ -137,15 +146,6 @@
           "location": {
             "lat": 24.5627,
             "lng": -81.803
-          }
-        },
-        {
-          "id": "key-west:duval-caroline",
-          "name": "Duval St & Caroline St (center)",
-          "kind": "city-center",
-          "location": {
-            "lat": 24.5594,
-            "lng": -81.804
           }
         }
       ]
