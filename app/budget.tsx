@@ -9,7 +9,7 @@ import { Text } from '../src/components/Text';
 
 import { colors, fonts, space } from '../src/components/theme';
 import { Button, Centered, CommitField, IconButton, Notice, Screen, SectionTitle, TextField, Toast } from '../src/components/ui';
-import { budgetStatus, formatMoney, parseAmount } from '../src/core/tripExtras';
+import { budgetStatus, formatMoney, parseAmount, type Expense } from '../src/core/tripExtras';
 import { useExtras } from '../src/state/ExtrasContext';
 import { useTrip } from '../src/state/TripContext';
 
@@ -21,6 +21,7 @@ export default function Budget() {
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string>();
   const [toast, setToast] = useState<string>();
+  const [editingId, setEditingId] = useState<string>();
   const dismissToast = useCallback(() => setToast(undefined), []);
 
   const totalCents = useMemo(() => extras.expenses.reduce((n, e) => n + e.amountCents, 0), [extras.expenses]);
@@ -106,15 +107,30 @@ export default function Budget() {
 
       <SectionTitle>Expenses ({extras.expenses.length})</SectionTitle>
       {extras.expenses.length === 0 ? <Text style={styles.empty}>Nothing yet. Add what you spend and it shows up here.</Text> : null}
-      {extras.expenses.map((e) => (
-        <View key={e.id} style={styles.exp}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.expTitle}>{e.title}</Text>
+      {extras.expenses.map((e) =>
+        editingId === e.id ? (
+          <ExpenseEditor
+            key={e.id}
+            expense={e}
+            currency={extras.currency}
+            onSave={(patch) => {
+              x.updateExpense(e.id, patch);
+              setEditingId(undefined);
+              setToast(`Saved ${money(patch.amountCents)}${patch.title !== 'Expense' ? ` for ${patch.title}` : ''}.`);
+            }}
+            onCancel={() => setEditingId(undefined)}
+          />
+        ) : (
+          <View key={e.id} style={styles.exp}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.expTitle}>{e.title}</Text>
+            </View>
+            <Text style={styles.expAmt}>{money(e.amountCents)}</Text>
+            <IconButton label={`Edit expense ${e.title}`} icon="pencil" onPress={() => setEditingId(e.id)} />
+            <IconButton label={`Delete expense ${e.title}`} icon="x" onPress={() => x.removeExpense(e.id)} />
           </View>
-          <Text style={styles.expAmt}>{money(e.amountCents)}</Text>
-          <IconButton label={`Delete expense ${e.title}`} icon="x" onPress={() => x.removeExpense(e.id)} />
-        </View>
-      ))}
+        ),
+      )}
 
       <SectionTitle style={{ marginTop: space.xxl }}>Budget</SectionTitle>
       <View style={styles.row}>
@@ -151,7 +167,63 @@ export default function Budget() {
   );
 }
 
+/** Edits one expense in place: its amount and what it was for. */
+function ExpenseEditor({
+  expense,
+  currency,
+  onSave,
+  onCancel,
+}: {
+  expense: Expense;
+  currency: string;
+  onSave: (patch: { title: string; amountCents: number }) => void;
+  onCancel: () => void;
+}) {
+  const [amount, setAmount] = useState((expense.amountCents / 100).toFixed(2));
+  const [title, setTitle] = useState(expense.title === 'Expense' ? '' : expense.title);
+  const [error, setError] = useState<string>();
+  const save = () => {
+    const cents = parseAmount(amount);
+    if (!cents) return setError('Enter an amount greater than zero, like 12.50.');
+    onSave({ title: title.trim() || 'Expense', amountCents: cents });
+  };
+  return (
+    <View style={styles.editor} accessibilityLabel={`Editing expense ${expense.title}`}>
+      <View style={[styles.row, { alignItems: 'flex-start' }]}>
+        <TextField
+          label={`Amount (${currency || 'any currency'})`}
+          containerStyle={{ width: 140 }}
+          value={amount}
+          onChangeText={setAmount}
+          keyboardType="decimal-pad"
+          accessibilityLabel="Edit amount"
+          onSubmitEditing={save}
+          autoFocus
+        />
+        <TextField
+          label="What for? (optional)"
+          containerStyle={{ flex: 1, marginLeft: space.sm }}
+          value={title}
+          onChangeText={setTitle}
+          accessibilityLabel="Edit what the expense was for"
+          onSubmitEditing={save}
+        />
+      </View>
+      {error ? (
+        <Notice tone="danger" alert>
+          {error}
+        </Notice>
+      ) : null}
+      <View style={[styles.row, { marginTop: space.md }]}>
+        <Button title="Save changes" onPress={save} disabled={!amount.trim()} style={{ flex: 1 }} />
+        <Button title="Cancel" variant="outline" onPress={onCancel} style={{ flex: 1, marginLeft: space.sm }} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  editor: { paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   kicker: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.6 },
   title: { fontSize: 34, fontFamily: fonts.display, color: colors.text, marginTop: 2 },
   empty: { color: colors.muted, fontSize: 15 },
