@@ -7,6 +7,10 @@ import type { ComponentType } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { View } from 'react-native';
 import type { TransitVehicle } from '../core/types';
+import ListOrdered from 'lucide-react-native/icons/list-ordered';
+import Bookmark from 'lucide-react-native/icons/bookmark';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
 import Utensils from 'lucide-react-native/icons/utensils';
 import Landmark from 'lucide-react-native/icons/landmark';
 import Umbrella from 'lucide-react-native/icons/umbrella';
@@ -157,6 +161,10 @@ const ICONS = {
   'radio': Radio,
   'skip-forward': SkipForward,
   'calendar-clock': CalendarClock,
+  'list-ordered': ListOrdered,
+  'bookmark': Bookmark,
+  'chevron-left': ChevronLeft,
+  'calendar-days': CalendarDays,
 } satisfies Record<string, ComponentType<LucideProps>>;
 
 export type IconName = keyof typeof ICONS;

@@ -23,6 +23,7 @@ import { loadSavedStreetRoutes, saveStreetRoutes } from '../services/streetRoute
 import type { StreetLeg } from '../core/streetRoutes';
 import { loadSavedTransitRides, saveTransitRides } from '../services/transitRides';
 import { loadJson, saveJson, StorageKeys, tripKey } from '../services/storage';
+import { sameSavedDay, upsertSavedDay, type SavedDay } from '../core/savedDays';
 import { fetchRainForecast, type RainForecast } from '../services/weather';
 import { properNames, properPointName } from '../core/properName';
 
@@ -86,6 +87,11 @@ interface TripState {
   saveFailed: boolean;
   /** True if destination data came from the device cache because loading failed. */
   usingCachedData: boolean;
+  /** Every planned day kept on this device, newest change first (live days aren't kept). */
+  savedDays: SavedDay[];
+  /** Make a saved day the current one again, with its likes and edits. */
+  openSavedDay: (key: string) => Promise<void>;
+  deleteSavedDay: (key: string) => void;
   /** A searched city is still loading restaurants and neighborhoods in the background. */
   cityEnriching: boolean;
 }
@@ -146,6 +152,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [saveFailed, setSaveFailed] = useState(false);
   const [usingCachedData, setUsingCachedData] = useState(false);
   const [cityEnriching, setCityEnriching] = useState(false);
+  const [savedDays, setSavedDays] = useState<SavedDay[]>([]);
   const loadSeq = useRef(0);
   // The plan edits as of the last render, and the one before the latest edit, for Undo.
   const editsNow = useRef<{ pinnedIds: string[]; removedIds: string[]; manualOrder?: string[] }>({ pinnedIds: [], removedIds: [] });
@@ -246,6 +253,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
   // Restore the last trip on launch.
   useEffect(() => {
     (async () => {
+      setSavedDays((await loadJson<SavedDay[]>(StorageKeys.savedDays)) ?? []);
       const s = await loadJson<TripSettings>(StorageKeys.trip);
       const p = await loadJson<PreferenceProfile>(StorageKeys.profile);
       if (s) {
@@ -378,6 +386,50 @@ export function TripProvider({ children }: { children: ReactNode }) {
     };
   }, [plan]);
 
+  // Keep every planned day in Saved days, updated as you edit it.
+  useEffect(() => {
+    if (!ready || !settings || !data || !plan || settings.mode === 'live' || !plan.stops.length) return;
+    const first = plan.stops.map((st) => byId.get(st.attractionId)).find((a) => a?.photoUrl);
+    const day: SavedDay = {
+      key: tripKey(settings),
+      settings,
+      swipes: profile.swipes,
+      pinnedIds,
+      removedIds,
+      manualOrder,
+      cityName: data.destination.name,
+      stopCount: plan.stops.length,
+      endsAt: plan.endsAt,
+      photoUrl: first?.photoUrl,
+      savedAt: new Date().toISOString(),
+    };
+    setSavedDays((list) => {
+      if (sameSavedDay(list.find((d) => d.key === day.key), day)) return list;
+      const next = upsertSavedDay(list, day);
+      saveJson(StorageKeys.savedDays, next);
+      return next;
+    });
+  }, [ready, settings, data, plan, byId, profile.swipes, pinnedIds, removedIds, manualOrder]);
+
+  const openSavedDay = useCallback(
+    async (key: string) => {
+      const day = savedDays.find((d) => d.key === key);
+      if (!day) return;
+      await load(day.settings, day.swipes);
+      setPinnedIds(day.pinnedIds);
+      setRemovedIds(day.removedIds);
+      setManualOrder(day.manualOrder);
+    },
+    [savedDays, load],
+  );
+  const deleteSavedDay = useCallback((key: string) => {
+    setSavedDays((list) => {
+      const next = list.filter((d) => d.key !== key);
+      saveJson(StorageKeys.savedDays, next);
+      return next;
+    });
+  }, []);
+
   const swapIn = useCallback((id: string) => {
     rememberEdits();
     setRemovedIds((r) => r.filter((x) => x !== id));
@@ -494,7 +546,10 @@ export function TripProvider({ children }: { children: ReactNode }) {
     saveFailed,
     usingCachedData,
     cityEnriching,
-  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, swapOptions, resetOrder, undoEdit, streetLegs, addStreetLegs, transitRides, addTransitRides, doneIds, doneAt, markDone, undoDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching]);
+    savedDays,
+    openSavedDay,
+    deleteSavedDay,
+  }), [ready, settings, data, profile, rain, deck, byId, neighborhoodOf, startTrip, setInterests, swipe, undo, sunsetMinutes, plan, pinnedIds, removedIds, swapIn, removeStop, restoreStop, manualOrder, moveStop, swapStop, swapOptions, resetOrder, undoEdit, streetLegs, addStreetLegs, transitRides, addTransitRides, doneIds, doneAt, markDone, undoDone, skipStops, savedAt, saveFailed, usingCachedData, cityEnriching, savedDays, openSavedDay, deleteSavedDay]);
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }
 

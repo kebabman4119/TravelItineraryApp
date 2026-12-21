@@ -16,6 +16,8 @@ export const StorageKeys = {
   streetRoutes: 'street-routes',
   /** Transit rides already looked up (see services/transitRides.ts). */
   transitRides: 'transit-rides',
+  /** Every planned day, for the Saved days tab (see core/savedDays.ts). */
+  savedDays: 'saved-days',
   /** Stops ticked off in live mode. */
   progress: 'progress',
   /** Notes, expenses, people and reservations for one trip day (destination + date). */

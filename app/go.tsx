@@ -139,14 +139,17 @@ export default function GoLive() {
         ) : undefined
       }
     >
-      <View style={styles.badge}>
-        <Icon name="radio" size={14} color="#fff" />
-        <Text style={styles.badgeText}>Live</Text>
+      {/* Live has its own dark look, so it never blends into planning ahead. */}
+      <View style={styles.band}>
+        <View style={styles.badge}>
+          <View style={styles.badgeDot} />
+          <Text style={styles.badgeText}>Live mode</Text>
+        </View>
+        <Text style={styles.headline} accessibilityRole="header">
+          Out right now? <Text style={styles.accent}>Start from here.</Text>
+        </Text>
+        <Text style={styles.sub}>No planning ahead: the day starts where you're standing, right now, and the app walks you through it one stop at a time.</Text>
       </View>
-      <Text style={styles.headline} accessibilityRole="header">
-        Out right now? <Text style={styles.accent}>Start from here.</Text>
-      </Text>
-      <Text style={styles.sub}>No planning ahead: the day starts where you're standing, right now, and the app walks you through it one stop at a time.</Text>
 
       {ongoing && trip.data ? (
         <ResumeCard title={`Continue live in ${trip.data.destination.name}`} sub={`Started ${ongoing.startTime} · until ${ongoing.endTime}`} onPress={() => router.push('/now')} />
@@ -249,11 +252,13 @@ function ResumeCard({ title, sub, onPress }: { title: string; sub: string; onPre
 }
 
 const styles = StyleSheet.create({
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: colors.night, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5, marginTop: space.sm },
-  badgeText: { color: '#fff', fontWeight: '700', fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
-  headline: { fontFamily: fonts.display, fontSize: 34, lineHeight: 39, letterSpacing: -0.8, color: colors.text, marginTop: space.md },
-  accent: { fontFamily: fonts.displayItalic, color: colors.primary },
-  sub: { color: colors.muted, fontSize: 15, lineHeight: 21, marginTop: space.sm, marginBottom: space.lg },
+  band: { backgroundColor: colors.night, marginHorizontal: -space.lg, marginTop: -space.lg, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl, marginBottom: space.lg },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  badgeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.glow },
+  badgeText: { color: colors.glow, fontWeight: '700', fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
+  headline: { fontFamily: fonts.display, fontSize: 34, lineHeight: 39, letterSpacing: -0.8, color: '#fff', marginTop: space.md },
+  accent: { fontFamily: fonts.displayItalic, color: colors.sun },
+  sub: { color: 'rgba(255,255,255,0.78)', fontSize: 15, lineHeight: 21, marginTop: space.sm },
   gpsRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surface, marginBottom: space.md },
   gpsText: { color: colors.text, fontSize: 15 },
   cityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm },

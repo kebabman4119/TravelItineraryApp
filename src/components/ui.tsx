@@ -308,6 +308,7 @@ export function Screen({
   footer,
   contentStyle,
   scrollToTopKey,
+  stickyHeaderIndices,
 }: {
   children: ReactNode;
   overlay?: ReactNode;
@@ -315,6 +316,8 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
   /** When this changes, the page scrolls back to the top. */
   scrollToTopKey?: string;
+  /** Children (by index) that stick to the top while scrolling, like the plan's tabs. */
+  stickyHeaderIndices?: number[];
 }) {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
@@ -329,6 +332,7 @@ export function Screen({
         style={{ flex: 1 }}
         contentContainerStyle={[styles.screenContent, footer ? { paddingBottom: space.xl } : null, contentStyle]}
         keyboardShouldPersistTaps="handled"
+        stickyHeaderIndices={stickyHeaderIndices}
       >
         {children}
       </ScrollView>

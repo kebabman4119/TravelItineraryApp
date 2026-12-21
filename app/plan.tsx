@@ -5,9 +5,9 @@
  * off stops, running late) is its own screen, app/now.tsx.
  */
 import { useNetInfo } from '@react-native-community/netinfo';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from '../src/components/Text';
 
 import { CautionBadge, cautionStyle, CONDITIONS_DISCLAIMER, UNKNOWN_DISCLAIMER } from '../src/components/CautionBadge';
@@ -15,9 +15,12 @@ import { AdvisoryNote } from '../src/components/AdvisoryNote';
 import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { RouteMap } from '../src/components/RouteMap';
+import { BudgetPanel } from '../src/components/BudgetPanel';
+import { ReservationsPanel } from '../src/components/ReservationsPanel';
+import { isPlanTab, PlanTabs, type PlanTab } from '../src/components/PlanTabs';
 import { FloatingBar } from '../src/components/Hero';
 import { dayName, dayPart, PhotoStrip, stripPhotos } from '../src/components/PhotoStrip';
-import { Icon, VEHICLE_ICON, type IconName } from '../src/components/Icon';
+import { Icon, type IconName } from '../src/components/Icon';
 import { PlaceArt } from '../src/components/PlaceArt';
 import { CATEGORY_STYLE, colors, fonts, radius, space } from '../src/components/theme';
 import { Centered, ChipButton, Notice, Screen, SectionTitle, Toast, focusRing, type Tone } from '../src/components/ui';
@@ -32,7 +35,7 @@ import { Leg } from '../src/components/LegView';
 import { StopNotes } from '../src/components/StopNotes';
 import { StopPostcard } from '../src/components/StopPostcard';
 import { estimateDayCost, formatEstimate, planBudgetStatus } from '../src/core/dayCost';
-import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
+import { buildTimeline, noteIsEmpty } from '../src/core/tripExtras';
 import { config } from '../src/services/config';
 import { shareDayLink, shareTrip } from '../src/services/shareTrip';
 import { useExtras } from '../src/state/ExtrasContext';
@@ -79,7 +82,13 @@ export default function Plan() {
   // The stop whose "swap for…" choices are showing, and the "didn't fit" place whose "swap in for…" choices are.
   const [swapFor, setSwapFor] = useState<string>();
   const [swapInFor, setSwapInFor] = useState<string>();
-  const [moreOpen, setMoreOpen] = useState(false);
+  const params = useLocalSearchParams<{ tab?: string }>();
+  // The open tab lives in the address (/plan?tab=map), so Back and shared links keep it.
+  const tab: PlanTab = isPlanTab(params.tab) ? params.tab : 'schedule';
+  const setTab = (next: PlanTab) => router.setParams({ tab: next });
+  const { height: windowHeight } = useWindowDimensions();
+  // The Map tab gives the map most of the screen, under the photo and the tabs.
+  const mapHeight = Math.max(360, windowHeight - 330);
 
   if (!trip.ready || (settings && !data)) {
     return (
@@ -109,13 +118,14 @@ export default function Plan() {
       const first = plan.stops.findIndex((st) => toMinutes(st.arrive) > r.at);
       return (first === -1 ? plan.stops.length : first) === idx;
     });
-  const spent = ex.extras.expenses.reduce((n, e) => n + e.amountCents, 0);
   const money = (c: number) => formatEstimate(c, ex.extras.currency);
   const cost = estimateDayCost(plan, byId, ex.extras.currency);
   const costStatus = planBudgetStatus(cost, ex.extras.budgetCents);
 
   return (
     <Screen
+      stickyHeaderIndices={[1]}
+      scrollToTopKey={tab}
       overlay={
         <>
           <FloatingBar back />
@@ -128,6 +138,30 @@ export default function Plan() {
         kicker={`${dayName(settings.date)} · ${settings.startTime}–${plan.endsAt} · ${plan.stops.length} stop${plan.stops.length === 1 ? '' : 's'}`}
         title={`Your ${dayPart(settings.startTime)} in ${data.destination.name}`}
       />
+      <PlanTabs value={tab} onChange={setTab} />
+      {tab === 'map' ? (
+        <View>
+      {plan.stops.length ? (
+          <View>
+            <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={mapHeight} />
+            <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
+            <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
+            <TransitRideNote status={transit.status} plan={plan} onRetry={transit.retry} />
+            <GoogleMapsButton links={googleMapsLinks(plan, byId)} />
+            <Text style={styles.small}>
+              Google Maps gives turn-by-turn directions but doesn't know about flagged areas, so its route may differ from ours.
+            </Text>
+          </View>
+        ) : null}
+        </View>
+      ) : tab === 'budget' ? (
+        <View>
+          <BudgetPanel onToast={(t) => setToast(t, false)} />
+          <SectionTitle>Bookings</SectionTitle>
+          <ReservationsPanel onToast={(t) => setToast(t, false)} />
+        </View>
+      ) : (
+        <View>
       {deadline ? (
         <Text style={styles.sub}>
           Back at {deadline.returnPointName} by {fromMinutes(toMinutes(deadline.at) - deadline.bufferMinutes)} ({deadline.bufferMinutes} min before your {deadline.kind}).
@@ -169,27 +203,15 @@ export default function Plan() {
           }}
         />
         <SmallButton
-          icon={moreOpen ? 'chevron-up' : 'chevron-down'}
-          title="More"
-          a11y={moreOpen ? 'Hide more options' : 'More: budget, reservations and saving a page'}
-          onPress={() => setMoreOpen((v) => !v)}
+          icon={Platform.OS === 'web' ? 'download' : 'share'}
+          title={Platform.OS === 'web' ? 'Save as page' : 'Share as text'}
+          a11y={Platform.OS === 'web' ? 'Save a page that opens offline in any browser' : 'Share the day as text'}
+          onPress={async () => {
+            const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras });
+            setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason, false);
+          }}
         />
       </View>
-      {moreOpen ? (
-        <View style={styles.actions}>
-          <SmallButton icon="wallet" title={`Budget${spent ? ` · ${formatMoney(spent, ex.extras.currency)}` : ''}`} onPress={() => router.push('/budget')} />
-          <SmallButton icon="ticket" title={`Reservations${ex.extras.reservations.length ? ` (${ex.extras.reservations.length})` : ''}`} onPress={() => router.push('/reservations')} />
-          <SmallButton
-            icon={Platform.OS === 'web' ? 'download' : 'share'}
-            title={Platform.OS === 'web' ? 'Save as page' : 'Share as text'}
-            a11y={Platform.OS === 'web' ? 'Save a page that opens offline in any browser' : 'Share the day as text'}
-            onPress={async () => {
-              const r = await shareTrip({ plan, byId, cityName: data.destination.name, extras: ex.extras });
-              setToast(r.ok ? (r.how === 'file' ? 'Saved a page you can send to anyone. It opens in any browser, even offline.' : 'Shared.') : r.reason, false);
-            }}
-          />
-        </View>
-      ) : null}
       {trip.manualOrder ? (
         <View style={styles.orderBar}>
           <Text style={styles.orderText}>Using your order.</Text>
@@ -218,21 +240,6 @@ export default function Plan() {
         </Notice>
       ))}
 
-      {plan.stops.length ? (
-        <View>
-          <SectionTitle>Map</SectionTitle>
-          <RouteMap data={mapData} source={{ styleUrl: config.mapStyleUrl, tileUrl: config.mapTileUrl }} height={380} />
-          <Text style={styles.small}>Tap a number for a stop, or a shaded area for its neighborhood. Move the map with two fingers.</Text>
-          <StreetRouteNote status={street.status} streets={streetWalkCount(plan)} onRetry={street.retry} />
-          <TransitRideNote status={transit.status} plan={plan} onRetry={transit.retry} />
-          <GoogleMapsButton links={googleMapsLinks(plan, byId)} />
-          <Text style={styles.small}>
-            Google Maps gives turn-by-turn directions but doesn't know about flagged areas, so its route may differ from ours.
-          </Text>
-        </View>
-      ) : null}
-
-      <SectionTitle>Schedule</SectionTitle>
       <View style={styles.timeline}>
         <Row time={settings.startTime} title={`Start at ${settings.startPointName}`} dot={colors.text} />
         {plan.stops.map((st, idx) => {
@@ -501,6 +508,8 @@ export default function Plan() {
       <AdvisoryNote country={data.destination.country} />
       <View style={{ height: 12 }} />
       <PrimaryButton title="Keep swiping" variant="outline" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/swipe'))} />
+        </View>
+      )}
     </Screen>
   );
 }

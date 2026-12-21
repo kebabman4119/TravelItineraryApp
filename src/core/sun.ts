@@ -10,6 +10,15 @@ const deg = (r: number) => (r * 180) / Math.PI;
 
 /** Sunset as a UTC instant, or undefined during polar day or night. */
 export function sunsetUtc(date: string, lat: number, lng: number): Date | undefined {
+  return sunEventUtc(date, lat, lng, 'set');
+}
+
+/** Sunrise as a UTC instant, or undefined during polar day or night. */
+export function sunriseUtc(date: string, lat: number, lng: number): Date | undefined {
+  return sunEventUtc(date, lat, lng, 'rise');
+}
+
+function sunEventUtc(date: string, lat: number, lng: number, event: 'rise' | 'set'): Date | undefined {
   const [y, m, d] = date.split('-').map(Number);
   const start = Date.UTC(y, 0, 1);
   const doy = Math.floor((Date.UTC(y, m - 1, d) - start) / 86400000) + 1;
@@ -20,12 +29,18 @@ export function sunsetUtc(date: string, lat: number, lng: number): Date | undefi
   const cosHa = Math.cos(rad(90.833)) / (Math.cos(rad(lat)) * Math.cos(decl)) - Math.tan(rad(lat)) * Math.tan(decl);
   if (cosHa < -1 || cosHa > 1) return undefined;
   const ha = deg(Math.acos(cosHa));
-  const minutesUtc = 720 - 4 * (lng - ha) - eqTime;
+  const minutesUtc = 720 - 4 * (event === 'set' ? lng - ha : lng + ha) - eqTime;
   return new Date(Date.UTC(y, m - 1, d) + Math.round(minutesUtc * 60000));
 }
 
 /** Local sunset in the city's time zone, minutes since midnight. */
 export function sunsetMinutesAt(date: string, lat: number, lng: number, timeZone: string): number | undefined {
   const t = sunsetUtc(date, lat, lng);
+  return t ? toMinutes(nowInZone(timeZone, t).time) : undefined;
+}
+
+/** Local sunrise in the city's time zone, minutes since midnight. */
+export function sunriseMinutesAt(date: string, lat: number, lng: number, timeZone: string): number | undefined {
+  const t = sunriseUtc(date, lat, lng);
   return t ? toMinutes(nowInZone(timeZone, t).time) : undefined;
 }
