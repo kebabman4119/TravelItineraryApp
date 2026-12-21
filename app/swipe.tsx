@@ -78,7 +78,7 @@ export default function Swipe() {
 
   return (
     <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
-      {live ? null : <StepProgress step={4} compact />}
+      {live ? null : <StepProgress step={5} compact />}
       <View style={styles.header}>
         <View style={{ flexShrink: 1 }}>
           <View style={styles.counterRow}>
