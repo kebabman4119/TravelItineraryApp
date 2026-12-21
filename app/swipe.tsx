@@ -70,6 +70,10 @@ export default function Swipe() {
   const likes = likedIds(profile).length;
   const mustDos = mustDoIds(profile).length;
   const ready = canBuild(profile);
+  // Live mode skips the planner and goes straight to what to do now.
+  const live = settings.mode === 'live';
+  const buildTarget = live ? '/now' : '/plan';
+  const buildLabel = live ? 'Start now' : 'Build my day';
 
   return (
     <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
@@ -85,12 +89,12 @@ export default function Swipe() {
           <Segments filled={likes} total={MIN_LIKES_TO_BUILD} />
         </View>
         <Pressable
-          onPress={() => router.push('/plan')}
+          onPress={() => router.push(buildTarget)}
           disabled={likes === 0}
           style={(state) => [styles.build, ready && styles.buildReady, likes === 0 && styles.buildDisabled, focusRing(state)]}
           accessibilityRole="button"
         >
-          <Text style={[styles.buildText, ready && styles.buildTextReady]}>Build my day</Text>
+          <Text style={[styles.buildText, ready && styles.buildTextReady]}>{buildLabel}</Text>
           <Icon name="arrow-right" size={16} color={ready ? colors.primaryText : colors.primary} style={{ marginLeft: 6 }} />
         </Pressable>
       </View>
@@ -128,7 +132,7 @@ export default function Swipe() {
             <Text style={styles.emptyTitle}>You’ve seen them all</Text>
             <Text style={styles.empty}>That’s every place open during your time window.</Text>
             {likes ? (
-              <PrimaryButton title="Build my day" onPress={() => router.push('/plan')} />
+              <PrimaryButton title={buildLabel} onPress={() => router.push(buildTarget)} />
             ) : (
               <PrimaryButton title="Change the time window" variant="outline" onPress={() => router.navigate('/')} />
             )}

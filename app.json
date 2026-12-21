@@ -23,7 +23,13 @@
     },
     "scheme": "travelitinerary",
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Wayside uses your location to start a live day from where you are."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

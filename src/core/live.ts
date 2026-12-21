@@ -1,36 +1,65 @@
 /**
- * Live mode: compares the clock with the plan while the user is out.
+ * Live mode: where the user should be right now, and how the rest of the day
+ * shifts from here. Pure.
  *
- * The user ticks stops off as they finish them. The first stop not ticked off
- * is the "current" one. If the clock is past its planned leave time, the user
- * is running late by that much. Waits built into the plan (for a place that
- * opens later) soak up some of the delay; the rest pushes the end of the day
- * back. When the pushed-back end eats into the deadline buffer (or past the
- * end time), the app warns and suggests later stops to skip. Pure.
+ * The user ticks a stop off when they leave it ("Done"), and the time is kept.
+ * The first stop not ticked off is the current one: the user is on the way
+ * there until the walk or ride would have got them there, then they are at it.
+ * From that moment the rest of the day is re-timed:
+ *
+ * - arriving early: the visit starts on arrival (unless the place opens later),
+ *   so the whole day moves earlier;
+ * - arriving late: the breathing room the pace keeps after each stop, and any
+ *   wait for a place to open, soak up the delay first; the rest pushes the day back.
+ *
+ * When the pushed-back end eats into the end time or the deadline, the app
+ * suggests later stops to skip (and always flags a stop that would be closed by
+ * the time the user got there).
  */
 import { effectiveEndMinutes, fromMinutes, toMinutes } from './time';
-import { endPointOf } from './endPoint';
-import type { Itinerary, ItineraryStop } from './types';
+import { isOpenAt } from './hours';
+import type { Attraction, Itinerary, ItineraryStop, RouteLeg } from './types';
 
-export type LivePhase = 'not-trip-day' | 'before-start' | 'in-progress' | 'returning' | 'finished';
+/** Key in `doneAt` for "set off from the start point". */
+export const LIVE_START_ID = '__start';
+
+export type LivePhase = 'not-trip-day' | 'before-start' | 'heading' | 'here' | 'returning' | 'finished';
 export type LiveSeverity = 'ok' | 'tight' | 'late';
 
-export interface LiveStatus {
+export interface LiveStop {
+  index: number;
+  attractionId: string;
+  /** Re-timed local minutes since midnight. */
+  arrive: number;
+  start: number;
+  depart: number;
+  /** Planned times, for "was 11:10". */
+  plannedArrive: number;
+  /** True if the place looks closed by the time the user would get there or before the visit ends. */
+  closedThen: boolean;
+  /** The leg into this stop. */
+  legIn: RouteLeg;
+}
+
+export interface LiveDay {
   phase: LivePhase;
   nowMinutes: number;
   /** Index of the first stop not ticked off, or -1 when all are done. */
   currentIndex: number;
-  /** Minutes until the deadline itself (the departure), if one is set. */
-  minutesToDeadline?: number;
+  /** When the user left (or is assumed to leave) for the current stop or the end point. */
+  leftAt: number;
+  /** The current stop and everything after it, re-timed from now. */
+  rest: LiveStop[];
+  /** When the day now looks set to end (back at the end point, or leaving the last stop). */
+  projectedEnd: number;
+  /** Minutes the day ends later than planned (0 when on time or early). */
+  behindMinutes: number;
+  /** Minutes the day now runs past the end time (or the deadline's leave-by), 0 when it fits. */
+  overMinutes: number;
   /** Minutes until the plan must be over: deadline minus buffer, or the end time. */
   minutesToEnd: number;
-  /** How far behind the plan the user is now (0 when on time). */
-  behindMinutes: number;
-  /** When the day now looks set to end, local minutes since midnight. */
-  projectedEnd: number;
   severity: LiveSeverity;
-  message: string;
-  /** Later stops to skip to get back on track, lowest priority first. */
+  /** Later stops to skip to get back on track: closed ones first, then lowest priority (latest) first. */
   suggestSkip: string[];
 }
 
@@ -40,98 +69,133 @@ export function minutesSavedBySkipping(st: ItineraryStop): number {
 }
 
 /**
- * @param doneIds stops the user has ticked off
- * @param now local date and time in the destination's zone (see nowInZone)
+ * When a visit starts and ends if the user gets there at `arrive`.
+ * A planned wait means the place opens later: the visit can't start before the planned start.
+ * Otherwise it starts on arrival. Late arrivals give up breathing room first.
  */
-export function liveStatus(plan: Itinerary, doneIds: readonly string[], now: { date: string; time: string }): LiveStatus {
+function visitTimes(st: ItineraryStop, arrive: number): { start: number; depart: number } {
+  const start = st.waitMinutes > 0 ? Math.max(arrive, toMinutes(st.start)) : arrive;
+  const done = start + st.visitMinutes;
+  const depart = Math.max(done, Math.min(toMinutes(st.depart), done + (st.spareMinutes ?? 0)));
+  return { start, depart };
+}
+
+/**
+ * @param doneAt  stop id (or LIVE_START_ID) -> local "HH:MM" when the user left it
+ * @param now     local date and time in the destination's zone (see nowInZone)
+ * @param byId    attractions, to check opening hours of re-timed stops
+ */
+export function liveDay(
+  plan: Itinerary,
+  doneAt: Readonly<Record<string, string>>,
+  now: { date: string; time: string },
+  byId?: ReadonlyMap<string, Attraction>,
+): LiveDay {
   const s = plan.settings;
   const nowMin = toMinutes(now.time);
+  const startMin = toMinutes(s.startTime);
   const end = effectiveEndMinutes(s);
   const deadlineAt = s.deadline ? toMinutes(s.deadline.at) : undefined;
-  const done = new Set(doneIds);
-  const currentIndex = plan.stops.findIndex((st) => !done.has(st.attractionId));
   const planEnd = toMinutes(plan.endsAt);
+  const currentIndex = plan.stops.findIndex((st) => doneAt[st.attractionId] === undefined);
+  const prev = currentIndex > 0 ? plan.stops[currentIndex - 1] : currentIndex < 0 ? plan.stops[plan.stops.length - 1] : undefined;
+  const leftAt = prev
+    ? toMinutes(doneAt[prev.attractionId] ?? prev.depart)
+    : doneAt[LIVE_START_ID] !== undefined
+      ? toMinutes(doneAt[LIVE_START_ID])
+      : startMin;
 
-  const base = {
-    nowMinutes: nowMin,
-    currentIndex,
-    minutesToDeadline: deadlineAt !== undefined ? deadlineAt - nowMin : undefined,
-    minutesToEnd: end - nowMin,
-  };
+  const base = { nowMinutes: nowMin, currentIndex, leftAt, minutesToEnd: end - nowMin };
+  const idle = (phase: LivePhase): LiveDay => ({
+    ...base,
+    phase,
+    rest: retime(plan, Math.max(0, currentIndex), startMin, nowMin, s.date, byId, false),
+    projectedEnd: planEnd,
+    behindMinutes: 0,
+    overMinutes: 0,
+    severity: 'ok',
+    suggestSkip: [],
+  });
+  if (now.date !== s.date) return idle('not-trip-day');
+  if (currentIndex === 0 && doneAt[LIVE_START_ID] === undefined && nowMin < startMin) return idle('before-start');
 
-  if (now.date !== s.date) {
-    return {
-      ...base,
-      phase: 'not-trip-day',
-      behindMinutes: 0,
-      projectedEnd: planEnd,
-      severity: 'ok',
-      message: now.date < s.date ? `Live mode starts on ${s.date}.` : 'This trip date has passed.',
-      suggestSkip: [],
-    };
-  }
-  if (nowMin < toMinutes(s.startTime) && currentIndex === 0) {
-    return {
-      ...base,
-      phase: 'before-start',
-      behindMinutes: 0,
-      projectedEnd: planEnd,
-      severity: 'ok',
-      message: `Your day starts at ${s.startTime}.`,
-      suggestSkip: [],
-    };
-  }
+  // Re-time from the current stop on.
+  const rest = currentIndex >= 0 ? retime(plan, currentIndex, leftAt, nowMin, s.date, byId, true) : [];
+  const cur = rest[0];
+  const lastDepart = rest.length ? rest[rest.length - 1].depart : Math.max(leftAt, Math.min(nowMin, leftAt));
+  const backLeg = plan.returnLeg?.durationMinutes ?? 0;
+  const projectedEnd = rest.length ? lastDepart + backLeg : leftAt + backLeg;
 
-  // How late are we? Past the current stop's leave time, or (all stops done)
-  // past the time the plan has us heading back.
-  const lastDepart = plan.stops.length ? toMinutes(plan.stops[plan.stops.length - 1].depart) : toMinutes(s.startTime);
-  const expectedBy = currentIndex >= 0 ? toMinutes(plan.stops[currentIndex].depart) : lastDepart;
-  const behind = Math.max(0, nowMin - expectedBy);
-  const later = currentIndex >= 0 ? plan.stops.slice(currentIndex + 1) : [];
-  // Waits for opening times and the breathing room the pace keeps both soak up lateness.
-  const absorbed = later.reduce((sum, st) => sum + st.waitMinutes + (st.spareMinutes ?? 0), 0);
-  const projectedEnd = planEnd + Math.max(0, behind - absorbed);
-
-  const finished = currentIndex < 0 && (!plan.returnLeg || nowMin >= planEnd);
-  const phase: LivePhase = finished ? 'finished' : currentIndex < 0 ? 'returning' : 'in-progress';
+  let phase: LivePhase;
+  if (cur) phase = nowMin < cur.arrive ? 'heading' : 'here';
+  else phase = plan.returnLeg && nowMin < projectedEnd ? 'returning' : 'finished';
 
   let severity: LiveSeverity = 'ok';
-  if (deadlineAt !== undefined && projectedEnd > deadlineAt) severity = 'late';
-  else if (projectedEnd > end) severity = 'tight';
-  if (finished) severity = 'ok';
-
-  // Skip suggestions: later, non-must-do stops, latest first (the plan puts
-  // higher-priority places earlier when it can), until the overrun is covered.
-  const suggestSkip: string[] = [];
-  if (severity !== 'ok') {
-    let need = projectedEnd - end;
-    const candidates = later.filter((st) => !st.mustDo).reverse();
-    for (const st of candidates) {
-      if (need <= 0) break;
-      suggestSkip.push(st.attractionId);
-      need -= minutesSavedBySkipping(st);
-    }
+  if (phase !== 'finished') {
+    if (deadlineAt !== undefined && projectedEnd > deadlineAt) severity = 'late';
+    else if (projectedEnd > end) severity = 'tight';
   }
 
-  let message: string;
-  if (finished)
-    message = s.deadline
-      ? `You're at ${s.deadline.returnPointName}. Have a good ${s.deadline.kind}!`
-      : plan.returnLeg
-        ? `Back at ${s.startPointName}. Enjoy the rest of your day.`
-        : 'All done. Enjoy the rest of your day.';
-  else if (severity === 'late')
-    message = `Running ${behind} min behind. At this pace you'd reach ${s.deadline!.returnPointName} at ${fromMinutes(projectedEnd)}, after your ${s.deadline!.kind} at ${s.deadline!.at}.`;
-  else if (severity === 'tight')
-    message = s.deadline
-      ? `Running ${behind} min behind. You'd get back at ${fromMinutes(projectedEnd)}, eating into your ${s.deadline.bufferMinutes} min buffer.`
-      : `Running ${behind} min behind. Your day would run until ${fromMinutes(projectedEnd)}, past ${s.endTime}.`;
-  else if (phase === 'returning')
-    message = `Head back to ${endPointOf(s)?.name ?? 'your end point'}${behind > 0 ? ' now' : ` by ${fromMinutes(lastDepart)}`}. You should get there about ${fromMinutes(projectedEnd)}.`;
-  else if (behind > 0) message = `Running ${behind} min behind, but there's room in the plan to catch up.`;
-  else message = 'On schedule.';
+  // What to skip: places that will be closed by then always; then, while the day runs over,
+  // later non-must-do stops, latest first (the planner puts higher-priority places earlier).
+  const suggestSkip: string[] = rest.slice(1).filter((r) => r.closedThen).map((r) => r.attractionId);
+  if (severity !== 'ok') {
+    let need = projectedEnd - end - suggestSkip.reduce((n, id) => n + minutesSavedBySkipping(plan.stops.find((st) => st.attractionId === id)!), 0);
+    const candidates = rest
+      .slice(1)
+      .map((r) => plan.stops[r.index])
+      .filter((st) => !st.mustDo && !suggestSkip.includes(st.attractionId))
+      .reverse();
+    // One stop that frees enough time on its own beats several smaller ones.
+    const single = need > 0 ? candidates.find((st) => minutesSavedBySkipping(st) >= need) : undefined;
+    if (single) suggestSkip.push(single.attractionId);
+    else
+      for (const st of candidates) {
+        if (need <= 0) break;
+        suggestSkip.push(st.attractionId);
+        need -= minutesSavedBySkipping(st);
+      }
+  }
 
-  return { ...base, phase, behindMinutes: behind, projectedEnd, severity, message, suggestSkip };
+  return {
+    ...base,
+    phase,
+    rest,
+    projectedEnd,
+    behindMinutes: Math.max(0, projectedEnd - planEnd),
+    overMinutes: phase === 'finished' ? 0 : Math.max(0, projectedEnd - end),
+    severity,
+    suggestSkip,
+  };
+}
+
+function retime(
+  plan: Itinerary,
+  from: number,
+  leftAt: number,
+  nowMin: number,
+  date: string,
+  byId: ReadonlyMap<string, Attraction> | undefined,
+  live: boolean,
+): LiveStop[] {
+  const out: LiveStop[] = [];
+  let t = leftAt;
+  plan.stops.slice(from).forEach((st, k) => {
+    const index = from + k;
+    if (!live) {
+      out.push({ index, attractionId: st.attractionId, arrive: toMinutes(st.arrive), start: toMinutes(st.start), depart: toMinutes(st.depart), plannedArrive: toMinutes(st.arrive), closedThen: false, legIn: st.legIn });
+      return;
+    }
+    const arrive = t + st.legIn.durationMinutes;
+    let { start, depart } = visitTimes(st, arrive);
+    // At the current stop: you can't leave before now.
+    if (k === 0 && nowMin >= arrive) depart = Math.max(depart, nowMin);
+    const a = byId?.get(st.attractionId);
+    const closedThen = !!a && !(isOpenAt(a.hours, date, start) && isOpenAt(a.hours, date, Math.max(start, start + st.visitMinutes - 1)));
+    out.push({ index, attractionId: st.attractionId, arrive, start, depart, plannedArrive: toMinutes(st.arrive), closedThen: k > 0 && closedThen, legIn: st.legIn });
+    t = depart;
+  });
+  return out;
 }
 
 /** "2 h 05 min" style countdown text; negative means it has passed. */
@@ -140,4 +204,42 @@ export function countdownText(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`;
+}
+
+/** "A", "A and B", "A, B and C". */
+export function joinNames(names: readonly string[]): string {
+  return names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** "in 12 min", "now", "at 14:05" (beyond an hour). */
+export function whenText(at: number, nowMin: number): string {
+  const d = at - nowMin;
+  if (d <= 0) return 'now';
+  if (d < 60) return `in ${d} min`;
+  return `at ${fromMinutes(at)}`;
+}
+
+/**
+ * Live mode start: today in the destination, starting now (rounded up to the next
+ * 5 minutes) and running 4 hours by default, never past 23:45.
+ */
+export function liveWindow(nowLocal: { date: string; time: string }, hours = 4): { date: string; startTime: string; endTime: string } {
+  const start = Math.min(Math.ceil(toMinutes(nowLocal.time) / 5) * 5, 22 * 60 + 45);
+  return { date: nowLocal.date, startTime: fromMinutes(start), endTime: fromMinutes(Math.min(start + hours * 60, 23 * 60 + 45)) };
+}
+
+/** The ready city the user is standing in: inside its box, else the nearest center within 30 km. */
+export function cityAt<T extends { center: { lat: number; lng: number }; bbox: [number, number, number, number] }>(
+  cities: readonly T[],
+  here: { lat: number; lng: number },
+): T | undefined {
+  const inside = cities.filter((c) => here.lng >= c.bbox[0] && here.lng <= c.bbox[2] && here.lat >= c.bbox[1] && here.lat <= c.bbox[3]);
+  const km = (c: T) => {
+    const dLat = ((c.center.lat - here.lat) * Math.PI) / 180;
+    const dLng = ((c.center.lng - here.lng) * Math.PI) / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos((here.lat * Math.PI) / 180) * Math.cos((c.center.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+    return 6371 * 2 * Math.asin(Math.sqrt(a));
+  };
+  const pool = inside.length ? inside : cities.filter((c) => km(c) <= 30);
+  return [...pool].sort((a, b) => km(a) - km(b))[0];
 }

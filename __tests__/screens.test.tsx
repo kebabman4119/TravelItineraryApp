@@ -18,6 +18,9 @@ jest.mock('../src/data/sources', () => {
   const actual = jest.requireActual('../src/data/sources');
   return { ...actual, loadDestinationData: jest.fn(actual.loadDestinationData) };
 });
+// The live clock is pinned so the Now screen tests don't depend on the real time of day.
+const liveClock = { now: { date: '2027-03-02', time: '10:05' } };
+jest.mock('../src/state/useLiveClock', () => ({ useLiveClock: () => liveClock }));
 jest.mock('@react-native-community/netinfo', () => ({ useNetInfo: () => ({ isConnected: true }) }));
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 jest.mock('../src/services/advisory', () => ({ loadAdvisory: jest.fn(() => new Promise(() => undefined)) }));
@@ -282,5 +285,77 @@ describe('Setup screen: fewer choices up front', () => {
     await user.press(screen.getByLabelText('More options'));
     expect(screen.getByText('Pace')).toBeTruthy();
     expect(screen.getByLabelText('Hard deadline')).toBeTruthy();
+  });
+});
+
+describe('Now screen (live mode)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Now = require('../app/now').default;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { LIVE_START_ID } = require('../src/core/live');
+
+  async function startLive() {
+    await act(async () =>
+      tripNow.startTrip({
+        destinationId: 'lisbon',
+        startPoint: { lat: 38.711, lng: -9.139 },
+        startPointName: 'Your location',
+        date: '2027-03-02',
+        startTime: '10:00',
+        endTime: '15:00',
+        groupSize: 1,
+        walking: 'moderate',
+        budget: 'medium',
+        transport: 'walk',
+        avoidFlaggedAreas: true,
+        roundTrip: false,
+        interests: [],
+        mode: 'live',
+      }),
+    );
+    for (const c of tripNow.deck.slice(0, 4)) await act(async () => tripNow.swipe(c.attraction, 'like'));
+  }
+
+  it('points to Go live when nothing is live yet', async () => {
+    await render(wrap(<Now />));
+    expect(await screen.findByText('Go live')).toBeTruthy();
+  });
+
+  it('leads with the current stop, then the next one, and hints at what comes after', async () => {
+    const user = userEvent.setup();
+    liveClock.now = { date: '2027-03-02', time: '10:05' };
+    await render(wrap(<Now />));
+    await startLive();
+    const stops = tripNow.plan!.stops;
+    expect(stops.length).toBeGreaterThanOrEqual(3);
+    // Opening the screen after the start time counts as setting off.
+    expect(tripNow.doneAt[LIVE_START_ID]).toBe('10:05');
+    const [a, b, c] = stops.map((s) => tripNow.byId.get(s.attractionId)!.name);
+    expect(await screen.findByText(a)).toBeTruthy();
+    expect(screen.getByText(/^Next · /)).toBeTruthy();
+    expect(screen.getByText(b)).toBeTruthy();
+    expect(screen.getByText('Coming up after')).toBeTruthy();
+    expect(screen.getByText(c)).toBeTruthy();
+
+    // Once there, Done moves on to the next stop.
+    const there = 10 * 60 + 5 + stops[0].legIn.durationMinutes + 1;
+    liveClock.now = { date: '2027-03-02', time: `${String(Math.floor(there / 60)).padStart(2, '0')}:${String(there % 60).padStart(2, '0')}` };
+    await screen.rerender(wrap(<Now key="later" />));
+    expect(await screen.findByText("You're at")).toBeTruthy();
+    await user.press(await screen.findByText('Done, next stop'));
+    expect(tripNow.doneIds).toEqual([stops[0].attractionId]);
+    expect(await screen.findByText(new RegExp(`${a.replace(/[()]/g, '.')} done`))).toBeTruthy();
+  });
+
+  it('skips a stop and re-times the rest', async () => {
+    const user = userEvent.setup();
+    liveClock.now = { date: '2027-03-02', time: '10:05' };
+    await render(wrap(<Now />));
+    await startLive();
+    const third = tripNow.plan!.stops[2];
+    const name = tripNow.byId.get(third.attractionId)!.name;
+    await user.press(await screen.findByLabelText(`Skip ${name}`));
+    expect(tripNow.plan!.stops.map((s) => s.attractionId)).not.toContain(third.attractionId);
+    expect(await screen.findByText(/The rest of the day moved up/)).toBeTruthy();
   });
 });

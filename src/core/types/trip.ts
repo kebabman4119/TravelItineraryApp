@@ -58,4 +58,9 @@ export interface TripSettings {
    * return point always wins.
    */
   roundTrip?: boolean;
+  /**
+   * 'live': started from "I'm out now" (current location, starting now). The day opens
+   * on the Now screen instead of the planner. Absent: planned ahead.
+   */
+  mode?: 'live';
 }
