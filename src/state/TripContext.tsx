@@ -24,6 +24,7 @@ import type { StreetLeg } from '../core/streetRoutes';
 import { loadSavedTransitRides, saveTransitRides } from '../services/transitRides';
 import { loadJson, saveJson, StorageKeys, tripKey } from '../services/storage';
 import { fetchRainForecast, type RainForecast } from '../services/weather';
+import { properNames, properPointName } from '../core/properName';
 
 interface TripState {
   ready: boolean;
@@ -110,7 +111,7 @@ async function loadWithCache(destinationId: string): Promise<{ data: Destination
     return { data, cached: false };
   } catch (e) {
     const saved = await loadJson<DestinationData>(StorageKeys.destination(destinationId));
-    if (saved) return { data: saved, cached: true };
+    if (saved) return { data: properNames(saved), cached: true };
     throw e;
   }
 }
@@ -248,6 +249,8 @@ export function TripProvider({ children }: { children: ReactNode }) {
       const s = await loadJson<TripSettings>(StorageKeys.trip);
       const p = await loadJson<PreferenceProfile>(StorageKeys.profile);
       if (s) {
+        s.startPointName = properPointName(s.startPointName);
+        if (s.deadline) s.deadline.returnPointName = properPointName(s.deadline.returnPointName);
         try {
           await load(s, p?.swipes ?? [], true);
         } catch {

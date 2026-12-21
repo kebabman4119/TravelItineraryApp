@@ -10,6 +10,7 @@
  * id, and words like Hauptbahnhof or Central in the name.
  */
 import { haversineMeters } from '../../../core/geo';
+import { cityCenterName, properName } from '../../../core/properName';
 import type { LatLng, PresetPoint } from '../../../core/types';
 import type { OsmElement } from './overpass';
 
@@ -42,7 +43,7 @@ const words = (name: string, city: string) => {
   const skip = new Set(fold(city).split(/[^a-z]+/));
   return new Set(fold(name).split(/[^a-z]+/).filter((w) => w.length >= 4 && !COMMON.has(w) && !skip.has(w)));
 };
-const label = (t: Tags) => t['name:en'] ?? t.name;
+const label = (t: Tags) => properName(t['name:en'] ?? t.name);
 const km = (center: LatLng, p: LatLng) => haversineMeters(center, p) / 1000;
 
 interface Station {
@@ -111,8 +112,8 @@ function hubScore(members: Station[], center: LatLng): { score: number; main: St
 export function stationName(t: Tags, cityName: string): string {
   const en = t['name:en'];
   if (!en || fold(en) !== fold(cityName)) return label(t);
-  if (t.name && fold(t.name) !== fold(en) && /^[\p{Script=Latin}\p{N}\p{P}\s]+$/u.test(t.name)) return t.name;
-  return `${en} Station`;
+  if (t.name && fold(t.name) !== fold(en) && /^[\p{Script=Latin}\p{N}\p{P}\s]+$/u.test(t.name)) return properName(t.name);
+  return `${properName(en)} Station`;
 }
 
 /** Pure: railway and metro stations grouped into hubs, biggest first. */
@@ -164,7 +165,7 @@ export const PRESET_LIMITS = { mainStations: 3, airports: 2, ferries: 2, busStat
  * couple of smaller stops near the center.
  */
 export function parsePresetPoints(elements: OsmElement[], destinationId: string, center: LatLng, cityName: string): PresetPoint[] {
-  const out: PresetPoint[] = [{ id: `${destinationId}:center`, name: `${cityName} city center`, kind: 'city-center', location: center }];
+  const out: PresetPoint[] = [{ id: `${destinationId}:center`, name: cityCenterName(cityName), kind: 'city-center', location: center }];
   const names = new Set<string>([out[0].name]);
   const push = (e: OsmElement, p: LatLng, kind: PresetPoint['kind'], name: string) => {
     if (!name || names.has(name)) return false;
@@ -181,7 +182,7 @@ export function parsePresetPoints(elements: OsmElement[], destinationId: string,
   for (const a of rankAirports(elements, center)) {
     if (n >= PRESET_LIMITS.airports) break;
     const t = a.e.tags!;
-    if (push(a.e, a.p, 'airport', `${t['name:en'] ?? t.name ?? 'Airport'} (${t.iata})`)) n++;
+    if (push(a.e, a.p, 'airport', `${properName(t['name:en'] ?? t.name ?? 'Airport')} (${t.iata})`)) n++;
   }
 
   // Ferries: famous terminals first (more languages, a Wikidata entry), then the nearest.

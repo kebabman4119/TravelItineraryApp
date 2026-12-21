@@ -31,6 +31,7 @@ import { applyCrime, hasCrimeData, loadCityCrime, ratedByCrimeSource } from './c
 import { loadSafetyGuide } from './safetyGuide';
 import { applyGuide } from '../../../core/safetyGuide';
 import { PREBUILT } from '../../prebuilt';
+import { properNames } from '../../../core/properName';
 import { chooseCenter, parseWikidataCoord, wikidataCoordUrl } from '../../../core/cityCenter';
 
 export const LIVE_TUNING = {
@@ -80,7 +81,8 @@ export async function savedLiveCities(): Promise<LiveIndexEntry[]> {
 }
 
 export async function loadSavedCity(id: string): Promise<LiveCityBundle | undefined> {
-  return loadJson<LiveCityBundle>(keyCity(id));
+  const b = await loadJson<LiveCityBundle>(keyCity(id));
+  return b && properNames(b);
 }
 
 async function remember(bundle: LiveCityBundle, city: CityResult) {
@@ -93,7 +95,8 @@ async function remember(bundle: LiveCityBundle, city: CityResult) {
 
 /** Ahead-of-time copy of a city shipped with the app, if there is one. */
 export function prebuiltFor(id: string): LiveCityBundle | undefined {
-  return PREBUILT.find((p) => p.city.id === id)?.load();
+  const b = PREBUILT.find((p) => p.city.id === id)?.load();
+  return b && properNames(b);
 }
 
 /** Shipped copies are trusted for this long; after that the app tries a live refresh first. */

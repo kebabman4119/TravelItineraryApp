@@ -183,7 +183,7 @@ describe('Overpass places', () => {
 
   it('finds start and return points: center, airport, stations, cruise terminal', () => {
     const p = parsePresetPoints(PLACES, 'osm-r1407', C, 'Porto');
-    expect(p[0]).toMatchObject({ kind: 'city-center', name: 'Porto city center' });
+    expect(p[0]).toMatchObject({ kind: 'city-center', name: 'Porto City Center' });
     expect(p.find((x) => x.kind === 'airport')!.name).toBe('Francisco Sá Carneiro Airport (OPO)');
     expect(p.find((x) => x.kind === 'cruise-terminal')!.name).toBe('Leixões Cruise Terminal');
     expect(p.filter((x) => x.kind === 'train-station').map((x) => x.name)).toEqual(['São Bento', 'Campanhã']);

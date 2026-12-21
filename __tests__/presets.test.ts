@@ -58,7 +58,7 @@ describe('start points: main stations first', () => {
   it('lists the picker in order: center, main stations, airports, cruise, bus, ferry, then small stops', () => {
     const p = parsePresetPoints(ELEMENTS, 'paris', C, 'Paris');
     expect(p.map((x) => x.name)).toEqual([
-      'Paris city center',
+      'Paris City Center',
       'Paris Gare du Nord',
       'Paris-Saint-Lazare',
       'Châtelet',
