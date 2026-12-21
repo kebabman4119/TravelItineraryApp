@@ -6,6 +6,7 @@ import { Text } from '../src/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GoogleMeterChip } from '../src/components/GoogleMeter';
+import { StepProgress } from '../src/components/StepProgress';
 import { EnrichmentNote } from '../src/components/EnrichmentNote';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { SwipeCard } from '../src/components/SwipeCard';
@@ -77,6 +78,7 @@ export default function Swipe() {
 
   return (
     <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
+      {live ? null : <StepProgress step={4} compact />}
       <View style={styles.header}>
         <View style={{ flexShrink: 1 }}>
           <View style={styles.counterRow}>
@@ -134,7 +136,7 @@ export default function Swipe() {
             {likes ? (
               <PrimaryButton title={buildLabel} onPress={() => router.push(buildTarget)} />
             ) : (
-              <PrimaryButton title="Change the time window" variant="outline" onPress={() => router.navigate('/')} />
+              <PrimaryButton title="Change the time window" variant="outline" onPress={() => router.navigate('/start')} />
             )}
           </View>
         )}

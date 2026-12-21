@@ -1,4 +1,4 @@
-/** Step 2 (optional): quick taste setup with 3-5 interest chips. */
+/** Step 3 of planning (optional): quick taste setup with 3-5 interest chips. Live mode uses it too. */
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -10,6 +10,7 @@ import { Button, focusRing, PageTitle, Screen } from '../src/components/ui';
 import { CATEGORY_STYLE, colors, radius } from '../src/components/theme';
 import { CATEGORIES, type Category } from '../src/core/types';
 import { useTrip } from '../src/state/TripContext';
+import { StepProgress } from '../src/components/StepProgress';
 
 const MAX = 5;
 
@@ -34,7 +35,8 @@ export default function Taste() {
         </>
       }
     >
-      <PageTitle step="Step 2 of 3 · Your taste" sub="Pick 3 to 5 so the first cards fit you.">
+      {trip.settings?.mode !== 'live' ? <StepProgress step={3} /> : null}
+      <PageTitle sub="Pick 3 to 5 so the first cards fit you.">
         What are you into?
       </PageTitle>
       <View style={styles.grid}>

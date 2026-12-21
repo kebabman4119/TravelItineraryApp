@@ -3,15 +3,17 @@ import { act, fireEvent, render, screen, userEvent } from '@testing-library/reac
 import { router } from 'expo-router';
 
 import Budget from '../app/budget';
-import Setup from '../app/index';
+import ChooseCity from '../app/index';
+import Start from '../app/start';
+import SavedDays from '../app/saved';
 import Reservations from '../app/reservations';
 import { loadDestinationData } from '../src/data/sources';
 import { ExtrasProvider, useExtras } from '../src/state/ExtrasContext';
 import { TripProvider, useTrip } from '../src/state/TripContext';
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), setParams: jest.fn(), dismissTo: jest.fn() },
-  useLocalSearchParams: () => ({}),
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), setParams: jest.fn(), dismissTo: jest.fn(), navigate: jest.fn() },
+  useLocalSearchParams: () => mockRouteParams,
   usePathname: () => '/plan',
 }));
 jest.mock('../src/data/sources', () => {
@@ -24,6 +26,9 @@ jest.mock('../src/state/useLiveClock', () => ({ useLiveClock: () => liveClock })
 jest.mock('@react-native-community/netinfo', () => ({ useNetInfo: () => ({ isConnected: true }) }));
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 jest.mock('../src/services/advisory', () => ({ loadAdvisory: jest.fn(() => new Promise(() => undefined)) }));
+
+// What the current address holds (/start?city=lisbon), per test.
+let mockRouteParams: Record<string, string> = {};
 
 const realLoad = jest.requireActual('../src/data/sources').loadDestinationData as typeof loadDestinationData;
 
@@ -45,6 +50,7 @@ const wrap = (ui: React.ReactNode) => (
 );
 
 beforeEach(async () => {
+  mockRouteParams = {};
   await AsyncStorage.clear();
   jest.clearAllMocks();
   (loadDestinationData as jest.Mock).mockImplementation(realLoad);
@@ -165,10 +171,17 @@ describe('Reservations screen', () => {
 });
 
 describe('Setup screen', () => {
+  it('step 1 is only the city: picking one goes to step 2 with it', async () => {
+    const user = userEvent.setup();
+    await render(wrap(<ChooseCity />));
+    await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/start', params: { city: 'lisbon' } });
+  });
+
   it('shows an error and a retry when the city cannot be loaded, instead of loading forever', async () => {
     const user = userEvent.setup();
-    await render(wrap(<Setup />));
-    await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    mockRouteParams = { city: 'lisbon' };
+    await render(wrap(<Start />));
     // No start point is chosen for you: the main button asks for one first.
     expect(await screen.findByText('Choose a starting point')).toBeTruthy();
     await user.press(await screen.findByText('Rossio Square (center)'));
@@ -181,14 +194,17 @@ describe('Setup screen', () => {
 
   it('offers to continue a saved trip and asks before throwing away likes', async () => {
     const user = userEvent.setup();
-    await render(wrap(<Setup />));
+    const home = await render(wrap(<ChooseCity />));
     await startLisbon();
     for (const c of tripNow.deck.slice(0, 5)) await act(async () => tripNow.swipe(c.attraction, 'like'));
     await user.press(await screen.findByLabelText('Continue your day in Lisbon'));
     expect(router.push).toHaveBeenCalledWith('/plan');
+    await home.unmount();
 
-    // The saved trip is for another date, so starting from this form is a different day.
-    await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
+    // Step 2 comes back with that day; picking another date makes it a different day.
+    mockRouteParams = { city: 'lisbon' };
+    await render(wrap(<Start />));
+    await user.press(await screen.findByRole('radio', { name: /^Today, / }));
     await user.press(await screen.findByText('Rossio Square (center)'));
     await user.press(await screen.findByText('Next: your interests'));
     expect(await screen.findByText(/clears your 5 liked places/)).toBeTruthy();
@@ -273,9 +289,9 @@ describe('New search button', () => {
 describe('Setup screen: fewer choices up front', () => {
   it('keeps pace, budget, getting around and the deadline under More options, and has no safety switch', async () => {
     const user = userEvent.setup();
-    await render(wrap(<Setup />));
-    await user.press(await screen.findByText('Lisbon, Portugal', { exact: false }));
-    expect(await screen.findByText('Until when?')).toBeTruthy();
+    mockRouteParams = { city: 'lisbon' };
+    await render(wrap(<Start />));
+    expect(await screen.findByText(/drag the ends/)).toBeTruthy();
     expect(screen.queryByText('Pace')).toBeNull();
     expect(screen.queryByText('Getting around')).toBeNull();
     expect(screen.queryByLabelText('Hard deadline')).toBeNull();
@@ -357,5 +373,70 @@ describe('Now screen (live mode)', () => {
     await user.press(await screen.findByLabelText(`Skip ${name}`));
     expect(tripNow.plan!.stops.map((s) => s.attractionId)).not.toContain(third.attractionId);
     expect(await screen.findByText(/The rest of the day moved up/)).toBeTruthy();
+  });
+});
+
+describe('Day picker', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { DayStrip, dayLabel } = require('../src/components/DayPicker');
+
+  it('shows real dates with Today and Tomorrow, and says the picked day in words', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    await render(<DayStrip today="2026-12-20" value="2026-12-21" onChange={onChange} />);
+    expect(screen.getByText('Today')).toBeTruthy();
+    expect(screen.getByText('Tomorrow')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Tomorrow, Monday 21 Dec' }).props.accessibilityState.checked).toBe(true);
+    await user.press(screen.getByRole('radio', { name: 'Saturday 26 Dec' }));
+    expect(onChange).toHaveBeenCalledWith('2026-12-26');
+    // More dates: a month calendar, past days can't be picked.
+    await user.press(screen.getByText('More dates'));
+    await user.press(screen.getByRole('button', { name: 'Next month' }));
+    await user.press(screen.getByRole('button', { name: 'Friday 15 Jan' }));
+    expect(onChange).toHaveBeenLastCalledWith('2027-01-15');
+    expect(dayLabel('2026-12-20', '2026-12-20')).toBe('Today, Sunday 20 Dec');
+  });
+});
+
+describe('Plan tabs', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Plan = require('../app/plan').default;
+
+  it('splits the day into Schedule, Map and Budget & bookings', async () => {
+    const user = userEvent.setup();
+    const view = await render(wrap(<Plan />));
+    await startLisbon();
+    for (const c of tripNow.deck.slice(0, 5)) await act(async () => tripNow.swipe(c.attraction, 'like'));
+    expect(await screen.findByRole('tab', { name: 'Schedule' })).toBeTruthy();
+    expect(screen.queryByText('Spent so far')).toBeNull();
+    await user.press(screen.getByRole('tab', { name: 'Budget & bookings' }));
+    expect(router.setParams).toHaveBeenCalledWith({ tab: 'budget' });
+    mockRouteParams = { tab: 'budget' };
+    await view.rerender(wrap(<Plan />));
+    expect(await screen.findByText('Spent so far')).toBeTruthy();
+    expect(screen.getByText('Bookings')).toBeTruthy();
+  });
+});
+
+describe('Saved days', () => {
+  it('keeps each planned day and reopens it with its likes', async () => {
+    const user = userEvent.setup();
+    const view = await render(wrap(<SavedDays />));
+    expect(await screen.findByText(/No saved days yet/)).toBeTruthy();
+    await startLisbon();
+    for (const c of tripNow.deck.slice(0, 5)) await act(async () => tripNow.swipe(c.attraction, 'like'));
+    expect(tripNow.savedDays).toHaveLength(1);
+    const stops = tripNow.plan!.stops.length;
+    expect(await screen.findByText('Your morning in Lisbon')).toBeTruthy();
+    expect(screen.getByText(new RegExp(`10:00.* · ${stops} stops`))).toBeTruthy();
+
+    // Another day replaces the current one, but the first stays saved and reopens with its likes.
+    await act(async () => tripNow.startTrip({ ...tripNow.settings!, date: '2027-03-03' }));
+    expect(tripNow.profile.swipes).toHaveLength(0);
+    await view.rerender(wrap(<SavedDays />));
+    await user.press(screen.getByLabelText(/Your morning in Lisbon.*Tue.*2 Mar/));
+    expect(tripNow.settings!.date).toBe('2027-03-02');
+    expect(tripNow.profile.swipes).toHaveLength(5);
+    expect(router.navigate).toHaveBeenCalledWith('/plan');
   });
 });
