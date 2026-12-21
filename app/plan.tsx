@@ -30,6 +30,7 @@ import { formatDuration, fromMinutes, toMinutes } from '../src/core/time';
 import type { DidNotFit, ItineraryWarning, RouteLeg } from '../src/core/types';
 import { Leg } from '../src/components/LegView';
 import { StopNotes } from '../src/components/StopNotes';
+import { StopPostcard } from '../src/components/StopPostcard';
 import { estimateDayCost, formatEstimate, planBudgetStatus } from '../src/core/dayCost';
 import { buildTimeline, formatMoney, noteIsEmpty } from '../src/core/tripExtras';
 import { config } from '../src/services/config';
@@ -307,6 +308,7 @@ export default function Plan() {
 
                   {isOpen ? (
                     <View style={styles.stopMore}>
+                      <StopPostcard attraction={a} cityName={data.destination.name} area={area} />
                       <Text style={styles.stopMeta}>
                         {st.waitMinutes > 0
                           ? st.meal
