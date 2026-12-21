@@ -5,6 +5,8 @@ import { router } from 'expo-router';
 import Budget from '../app/budget';
 import ChooseCity from '../app/index';
 import Start from '../app/start';
+import Where from '../app/where';
+import { addDays, nowInZone } from '../src/core/time';
 import SavedDays from '../app/saved';
 import Reservations from '../app/reservations';
 import { loadDestinationData } from '../src/data/sources';
@@ -178,10 +180,25 @@ describe('Setup screen', () => {
     expect(router.push).toHaveBeenCalledWith({ pathname: '/start', params: { city: 'lisbon' } });
   });
 
-  it('shows an error and a retry when the city cannot be loaded, instead of loading forever', async () => {
+  it('step 2 is only the day and hours, and passes them to step 3', async () => {
     const user = userEvent.setup();
     mockRouteParams = { city: 'lisbon' };
     await render(wrap(<Start />));
+    expect(await screen.findByText(/drag the ends/)).toBeTruthy();
+    expect(screen.queryByText('Starting from')).toBeNull();
+    await user.press(await screen.findByRole('radio', { name: /^Tomorrow, / }));
+    await user.press(screen.getByText('Next: where you start'));
+    const tomorrow = addDays(nowInZone('Europe/Lisbon').date, 1);
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/where',
+      params: { city: 'lisbon', date: tomorrow, start: expect.stringMatching(/^\d\d:\d\d$/), end: expect.stringMatching(/^\d\d:\d\d$/) },
+    });
+  });
+
+  it('shows an error and a retry when the city cannot be loaded, instead of loading forever', async () => {
+    const user = userEvent.setup();
+    mockRouteParams = { city: 'lisbon' };
+    await render(wrap(<Where />));
     // No start point is chosen for you: the main button asks for one first.
     expect(await screen.findByText('Choose a starting point')).toBeTruthy();
     await user.press(await screen.findByText('Rossio Square (center)'));
@@ -201,10 +218,9 @@ describe('Setup screen', () => {
     expect(router.push).toHaveBeenCalledWith('/plan');
     await home.unmount();
 
-    // Step 2 comes back with that day; picking another date makes it a different day.
-    mockRouteParams = { city: 'lisbon' };
-    await render(wrap(<Start />));
-    await user.press(await screen.findByRole('radio', { name: /^Today, / }));
+    // Picking another day in step 2 makes it a different day by the time you finish step 3.
+    mockRouteParams = { city: 'lisbon', date: nowInZone('Europe/Lisbon').date, start: '22:00', end: '23:00' };
+    await render(wrap(<Where />));
     await user.press(await screen.findByText('Rossio Square (center)'));
     await user.press(await screen.findByText('Next: your interests'));
     expect(await screen.findByText(/clears your 5 liked places/)).toBeTruthy();
@@ -290,8 +306,8 @@ describe('Setup screen: fewer choices up front', () => {
   it('keeps pace, budget, getting around and the deadline under More options, and has no safety switch', async () => {
     const user = userEvent.setup();
     mockRouteParams = { city: 'lisbon' };
-    await render(wrap(<Start />));
-    expect(await screen.findByText(/drag the ends/)).toBeTruthy();
+    await render(wrap(<Where />));
+    expect(await screen.findByText('Starting from')).toBeTruthy();
     expect(screen.queryByText('Pace')).toBeNull();
     expect(screen.queryByText('Getting around')).toBeNull();
     expect(screen.queryByLabelText('Hard deadline')).toBeNull();

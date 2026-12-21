@@ -4,10 +4,10 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { colors, fonts, space } from './theme';
 
-export const PLAN_STEPS = ['City', 'Start', 'Interests', 'Swipe'] as const;
+export const PLAN_STEPS = ['City', 'When', 'Where', 'Interests', 'Swipe'] as const;
 
 /** `light`: white, for sitting on a photo. */
-export function StepProgress({ step, light, compact }: { step: 1 | 2 | 3 | 4; light?: boolean; compact?: boolean }) {
+export function StepProgress({ step, light, compact }: { step: 1 | 2 | 3 | 4 | 5; light?: boolean; compact?: boolean }) {
   const label = `Step ${step} of ${PLAN_STEPS.length} · ${PLAN_STEPS[step - 1]}`;
   return (
     <View style={[styles.wrap, compact && { marginBottom: space.sm }]} accessible accessibilityLabel={label}>

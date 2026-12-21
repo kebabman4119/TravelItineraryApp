@@ -35,7 +35,7 @@ export default function Taste() {
         </>
       }
     >
-      {trip.settings?.mode !== 'live' ? <StepProgress step={3} /> : null}
+      {trip.settings?.mode !== 'live' ? <StepProgress step={4} /> : null}
       <PageTitle sub="Pick 3 to 5 so the first cards fit you.">
         What are you into?
       </PageTitle>
