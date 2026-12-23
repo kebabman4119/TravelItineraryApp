@@ -192,6 +192,26 @@ It writes `src/data/prebuilt/*.json` and updates `src/data/prebuilt/index.ts`; c
 
 When live loading is needed, the app tries three free servers and waits and retries (4 s, then 10 s) before giving up.
 
+## Shared city cache
+
+Optional. Without it, each device loads a new city from the free map servers itself, which can take a minute or more. With it, the first person to open **any** city does that once, and everyone after them gets the saved copy in about a second.
+
+**Setup (once, free):**
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. In the project, open **SQL Editor > New query**, paste all of `supabase/shared-cities.sql` and press **Run**.
+3. Press **Connect** at the top and copy the **Project URL** and the **publishable key** (`sb_publishable_...`). Put them in `.env` as `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, or as the defaults in `src/services/config.ts`. The publishable key is made to ship inside apps; never use the secret key here.
+4. Restart the app. `npm run test:cache` checks it for real: it loads Ghent as two devices and times both.
+
+**How it works:**
+
+- **Order:** a recent copy on the device, then a city shipped with the app, then the shared copy, then a live load. If the cache is off, down or slow (6 s), the app loads live as before.
+- **Freshness:** a shared copy is used for 90 days. After that the next person loads the city live and replaces it; if that fails, the old copy is still used.
+- **Partial cities:** if restaurants or neighborhoods didn't load for the first person, the next person's app loads just those and adds them.
+- **Trust:** any app can save a city, so nobody can overwrite a good copy, sizes and save rates are capped in the database, and each device rebuilds a shared copy field by field (`src/core/sharedCity.ts`). Links may only go to Wikimedia sites and OpenStreetMap, so places' own websites are missing from shared copies. **Safety ratings are never shared**; each device checks the cited sources itself. Made-up text about a place could still get in: delete that city's row in **Table Editor > shared_cities** and the next person reloads it.
+- **Privacy:** only public place data is saved, nothing about who opened it.
+- **Free plan limits:** 500 MB of storage (a city takes about 25 KB) and 5 GB of downloads a month. Projects with almost no use for a week are paused until you press restore in the dashboard; the app loads live meanwhile.
+
 ## Safety information: what is and isn't shown
 
 - **Country level (every city):** the UK government's (FCDO) travel advice for the country, with the source link and update date. It is saved after the first load. It says nothing about neighborhoods.
@@ -240,6 +260,7 @@ Keys go in `.env` (git-ignored); see `.env.example`. None are required:
 | Open-Meteo | Weather (rain boosts indoor places) | Keyless |
 | `EXPO_PUBLIC_MAP_STYLE_URL` | Basemap style (default OpenFreeMap, keyless). Note that tile.openstreetmap.org blocks apps | Keyless default |
 | `EXPO_PUBLIC_NOMINATIM_URL`, `EXPO_PUBLIC_OVERPASS_URL` | City search and live places (defaults: the public OSM servers) | Keyless defaults |
+| `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | [Shared city cache](#shared-city-cache) | Each device loads cities itself |
 | `EXPO_PUBLIC_LIVE_RADIUS_METERS` | How far from the center to look for places (default 3500) | Default |
 
 Expo bundles `EXPO_PUBLIC_*` values into the app, so only use free or restricted keys.

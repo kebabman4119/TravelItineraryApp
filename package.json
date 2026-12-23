@@ -11,6 +11,7 @@
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "test:network": "jest --testPathIgnorePatterns /node_modules/ --runInBand --testPathPatterns \"(liveCity|overpassBench).network.test\"",
+    "test:cache": "jest --testPathIgnorePatterns /node_modules/ --runInBand --testPathPatterns sharedCity.network.test",
     "test:survey": "jest --testPathIgnorePatterns /node_modules/ --runInBand --testPathPatterns citySurvey.network.test",
     "prebuild:cities": "jest --runInBand --testPathIgnorePatterns /node_modules/ --testPathPatterns prebuild.network.test",
     "lint": "eslint app src __tests__"

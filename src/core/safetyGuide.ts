@@ -16,6 +16,14 @@
 import { plainText } from './wikivoyage';
 import type { NeighborhoodFeature, StatusSource } from './types';
 
+/** Safety fields of an area no source has been checked for yet. */
+export const UNCHECKED_SAFETY = {
+  visitorStatus: 'unknown',
+  cautionLevel: 'unknown',
+  cautionReason: 'No cited safety source for this area yet. Check local advice.',
+  statusNote: 'Live area from OpenStreetMap. No travel advisory or tourism board has been checked for it, so no caution level is given.',
+} as const;
+
 export interface GuidePage {
   /** Wikivoyage page title, e.g. "Lisbon" or "Portland (Oregon)/Downtown". */
   title: string;
