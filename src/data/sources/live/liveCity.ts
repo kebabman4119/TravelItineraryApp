@@ -10,6 +10,8 @@ import type { Attraction, Destination, NeighborhoodCollection, NeighborhoodFeatu
 import { config } from '../../../services/config';
 import { loadJson, removeKey, saveJson } from '../../../services/storage';
 import { fetchJson } from '../../../services/http';
+import { MAP_PARTS } from '../../../core/sharedCity';
+import { loadSharedCity, saveSharedCity, type SharedCity } from '../../../services/sharedCities';
 import type { CityResult } from './nominatim';
 import {
   areasGeometryQuery,
@@ -60,6 +62,8 @@ export interface LiveCityBundle {
    * "food" (restaurants, cafés, bars) and "areas" (neighborhood outlines).
    */
   pending?: ('presets' | 'food' | 'areas' | 'crime' | 'safety')[];
+  /** The time zone lookup failed, so this device's own zone was used. Never shared: it would be wrong for others. */
+  timeZoneGuessed?: boolean;
   /** ISO time the travel-guide safety check ran (see core/safetyGuide.ts). Missing on cities saved before it existed. */
   safetyCheckedAt?: string;
   /** ISO time an official crime source was checked (see crime.ts). Missing on cities saved before their city's source was added. */
@@ -106,7 +110,7 @@ export function isFresh(fetchedAt: string, now = Date.now()): boolean {
   return now - Date.parse(fetchedAt) < LIVE_TUNING.maxAgeDays * 86_400_000;
 }
 
-async function timeZoneFor(city: CityResult): Promise<string> {
+async function timeZoneFor(city: CityResult): Promise<{ zone: string; guessed: boolean }> {
   try {
     const q = new URLSearchParams({
       latitude: String(city.center.lat),
@@ -116,11 +120,11 @@ async function timeZoneFor(city: CityResult): Promise<string> {
       daily: 'sunset',
     });
     const json = await fetchJson<{ timezone?: string }>(`${config.openMeteoBaseUrl}/forecast?${q.toString()}`, {}, 15_000);
-    if (json.timezone && json.timezone !== 'GMT') return json.timezone;
+    if (json.timezone && json.timezone !== 'GMT') return { zone: json.timezone, guessed: false };
   } catch {
     /* fall through */
   }
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', guessed: true };
 }
 
 export type Progress = (step: string) => void;
@@ -174,22 +178,66 @@ export async function prepareLiveCity(city: CityResult, onProgress: Progress = (
     }
     saved = shipped;
   }
-  if (saved && !force && isFresh(saved.fetchedAt)) {
+  // A shipped copy stays trusted once it is saved on the device, not just the first time.
+  const fromShipped = !!saved && saved.fetchedAt === shipped?.fetchedAt && Date.now() - Date.parse(saved.fetchedAt) < PREBUILT_MAX_AGE_DAYS * 86_400_000;
+  if (saved && !force && (fromShipped || isFresh(saved.fetchedAt))) {
     await queueMissingParts(saved, city);
     if (saved.pending?.length) startEnrichment(city);
     return saved;
   }
 
+  // Someone may have opened this city already: their copy takes a second, not a minute.
+  let shared: SharedCity | undefined;
+  if (!force) {
+    onProgress('Checking for a ready-made copy…');
+    shared = await loadSharedCity(city);
+    if (shared?.fresh) {
+      // Already have that copy (or a newer one) here, with its safety check done.
+      if (saved && saved.fetchedAt >= shared.fetchedAt && !hasMapGaps(saved)) {
+        await queueMissingParts(saved, city);
+        if (saved.pending?.length) startEnrichment(city);
+        return saved;
+      }
+      return adoptShared(shared, city);
+    }
+  }
+
   try {
     const bundle = await fetchCore(city, onProgress);
     await remember(bundle, city);
+    shareCity(bundle);
     startEnrichment(city, true);
     return bundle;
   } catch (e) {
     // No signal or a busy server: an older saved copy is better than nothing.
     if (saved) return saved;
+    if (shared) return adoptShared(shared, city);
     throw e;
   }
+}
+
+/** Offers a live-loaded city to the shared cache, without making anyone wait for it. */
+function shareCity(b: LiveCityBundle): void {
+  if (!b.timeZoneGuessed) void saveSharedCity(b);
+}
+
+const hasMapGaps = (b: LiveCityBundle) => MAP_PARTS.some((p) => b.pending?.includes(p));
+
+/** Saves a shared copy on this device and loads what it doesn't have: safety checks, and any part nobody has loaded yet. */
+async function adoptShared(shared: SharedCity, city: CityResult): Promise<LiveCityBundle> {
+  const bundle: LiveCityBundle = {
+    destination: shared.destination,
+    attractions: shared.attractions,
+    neighborhoods: emptyAreas(city.id),
+    fetchedAt: shared.fetchedAt,
+    notes: [],
+    pending: [...shared.missing, ...(hasCrimeData(city) ? (['crime'] as const) : []), 'safety'],
+  };
+  bundle.neighborhoods.features = shared.areas;
+  assignAreas(bundle.attractions, shared.areas);
+  await remember(properNames(bundle), city);
+  startEnrichment(city, true);
+  return bundle;
 }
 
 /**
@@ -247,6 +295,18 @@ export async function withBetterCenter(city: CityResult): Promise<CityResult> {
   }
 }
 
+const emptyAreas = (destinationId: string): NeighborhoodCollection => ({
+  type: 'FeatureCollection',
+  metadata: {
+    destinationId,
+    sampleData: false,
+    notice: LIVE_DISCLAIMER,
+    disclaimer:
+      'Area outlines come from OpenStreetMap. Caution levels are only given where a cited source (official crime data or the Wikivoyage travel guide) names the area, and none is ever based on demographic data. Conditions change: check current local advice and use your own judgment.',
+  },
+  features: [],
+});
+
 async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<LiveCityBundle> {
   // The time zone doesn't change with a center that moves a kilometer or two: ask while the center is refined.
   const tzP = timeZoneFor(rawCity);
@@ -278,7 +338,7 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
   const refs = new Map(wiki);
   if (city.wikipedia) refs.set(id, { wikipedia: city.wikipedia });
   const wdText = new Map<string, string>();
-  const [summaries, presets, timeZone] = await Promise.all([wikiSummaries(refs, wdText), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
+  const [summaries, presets, tz] = await Promise.all([wikiSummaries(refs, wdText), withTimeout(presetsP, PRESETS_PATIENCE_MS), tzP]);
   const pending: NonNullable<LiveCityBundle['pending']> = ['food', 'areas'];
   if (hasCrimeData(city)) pending.push('crime');
   pending.push('safety');
@@ -297,7 +357,7 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
     name: city.name,
     country: city.country,
     kind: 'other',
-    timeZone,
+    timeZone: tz.zone,
     currency: '',
     center: city.center,
     bbox: city.bbox,
@@ -311,20 +371,11 @@ async function fetchCore(rawCity: CityResult, onProgress: Progress): Promise<Liv
   return {
     destination,
     attractions,
-    neighborhoods: {
-      type: 'FeatureCollection',
-      metadata: {
-        destinationId: id,
-        sampleData: false,
-        notice: LIVE_DISCLAIMER,
-        disclaimer:
-          'Area outlines come from OpenStreetMap. Caution levels are only given where a cited source (official crime data or the Wikivoyage travel guide) names the area, and none is ever based on demographic data. Conditions change: check current local advice and use your own judgment.',
-      },
-      features: [],
-    },
+    neighborhoods: emptyAreas(id),
     fetchedAt: new Date().toISOString(),
     notes,
     pending,
+    ...(tz.guessed ? { timeZoneGuessed: true } : {}),
   };
 }
 
@@ -505,4 +556,6 @@ async function enrich(rawCity: CityResult): Promise<void> {
     ...(crimeCheckedAt ? { crimeCheckedAt } : {}),
   };
   await remember(bundle, city);
+  // Only when this run added map data: a re-run of the safety check has nothing new for others.
+  if (MAP_PARTS.some((p) => saved.pending!.includes(p) && !todo.has(p))) shareCity(bundle);
 }

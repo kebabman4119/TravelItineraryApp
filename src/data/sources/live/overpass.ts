@@ -25,6 +25,7 @@ import type {
   TimeRange,
   VisitDuration,
 } from '../../../core/types';
+import { UNCHECKED_SAFETY } from '../../../core/safetyGuide';
 import { config } from '../../../services/config';
 import { fetchJson } from '../../../services/http';
 import { properName } from '../../../core/properName';
@@ -629,10 +630,7 @@ export function parseAreas(elements: OsmElement[], destinationId: string, cityNa
         character: tags.place ? `Neighborhood of ${cityName}` : `District of ${cityName}`,
         description: `Area outline from OpenStreetMap.`,
         tags: [],
-        visitorStatus: 'unknown',
-        cautionLevel: 'unknown',
-        cautionReason: 'No cited safety source for this area yet. Check local advice.',
-        statusNote: 'Live area from OpenStreetMap. No travel advisory or tourism board has been checked for it, so no caution level is given.',
+        ...UNCHECKED_SAFETY,
         statusSources: [],
         interesting: false,
         verified: false,

@@ -48,6 +48,13 @@ export const config = {
    * share as text instead of a link.
    */
   shareBaseUrl: process.env.EXPO_PUBLIC_SHARE_BASE_URL ?? '',
+  /**
+   * Optional: the shared city cache (supabase/shared-cities.sql). The first person
+   * to open a city loads it live; everyone after them gets the saved copy. Only
+   * the project's *publishable* key belongs here, never a secret key. Empty = off.
+   */
+  supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
+  supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
   /** Radius around the city center to look for attractions and neighborhoods. */
   liveRadiusMeters: Number(process.env.EXPO_PUBLIC_LIVE_RADIUS_METERS ?? 3500),
 } as const;
